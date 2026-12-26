@@ -229,7 +229,7 @@ public sealed class NewWorldPage : Page
 /// <summary>Les presets du joueur : créer, modifier, importer, exporter, et partir d'eux pour un nouveau monde.</summary>
 public sealed class PresetsPage(string? selected = null) : Page
 {
-    public override string Menu => "mondes";
+    public override string Menu => "presets";
     public override string Hint => "Un preset garde toutes les règles d'une partie. Glisse un fichier .pokepreset dans la fenêtre pour l'ajouter.";
     string? _path = selected; bool _told;
     public override void Refresh()
