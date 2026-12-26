@@ -166,7 +166,22 @@ public sealed class GamePage(GameEntry g) : Page
         Add(Ui.Row("Retirer de la bibliothèque", () => "", async () => { if (await w.Ask("Retirer ce jeu ?", $"{g.Title} et ses mondes disparaissent des listes. La ROM et tes sauvegardes restent sur ton PC : ajoute la même ROM pour tout retrouver.", "Retirer", "Annuler") == 0) { AppState.Remove(g); w.Open("jeux"); } }));
         Content = Ui.G("", "330,*", Ui.Scroll(left).At(0, 0), Ui.Panel(g.Title, "jeux", Ui.Scroll(o), Ui.T(g.SystemName, 18, Ui.Muted), pad: new(4, 2, 4, 6)).M(14).At(0, 1));
     }
-    public static FrameworkElement MonLine(PartyMon p) => new Border { Background = Ui.Navy, BorderBrush = Ui.BlueDeep, BorderThickness = new(2), Padding = new(9, 4, 9, 5), Margin = new(0, 0, 0, 4), Child = p.Egg ? Ui.T("Œuf", 18) : Ui.V(2, Ui.G("", "*,Auto", Ui.T((p.Shiny ? "★ " : "") + (p.Nickname != "" ? p.Nickname : p.SpeciesName), 19, p.Hp == 0 ? Ui.Red : null).At(0, 0), Ui.T($"N.{p.Level}  {p.Hp}/{p.MaxHp}", 16, Ui.Muted).At(0, 1)), new HpBar(p.Hp, p.MaxHp)) };
+    public static FrameworkElement MonLine(PartyMon p)
+    {
+        var card = new Border { Background = Ui.Navy, BorderBrush = Ui.BlueDeep, BorderThickness = new(2), Padding = new(9, 4, 9, 5), Margin = new(0, 0, 0, 4) };
+        if (p.Egg) { card.Child = Ui.T("Œuf", 18); return card; }
+
+        var name = Ui.T((p.Shiny ? "★ " : "") + (p.Nickname != "" ? p.Nickname : p.SpeciesName), 19, p.Hp == 0 ? Ui.Red : null);
+        var level = Ui.T($"N.{p.Level}  {p.Hp}/{p.MaxHp}", 16, Ui.Muted);
+        string values = p.IVs switch
+        {
+            { UsesDvs: true } dv => $"DV / 15 · PV {dv.Hp} · Atq {dv.Attack} · Déf {dv.Defense} · Spé {dv.SpecialAttack} · Vit {dv.Speed}",
+            { } iv => $"IV / 31 · PV {iv.Hp} · Atq {iv.Attack} · Déf {iv.Defense} · Atq Spé {iv.SpecialAttack} · Déf Spé {iv.SpecialDefense} · Vit {iv.Speed}",
+            null => "IV indisponibles"
+        };
+        card.Child = Ui.V(2, Ui.G("", "*,Auto", name.At(0, 0), level.At(0, 1)), new HpBar(p.Hp, p.MaxHp), Ui.T(values, 15, Ui.Muted, wrap: true));
+        return card;
+    }
 
     /// <summary>Défi solo. Le tableau d'un défi coupé est gardé : on demande avant de le reprendre ou d'en commencer un autre.</summary>
     async Task Solo()
