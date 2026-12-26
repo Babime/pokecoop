@@ -128,6 +128,22 @@ public static class AppState
     /// <summary>Presse-papiers, remplaçable pour que les essais automatiques ne touchent pas à celui du joueur.</summary>
     public static Action<string> Copy = System.Windows.Clipboard.SetText;
     public static Func<string?> Paste = () => System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : null;
+
+    public static async Task<bool> TryCopy(string text)
+    {
+        const int clipboardBusy = unchecked((int)0x800401D0);
+        const int attempts = 4;
+        for (int attempt = 1; attempt <= attempts; attempt++)
+        {
+            try { Copy(text); return true; }
+            catch (System.Runtime.InteropServices.COMException e)
+            {
+                if (e.HResult != clipboardBusy || attempt == attempts) return false;
+                await Task.Delay(75);
+            }
+        }
+        return false;
+    }
     internal static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
     public static string AppDir { get; } = AppContext.BaseDirectory;
     /// <summary>Mode portable : un fichier "portable.txt" à côté du programme garde tout dans son dossier.</summary>
