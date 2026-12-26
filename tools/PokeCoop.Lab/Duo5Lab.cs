@@ -160,7 +160,7 @@ public static class Duo5Lab
                 foreach (var p in ps) { uint at = PartyAt(p) + 8 + (uint)N(1, 0) * 0xDC; var m = p.Core.Bytes(at, 0xDC)!; if (!MonCodec.TryDecodeDs(m)) throw new InvalidDataException("Pokémon illisible"); Convert.FromHexString(w[3]).CopyTo(m, (int)H(2)); p.Core.Write(at, MonCodec.EncodeDs(m)); } break;
             case "solo": // solo A [max] : combat ordinaire contre un dresseur, en appuyant sur A et B, jusqu'au retour sur la carte (programme d'essai)
                 {
-                    Exec($"ab trainer {N(1, 171)}"); Step(200); foreach (var p in _s) p.Auto = s => DuoRam.Ready(s.Core) ? default : new(_f % 24 >= 4 ? PadButtons.None : new Random((int)(_f / 24)).Next(5) < 3 ? PadButtons.A : PadButtons.B); // B : ne pas changer de Pokémon
+                    Exec($"ab trainer {N(1, 171)}"); Step(200); foreach (var p in _s) p.Auto = s => DuoRam.Ready(s.Core) ? default : new(_f % 24 >= 4 ? PadButtons.None : _f / 24 % 10 < 6 ? PadButtons.A : PadButtons.B); // plusieurs B de suite : ne pas changer de Pokémon
                     var back = new HashSet<Side>(); for (int i = 0; back.Count < 2; i++) { if (i > N(2, 6000)) throw new TimeoutException("combat trop long"); Step(); foreach (var p in _s) if (DuoRam.Ready(p.Core) && back.Add(p)) Exec($"{p.Tag} exp"); }
                     foreach (var p in _s) p.Auto = null; break;
                 }
