@@ -1,5 +1,129 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="src/PokeCoop.App/Assets/pokecoop.ico" width="64" height="64" alt="">
 
 # PokeCoop
+
+Jouer à ses jeux Pokémon GBA, Game Boy et Nintendo DS à plusieurs, à distance, dans un programme Windows léger.
+**Aucun jeu n'est fourni** : chaque joueur ajoute ses propres ROM.
+
+## Démarrer
+
+1. Lance `dist\PokeCoop\PokeCoop.exe` (rien à installer ; Windows 10 ou 11, 64 bits).
+2. Ajoute une ROM (`.gba`, `.gb`, `.gbc`, `.nds` ou `.zip`), ou glisse-la dans la fenêtre. Un patch (`.ips`, `.bps`, `.ups`, `.xdelta`) ou une sauvegarde (`.sav`, `.dsv`) se glisse pareil.
+3. **Mondes → Nouveau monde** pour commencer une aventure, ou **À plusieurs → Ouvrir le salon** : envoie le code à tes amis, ils le collent dans **Rejoindre un ami**.
+
+Tout le monde doit avoir le même fichier de ROM. PokeCoop vérifie l'empreinte et n'envoie jamais la ROM.
+
+## Mondes
+
+Un **monde** est une aventure avec ses règles, son équipe et sa sauvegarde. Tu peux en avoir plusieurs sur le même jeu. **Continuer** relance le dernier.
+
+- **Nouveau monde** : quatre étapes (jeu et nom, genre de partie, réglages, récapitulatif). **Comme la dernière fois** ou un preset mène droit au récapitulatif.
+- **Fiche d'un monde** : jouer, l'ouvrir à des amis, voir ses règles, le garder comme preset, refaire le même avec une nouvelle graine, gérer ses sauvegardes, le renommer.
+- **Supprimer** : le monde part avec sa sauvegarde, après confirmation. **Mondes supprimés** le remet en place. Rien n'est effacé tout seul : les fichiers restent dans `Mondes supprimés`, dans le dossier du jeu.
+- Tes parties d'avant apparaissent comme des mondes, sans rien changer à leurs fichiers. Un ancien salon joué sur la partie habituelle partage sa sauvegarde : supprimer la partie retire aussi ce monde, et PokeCoop le dit avant.
+
+## Presets
+
+Un **preset** garde toute la configuration d'une partie : défi, mélange complet, graine (imposée ou nouvelle à chaque fois), vitesse du salon. **Mondes → Mes presets** permet de les créer, modifier, dupliquer, importer et exporter. Ils servent aussi dans le randomizer et à l'ouverture d'un salon.
+
+- **Fichier `.pokepreset`** : du texte, sans ROM, sauvegarde, chemin ni nom de joueur. Le nom et la description que tu écris partent avec.
+- **Import** : un `.pokepreset`, ou un `.rnqs` d'Universal Pokémon Randomizer FVX. Un fichier abîmé, incomplet ou d'une version plus récente est refusé avec une explication, et rien n'est ajouté.
+- Les codes de triche n'y sont pas : ils dépendent d'une ROM précise.
+
+## Deux façons de jouer ensemble
+
+| | Monde partagé | Partie partagée |
+|---|---|---|
+| Principe | Chacun sa partie et sa sauvegarde ; on se voit sur la carte | Une seule partie, plusieurs manettes |
+| Jeux | Se voir demande un jeu reconnu. Câble link : GBA et Game Boy. En DS, on s'échange des Pokémon par la banque | N'importe quelle ROM |
+| Défis | Nuzlocke, Soul Link, vies, limite de niveau ; tableau partagé | – |
+| Joueurs | 8 (câble : 4 en GBA, 2 en Game Boy) | 8 |
+
+## Mondes à plusieurs et défis
+
+Un salon en monde partagé avec un défi, ou une partie à part, devient un **monde** : il est gardé d'une séance à l'autre chez chaque joueur.
+
+- **Reprendre** : **Mondes → Jouer avec des amis**, ou **À plusieurs → Monde**. N'importe quel participant peut rouvrir le salon ; le tableau et les règles sont gardés. **Jouer** avance le même monde sans les autres : les pertes sont transmises à la prochaine rencontre.
+- **Sauvegarde** : ta partie habituelle (une copie de secours est faite à la première entrée), ou une partie neuve réservée à ce monde.
+- **Modèles** : Nuzlocke simple, Nuzlocke, Nuzlocke difficile, Hardlocke, Soul Link, Duallocke, Randomlocke, Légendlocke, Monolocke. Chaque règle reste modifiable.
+- **Vies** : chaque Pokémon perdu en coûte une, par joueur ou pour toute l'équipe. À zéro, le joueur est éliminé ; le défi finit quand tout le monde l'est. Sans vies, un joueur est éliminé quand tous ses Pokémon sont tombés, et un Pokémon reçu d'un ami le ramène.
+- **Limite de niveau** : le niveau de l'as du prochain champion, ou ta propre liste. En salon, elle suit le joueur qui a le moins de badges.
+
+## Décider ensemble
+
+- **Accéléré** : au vote (réglage de départ), décidé par n'importe qui, chacun la sienne, ou coupé. Au vote, un seul « non », un silence de 20 secondes ou un départ garde la vitesse ; revenir à ×1 ne demande l'avis de personne. L'hôte peut changer la règle en jeu. Avec une vitesse commune, le câble link se joue toujours à ×1.
+- **Rassemblement** : propose de se retrouver avant une étape importante. On part quand tout le monde est prêt.
+
+## Partenaires
+
+En Monde partagé, l'icône aux épées sur la ligne d'un joueur propose de faire équipe ; il répond par oui ou non. Tant que le duo tient, un combat de dresseur lancé par l'un se joue à deux, chacun dans son jeu avec ses trois premiers Pokémon valides. La victoire compte dans les deux parties.
+
+- **Jeux pris en charge** : Pokémon Émeraude en français et Pokémon Noir 2 en anglais, randomisés ou non. Ailleurs, l'icône n'apparaît pas.
+- **Menu → Partenaire** : distance (écran, zone, partout), dresseurs, champions, rejoindre (auto ou demander). Les réglages sont communs aux deux.
+- **Restent en solo** : partenaire trop loin ou occupé, adversaire avec un seul Pokémon, combat avec un allié du jeu, installations de combat, Pokémon sauvages.
+- **Champions** : l'histoire avance chez le partenaire s'il est dans la même arène et ne l'a pas déjà battu. Pour le Maître de la Ligue, le partenaire aide seulement.
+- Pendant le combat : pas de fuite, vitesse ×1, états rapides bloqués. Le sac ne marche que dans Noir 2. Si la liaison coupe, le meneur finit avec l'ordinateur (Émeraude) ou recommence seul (Noir 2), et l'autre retrouve sa carte, équipe intacte.
+- La ROM n'est jamais modifiée : PokeCoop ajoute son programme à une copie temporaire (Émeraude) ou en mémoire (Noir 2). Une copie de secours de la sauvegarde est faite avant le premier combat à deux de la séance.
+
+## Banque et échanges
+
+**Banque** déplace tes Pokémon entre tes parties et une réserve commune. Rien n'est écrit avant « Enregistrer », et **Historique** permet de revenir en arrière.
+Pour donner un Pokémon à un ami, même loin et sur DS : prends-le dans la banque, clique sur **Envoyer** et colle-lui le code. Il clique sur **Recevoir**. Le Pokémon quitte ta banque ; recevoir ton propre code annule l'envoi.
+
+## Accès au salon
+
+- **Internet** : accès chiffré temporaire par Cloudflare (`cloudflared`, téléchargé une fois avec ton accord). Rien à régler sur la box. Le salon se ferme avec l'hôte. L'ouverture prend de 15 secondes à une minute et demie, le temps que Cloudflare active l'adresse. Après beaucoup de salons ouverts d'affilée, Cloudflare refuse pendant quelques minutes.
+- **Même réseau** : maison ou VPN. Windows demandera d'autoriser PokeCoop dans le pare-feu.
+- **Mon relais** : un serveur `PokeCoop.Relay` dédié. Seul mode qui propose des salons publics. Voir [docs/relais.md](docs/relais.md).
+
+## Touches
+
+| Touche | Action | Touche | Action |
+|---|---|---|---|
+| Échap | Menu | F5 / F8 | Enregistrer / recharger l'état rapide |
+| `,` et `.` | Vitesse ×0,5 à ×5 | F11 | Plein écran |
+| Espace | Accéléré tant qu'on appuie (vitesse dans **Réglages → Jeu**) ; en vitesse commune, le demander ou l'arrêter | F12 | Capture d'écran |
+| 1 à 0 | Émotes | Tab | Panneau des joueurs |
+| T | Discuter | M | Couper le son |
+| F4 | Rassemblement | F6 / F7 | Répondre oui / non au salon |
+
+À la manette : clic sur un stick pour le menu, R2 pour accélérer, L2 pour le panneau. Quand le salon pose une question, R2 répond oui et L2 non. Dans les menus, A valide et B revient.
+Les touches du jeu et de la manette se changent dans **Réglages → Commandes**.
+
+## Où sont mes parties ?
+
+Dans `%LOCALAPPDATA%\PokeCoop`. Les sauvegardes sont des `.sav` standard, avec 12 copies de secours par monde. Les presets sont dans `Presets`.
+Pour une version portable, crée un fichier vide `portable.txt` à côté de `PokeCoop.exe`.
+
+## Limites connues
+
+- Limite de niveau, objets en combat et duels : PokeCoop prévient, mais ne bloque ni l'expérience ni les objets. La limite « celles du jeu » n'existe pas pour les hacks : écris ta liste.
+- Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs et la vitesse commune.
+- Supprimer un monde mélangé laisse son jeu mélangé dans **Mes jeux** : retire-le là si tu n'en veux plus.
+- Combats à deux : Pokémon Émeraude en français seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
+- Les hacks qui déplacent beaucoup de données peuvent n'être reconnus qu'en partie. Le jeu et la partie partagée marchent quand même.
+- Le randomizer (Universal Pokémon Randomizer FVX) lit surtout les ROM d'origine ; beaucoup de hacks, dont Radical Red, sont refusés.
+- Radical Red : les échanges par câble marchent. Un combat entre joueurs se joue jusqu'au dernier K.O., mais se bloque ensuite : il faut redémarrer le jeu (la sauvegarde d'avant le combat reste bonne). Son « Minimal Grinding Mode » cache les hôtesses du club, donc empêche échanges et combats.
+- Câble GBA : une coupure réseau de 3 secondes fait échouer l'échange en cours. Avec un ping de 250 ms, l'échange passe mais les joueurs peuvent rester bloqués dans la salle.
+- Sans fil DS (combats et salle Union) : expérimental. Il faut choisir le moteur melonDS DS dans la fiche du jeu. Les deux consoles se trouvent, mais la liaison est très lente (5 à 15 images/s mesurées sur un même PC) et ne convient pas à distance.
+- Les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
+
+## Pour les développeurs
+
+.NET 8 SDK. `dotnet test` lance les tests ; `tools\publier.ps1` fabrique `dist\PokeCoop`.
+
+| Dossier | Rôle |
+|---|---|
+| `src/PokeCoop.Core` | Moteurs libretro, relais, salon, partie partagée, câble |
+| `src/PokeCoop.Pokemon` | Lecture de la partie en cours, Nuzlocke et Soul Link |
+| `src/PokeCoop.Randomizer` | Réglages et lancement du randomizer, patchs |
+| `src/PokeCoop.Bank` | Banque Pokémon (PKHeX.Core) |
+| `src/PokeCoop.App` | Interface WPF |
+| `src/PokeCoop.Relay` | Relais dédié |
+| `tools/duo-gba` | Programme GBA du combat à deux (`compiler.ps1`, avec arm-none-eabi-gcc) |
+| `tools/PokeCoop.Lab`, `tools/PokeCoop.UiLab` | Bancs d'essai sans écran, et de l'interface |
+
+Licence GPL-3.0. Voir [LICENSE](LICENSE) et [docs/LICENCES-TIERCES.txt](docs/LICENCES-TIERCES.txt).
+Projet de fans, sans lien avec Nintendo, The Pokémon Company, LinkCable.
 
 Created in [T3 Code](https://t3.codes).

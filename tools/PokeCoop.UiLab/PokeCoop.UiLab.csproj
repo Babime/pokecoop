@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF></PropertyGroup>
+  <ItemGroup><Compile Include="..\PokeCoop.Lab\DuoLab.cs" Link="DuoLab.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\PokeCoop.Lab\Duo5Player.cs" Link="Duo5Player.cs" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\PokeCoop.App\PokeCoop.App.csproj" /></ItemGroup>
+</Project>

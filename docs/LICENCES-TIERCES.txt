@@ -1,0 +1,24 @@
+PokeCoop est un logiciel libre sous licence GNU GPL version 3 (LICENCE.txt).
+Il utilise les logiciels suivants, chacun sous sa propre licence.
+
+INCLUS
+  mGBA (moteur GBA et Game Boy)             MPL-2.0      https://github.com/libretro/mgba
+  gpSP (moteur GBA en ligne)                GPL-2.0      https://github.com/libretro/gpsp
+  DoubleCherryGB (moteur Game Boy en ligne) GPL-2.0      https://github.com/TimOelrichs/doublecherryGB-libretro
+  DeSmuME (moteur Nintendo DS)              GPL-2.0      https://github.com/libretro/desmume
+  melonDS DS (moteur Nintendo DS)           GPL-3.0      https://github.com/JesseTG/melonds-ds
+    Compilations officielles de https://buildbot.libretro.com, empreintes dans moteurs/SHA256.txt.
+  PKHeX.Core (lecture des sauvegardes)      GPL-3.0      https://github.com/kwsch/PKHeX
+  Jersey 15 (police)                        OFL-1.1      https://github.com/scfried/soft-type-jersey
+  .NET                                      MIT          https://github.com/dotnet/runtime
+
+TÉLÉCHARGÉS SEULEMENT À LA DEMANDE DU JOUEUR
+  Universal Pokemon Randomizer FVX 1.6.3    GPL-3.0      https://github.com/upr-fvx/universal-pokemon-randomizer-fvx
+    PokeCoop corrige une méthode du programme sur le PC du joueur, pour qu'une même graine donne toujours le même jeu.
+  cloudflared                               Apache-2.0   https://github.com/cloudflare/cloudflared
+
+Les adresses de mémoire des jeux viennent des travaux publics de documentation de la communauté pret (https://github.com/pret).
+Pour Pokémon Noir 2, les noms de fonctions et adresses du combat à deux viennent du projet swan (GPL-3.0, https://github.com/ds-pokemon-hacking/swan).
+
+Projet de fans, sans lien avec Nintendo, Game Freak, Creatures, The Pokémon Company, LinkCable ou Platinum Together.
+Aucun jeu, aucune image et aucun son de jeu n'est fourni.

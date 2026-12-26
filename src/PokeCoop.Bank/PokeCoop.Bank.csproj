@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\PokeCoop.Core\PokeCoop.Core.csproj" />
+    <!-- Dernière version de PKHeX.Core qui cible net8.0 (GPL-3.0-or-later). -->
+    <PackageReference Include="PKHeX.Core" Version="24.11.11" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

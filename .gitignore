@@ -1,0 +1,16 @@
+bin/
+obj/
+dist/
+.vs/
+*.user
+# Jamais de ROM, de sauvegarde, de coeur ou de composant tiers dans le depot
+*.gba
+*.gbc
+*.gb
+*.nds
+*.sav
+*.dsv
+*.state
+/cores/
+/components/
+/moteurs/

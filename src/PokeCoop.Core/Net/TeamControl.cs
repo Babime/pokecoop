@@ -1,0 +1,148 @@
+using PokeCoop.Core.Pokemon;
+namespace PokeCoop.Core.Net;
+
+public enum SpeedRule : byte
+{
+    /// <summary>Chacun règle sa vitesse (en partie partagée, c'est l'hôte).</summary>
+    Free,
+    /// <summary>Toujours à vitesse normale.</summary>
+    Off,
+    /// <summary>Accélérer demande l'accord de tous ; revenir à la normale, jamais.</summary>
+    Vote,
+    /// <summary>N'importe qui change la vitesse de tout le monde.</summary>
+    Direct,
+}
+public enum BallotKind : byte { Speed, Rally }
+
+/// <summary>Une question posée à tout le salon. Les votants sont fixés à l'ouverture : un joueur arrivé après ne bloque rien.</summary>
+public sealed record Ballot(int Id, BallotKind Kind, int From, double Speed, string Place, int[] Voters, int[] Yes, int[] No);
+
+/// <summary>
+/// Ce que le salon décide ensemble : la vitesse commune et les rassemblements. L'hôte tranche et envoie à chaque fois l'état complet ;
+/// un arrivant ou un nouvel hôte repart donc toujours du bon état.
+/// </summary>
+public sealed class TeamControl : IDisposable
+{
+    public const int VoteMs = 20_000, RallyMs = 5 * 60_000; public const double MinSpeed = 0.5;
+    sealed record Message(string Do, double Speed = 1, int Id = 0, bool Yes = false, string? Place = null, Ballot? Ballot = null, string? Text = null, NoticeLevel Level = NoticeLevel.Info);
+    readonly RoomClient _room; readonly Func<long> _now; readonly object _gate = new();
+    Ballot? _ballot; long _until; int _lastId; double _speed = 1;
+
+    public event Action? Changed;
+    public event Action<ChallengeNotice>? Notice;
+    public double Speed { get { lock (_gate) return Rule is SpeedRule.Free or SpeedRule.Off ? 1 : Math.Min(_speed, Top); } }
+    public Ballot? Current { get { lock (_gate) return _ballot; } }
+    public SpeedRule Rule => _room.Info.Speed;
+    public int Top => Math.Clamp(_room.Info.TopSpeed, 2, 5);
+    /// <summary>Une question attend ma réponse. Pour un rassemblement, « pas encore » peut devenir « prêt ».</summary>
+    public bool Asked => Current is { } b && b.Voters.Contains(_room.Me) && !b.Yes.Contains(_room.Me) && !b.No.Contains(_room.Me);
+
+    public TeamControl(RoomClient room) : this(room, () => Environment.TickCount64) { }
+    internal TeamControl(RoomClient room, Func<long> now) { _room = room; _now = now; room.Received += OnReceived; room.Joined += OnJoined; room.Left += OnLeft; }
+
+    // ---- Demandes de ce joueur ----------------------------------------------------------------
+    public void AskSpeed(double speed) => Ask(new("speed", speed));
+    public void AskRally(string place) => Ask(new("rally", Place: place));
+    public void Answer(bool yes) { if (Current is { } b) Ask(new("answer", Id: b.Id, Yes: yes)); }
+    /// <summary>Retire sa propre question.</summary>
+    public void Cancel() { if (Current is { } b && (b.From == _room.Me || _room.IsHost)) Ask(new("cancel", Id: b.Id)); }
+    /// <summary>Hôte : change la règle pour tout le salon, même en cours de partie.</summary>
+    public void SetRule(SpeedRule rule, int top)
+    {
+        if (!_room.IsHost) return; _room.UpdateInfo(_room.Info with { Speed = rule, TopSpeed = top });
+        lock (_gate) { if (rule is SpeedRule.Off or SpeedRule.Free) _speed = 1; if (_ballot is { Kind: BallotKind.Speed }) _ballot = null; }
+        Publish(rule switch { SpeedRule.Off => "L'accéléré est coupé : retour à la vitesse normale.", SpeedRule.Vote => $"L'accéléré se vote à présent, jusqu'à ×{top}.", SpeedRule.Direct => $"Tout le monde peut changer la vitesse, jusqu'à ×{top}.", _ => "Chacun règle sa vitesse." });
+    }
+    void Ask(Message m) { if (_room.IsHost) Decide(_room.Me, m); else _room.SendJson(Channel.Team, m, _room.Host); }
+
+    // ---- Réseau -------------------------------------------------------------------------------
+    void OnReceived(int from, Channel ch, byte[] d)
+    {
+        if (ch != Channel.Team || Wire.Unpack<Message>(d) is not { } m) return;
+        if (m.Do != "state") { if (_room.IsHost) Decide(from, m); return; }
+        if (from != _room.Host || !double.IsFinite(m.Speed) || m.Ballot is { } b && (b.Voters == null || b.Yes == null || b.No == null || b.Voters.Length > Wire.MaxPlayers)) return;
+        lock (_gate)
+        {
+            _speed = Math.Clamp(m.Speed, MinSpeed, 5); if (m.Ballot != null && m.Ballot.Id != _ballot?.Id) _until = _now() + (m.Ballot.Kind == BallotKind.Rally ? RallyMs : VoteMs);
+            _ballot = m.Ballot == null ? null : m.Ballot with { Place = Wire.CleanName(m.Ballot.Place, 40, "") }; _lastId = Math.Max(_lastId, m.Ballot?.Id ?? 0);
+        }
+        if (m.Text is { Length: > 0 and < 300 } t) Notice?.Invoke(new(m.Level, t)); Changed?.Invoke();
+    }
+    void OnJoined(Member m) { if (_room.IsHost) lock (_gate) _room.SendJson(Channel.Team, State(null, NoticeLevel.Info), m.Id); }
+    void OnLeft(Member m)
+    {
+        if (!_room.IsHost) return; // y compris si l'hôte vient de partir : le suivant reprend la question en cours
+        string? text = null;
+        lock (_gate)
+        {
+            if (_ballot is not { } b || !b.Voters.Contains(m.Id)) return;
+            if (b.Kind == BallotKind.Speed) { _ballot = null; text = $"{m.Name} est parti : la vitesse ne change pas."; }
+            else if (b.From == m.Id) { _ballot = null; text = $"{m.Name} est parti : rassemblement annulé."; }
+            else _ballot = b with { Voters = [.. b.Voters.Where(i => i != m.Id)], Yes = [.. b.Yes.Where(i => i != m.Id)], No = [.. b.No.Where(i => i != m.Id)] };
+        }
+        if (text != null || !Close()) Publish(text);
+    }
+
+    // ---- Côté hôte ----------------------------------------------------------------------------
+    string Name(int id) => _room.Members.FirstOrDefault(m => m.Id == id)?.Name ?? "Un joueur";
+    Message State(string? text, NoticeLevel level) => new("state", _speed, Ballot: _ballot, Text: text, Level: level);
+    void Publish(string? text = null, NoticeLevel level = NoticeLevel.Info)
+    {
+        lock (_gate) _room.SendJson(Channel.Team, State(text, level)); if (text != null) Notice?.Invoke(new(level, text)); Changed?.Invoke();
+    }
+    void Tell(int who, string text) { if (who == _room.Me) Notice?.Invoke(new(NoticeLevel.Info, text)); else lock (_gate) _room.SendJson(Channel.Team, State(text, NoticeLevel.Info), who); }
+
+    void Decide(int from, Message m)
+    {
+        if (_room.Members.All(x => x.Id != from)) return; string? text = null;
+        switch (m.Do)
+        {
+            case "speed":
+                if (!double.IsFinite(m.Speed) || Rule == SpeedRule.Free) return; if (Rule == SpeedRule.Off) { Tell(from, "L'accéléré est coupé dans ce salon."); return; }
+                var v = Math.Round(Math.Clamp(m.Speed, MinSpeed, Top), 2);
+                lock (_gate)
+                {
+                    if (v == _speed) return;
+                    // Ralentir ou revenir à la normale ne demande l'avis de personne.
+                    if (v <= 1 || Rule == SpeedRule.Direct || _room.Members.Count == 1) { _speed = v; if (_ballot is { Kind: BallotKind.Speed }) _ballot = null; text = $"{Name(from)} passe la vitesse à ×{v:0.##}."; }
+                    else if (_ballot == null) Open(new(0, BallotKind.Speed, from, v, "", [], [from], []), VoteMs);
+                    else { Tell(from, "Une question est déjà posée au salon : réponds d'abord."); return; }
+                }
+                Publish(text); return;
+            case "rally":
+                lock (_gate) { if (_ballot != null) { Tell(from, "Une question est déjà posée au salon : réponds d'abord."); return; } Open(new(0, BallotKind.Rally, from, 1, Wire.CleanName(m.Place, 40, ""), [], [from], []), RallyMs); }
+                if (!Close()) Publish(); return;
+            case "answer":
+                lock (_gate)
+                {
+                    if (_ballot is not { } b || b.Id != m.Id || !b.Voters.Contains(from) || (m.Yes ? b.Yes : b.No).Contains(from)) return;
+                    _ballot = b with { Yes = m.Yes ? [.. b.Yes, from] : [.. b.Yes.Where(i => i != from)], No = m.Yes ? [.. b.No.Where(i => i != from)] : [.. b.No, from] };
+                    if (!m.Yes && b.Kind == BallotKind.Speed) { _ballot = null; text = $"{Name(from)} a dit non : la vitesse ne change pas."; }
+                }
+                if (text != null || !Close()) Publish(text); return;
+            case "cancel":
+                lock (_gate) { if (_ballot is not { } b || b.Id != m.Id || b.From != from && from != _room.Host) return; _ballot = null; text = b.Kind == BallotKind.Rally ? "Rassemblement annulé." : "Demande de vitesse annulée."; }
+                Publish(text); return;
+        }
+    }
+    void Open(Ballot b, int ms) { _ballot = b with { Id = ++_lastId, Voters = [.. _room.Members.Select(m => m.Id)] }; _until = _now() + ms; }
+
+    /// <summary>Tout le monde a dit oui : la question se referme et prend effet.</summary>
+    bool Close()
+    {
+        string text; lock (_gate)
+        {
+            if (_ballot is not { } b || !b.Voters.All(b.Yes.Contains)) return false; _ballot = null;
+            if (b.Kind == BallotKind.Speed) { _speed = Math.Min(b.Speed, Top); text = $"Tout le monde est d'accord : vitesse ×{_speed:0.##}."; } else text = "Tout le monde est prêt : c'est parti !";
+        }
+        Publish(text, NoticeLevel.Good); return true;
+    }
+
+    /// <summary>À appeler chaque seconde : une question sans réponse finit par se refermer.</summary>
+    public void Tick()
+    {
+        if (!_room.IsHost) return; string text; lock (_gate) { if (_ballot is not { } b || _now() < _until) return; _ballot = null; text = b.Kind == BallotKind.Speed ? "Tout le monde n'a pas répondu : la vitesse ne change pas." : "Rassemblement annulé : tout le monde n'était pas prêt."; }
+        Publish(text);
+    }
+    public void Dispose() { _room.Received -= OnReceived; _room.Joined -= OnJoined; _room.Left -= OnLeft; }
+}

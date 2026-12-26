@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>PokeCoop</AssemblyName>
+    <RootNamespace>PokeCoop.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\pokecoop.ico</ApplicationIcon>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PokeCoop.Core\PokeCoop.Core.csproj" />
+    <ProjectReference Include="..\PokeCoop.Pokemon\PokeCoop.Pokemon.csproj" />
+    <ProjectReference Include="..\PokeCoop.Randomizer\PokeCoop.Randomizer.csproj" />
+    <ProjectReference Include="..\PokeCoop.Bank\PokeCoop.Bank.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Jersey15.ttf" />
+    <Resource Include="Assets\pokecoop.ico" />
+  </ItemGroup>
+  <ItemGroup><RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" /></ItemGroup>
+</Project>

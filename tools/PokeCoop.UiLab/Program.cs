@@ -1,0 +1,134 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using PokeCoop.App.Services;
+using PokeCoop.App.Views;
+using PokeCoop.Core.Emulation;
+using PokeCoop.Core.Net;
+
+// Banc d'essai de l'interface : ouvre la fenêtre hors de l'écran, joue un petit script et enregistre des images.
+// PokeCoop.UiLab <dossier images> "add:rom;page:jeux;shot:nom;click:Texte;wait:ms;type:Texte;size:LxH;look:x"
+static class Program
+{
+    static MainWindow W => MainWindow.Current;
+    [STAThread]
+    static int Main(string[] a)
+    {
+        Directory.CreateDirectory(a[0]); int code = 0;
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.Resources.MergedDictionaries.Add(new() { Source = new("pack://application:,,,/PokeCoop;component/Theme.xaml") });
+        app.DispatcherUnhandledException += (_, e) => { Console.WriteLine("ERREUR " + e.Exception); code = 1; e.Handled = true; };
+        string? clip = null; AppState.Copy = t => clip = t; AppState.Paste = () => clip; AppState.Load(); CoopSession.FallbackAvatars = PixelArt.Avatar; if (Environment.GetEnvironmentVariable("UILAB_WELCOME") != "1") AppState.Settings.Welcomed = true; AppState.Settings.MenuSounds = false;
+        var w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = 0, ShowActivated = false, ShowInTaskbar = false }; w.Show();
+        app.Dispatcher.BeginInvoke(async () => { try { foreach (var s in a[1].Split(';', StringSplitOptions.RemoveEmptyEntries)) await Step(s.Trim(), a[0]); if (w.InGame) await w.StopPlay(); } catch (Exception e) { Console.WriteLine("ERREUR " + e); code = 1; } app.Shutdown(); }, DispatcherPriority.ApplicationIdle);
+        // Signale tout blocage de la fenêtre de plus d'une seconde et demie.
+        new Thread(() => { while (true) { Thread.Sleep(300); var t = System.Diagnostics.Stopwatch.StartNew(); try { app.Dispatcher.Invoke(() => { }, DispatcherPriority.Input); } catch { return; } if (t.ElapsedMilliseconds > 1500) Console.WriteLine($"BLOCAGE {t.ElapsedMilliseconds} ms"); } }) { IsBackground = true }.Start();
+        app.Run(); return code;
+    }
+    static async Task Step(string s, string dir)
+    {
+        var i = s.IndexOf(':'); var (k, v) = i < 0 ? (s, "") : (s[..i], s[(i + 1)..]);
+        switch (k)
+        {
+            case "add": AppState.AddRom(v); break;
+            case "sav": var p = v.Split('|'); AppState.Saves(AppState.Library.First(g => g.Title.Contains(p[0], StringComparison.OrdinalIgnoreCase))).Import(p[1]); break;
+            case "resume": var rp = v.Split('|'); var rf = AppState.Saves(AppState.Library.First(g => g.Title.Contains(rp[0], StringComparison.OrdinalIgnoreCase))).ResumePath(rp[1]); File.Copy(rp[2], rf, true); File.SetLastWriteTimeUtc(rf, DateTime.UtcNow.AddSeconds(5)); break;
+            case "file": Dialogs.Open = (_, _) => v; Dialogs.Save = (_, _, _) => v; break;
+            case "new": Worlds.Create(AppState.Library.First(), v, new() { Rules = new(PokeCoop.Core.Pokemon.ChallengeMode.Nuzlocke) }, RandomizerPlan.Off); break;
+            case "home": W.Home(); break;
+            case "back": W.GoBack(); break;
+            case "drop": await Library.AddFiles([v]); break;
+            case "opts": await W.Play!.Session.Host.Do(core => { foreach (var o in core.OptionChoices.Where(o => o.Key.Contains(v))) Console.WriteLine($"OPT {o.Key} = {string.Join(" | ", o.Value)}"); return 0; }); break;
+            case "core": var cp = v.Split('|'); AppState.Library.First(g => g.Title.Contains(cp[0], StringComparison.OrdinalIgnoreCase)).CoreId = cp[1]; break;
+            case "dbg": { const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public; var c = W.Play!.Session.Coop; var tf = c.GetType().GetFields(F).First(x => typeof(PokeCoop.Core.Pokemon.IGameTracker).IsAssignableFrom(x.FieldType)); var tr = tf.GetValue(c)!; if (tr.GetType().GetFields(F).FirstOrDefault(x => x.Name.Contains("inner")) is { } inn) tr = inn.GetValue(tr)!;
+                uint G(string n) => (uint)tr.GetType().GetField(n, F)!.GetValue(tr)!; Console.WriteLine($"DBG main {G("_main"):X} obj {G("_object"):X} field {G("_field"):X} overworld {tr.GetType().GetField("_overworld", F)!.GetValue(tr)}");
+                await W.Play.Session.Host.Do(core => { uint ram = 0x02000000; var b = core.Bytes(ram, 0x400000)!; uint U(uint a) => a >= ram && a < ram + 0x3FFFFC ? BitConverter.ToUInt32(b, (int)(a - ram)) : 0xDEAD; uint loc = G("_main") - 0x98 + 0x1280;
+                    for (uint a = ram + 0x20; a < ram + 0x3FFFF0; a += 4) if (U(a) == loc) { var fs = a - 0x1C; Console.WriteLine($"DBG loc@{a:X} fs=[{string.Join(" ", Enumerable.Range(0, 18).Select(i => U(fs + (uint)i * 4).ToString("X")))}] proc=[{U(U(fs)):X} {U(U(fs) + 4):X} {U(U(fs) + 8):X}] proc20=[{U(U(fs - 4)):X} {U(U(fs - 4) + 4):X}]"); } return 0; }); break; }
+            case "vol": AppState.Settings.Volume = double.Parse(v, System.Globalization.CultureInfo.InvariantCulture); break;
+            case "name": AppState.Settings.PlayerName = v; break;
+            case "lookid": AppState.Settings.Look = int.Parse(v); break;
+            case "relay": AppState.Settings.RelayUrl = v; AppState.Settings.Access = HostAccess.Relay; break;
+            case "internet": AppState.Settings.TunnelConsent = true; AppState.Settings.Access = HostAccess.Internet; break;
+            case "tools": Directory.CreateDirectory(AppState.ComponentsDir); File.Copy(v, PokeCoop.Core.Net.Tunnel.ExePath(AppState.ComponentsDir), true); break;
+            case "upr": if (!PlaySession.Randomizer.IsInstalled) PlaySession.Randomizer.InstallFromZip(v); break;
+            case "answer": _ = Task.Run(async () => { for (int z = 0; z < 100; z++) { await Task.Delay(200); if (await W.Dispatcher.InvokeAsync(() => { try { Click(v); return true; } catch { return false; } })) return; } }); break;
+            case "page": W.Open(v); break;
+            case "game": W.Go(new GamePage(AppState.Library.First(g => g.Title.Contains(v, StringComparison.OrdinalIgnoreCase)))); break;
+            case "size": var d = v.Split('x'); W.Width = int.Parse(d[0]); W.Height = int.Parse(d[1]); break;
+            case "wait": await Task.Delay(int.Parse(v)); break;
+            case "menu": W.Play!.ToggleMenu(); break;
+            case "invite": var t = 0; while (W.Play?.Session.Invite == null && t++ < 600) await Task.Delay(100); File.WriteAllText(v, W.Play!.Session.Invite!); break;
+            case "waitfile": while (!File.Exists(v)) await Task.Delay(100); break;
+            case "join": _ = Guard(CoopPage.Join(File.ReadAllText(v))); break;
+            case "ingame": var u = 0; while (!W.InGame && u++ < 300) await Task.Delay(100); if (!W.InGame) { Shot(Path.Combine(dir, "echec.png")); throw new("pas en jeu"); }; break;
+            case "ask": W.Play!.Session.Coop.Team!.AskSpeed(double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)); break;
+            case "serve": var sv = v.Split('|'); DuoPlay.Serve(int.Parse(sv[0]), int.Parse(sv[1])); break;
+            case "cut": DuoPlay.Cut(v == "1"); break;
+            case "host": await DuoPlay.Host(v); break;
+            case "hostshared": await DuoPlay.Host(v, RoomMode.SharedGame); break;
+            case "challenge": await DuoPlay.Host(v, rules: new(PokeCoop.Core.Pokemon.ChallengeMode.Nuzlocke)); break;
+            case "duo": // duo:invite|yes|no|split|rules Écran 1 1 0
+                var du = W.Play!.Session.Coop.Duo; if (du == null) { Console.WriteLine($"[{AppState.Settings.PlayerName}] pas de duo pour ce jeu"); break; }
+                if (v == "invite") { for (int z = 0; z < 100 && !W.Play.Session.Coop.Peers.Any(p => du.Suits(p.Member.Id)); z++) await Task.Delay(100); du.Invite(W.Play.Session.Coop.Peers.First(p => du.Suits(p.Member.Id)).Member.Id); } else if (v == "split") du.Split(); else if (v is "yes" or "no") { for (int z = 0; z < 300 && du.Question.Kind == PartnerQuestion.None; z++) await Task.Delay(100); du.Answer(v == "yes"); }
+                else if (v == "wait") { for (int z = 0; z < 200 && du.Partner < 0; z++) await Task.Delay(100); } else if (v.StartsWith("rules")) { var x = v.Split(' '); du.SetRules(new((PartnerReach)int.Parse(x[1]), x[2] == "1", x[3] == "1", x[4] == "1")); }
+                Console.WriteLine($"[{AppState.Settings.PlayerName}] duo {v} : partenaire {du.Partner} invité {du.Invited} question {du.Question} réglages {du.Rules}"); break;
+            case "dump": await W.Play!.Session.Host.Do(c => { File.WriteAllBytes(Path.Combine(dir, v + ".bin"), c.Bytes(0x02000000, 0x400000)!); return 0; }); break; // mémoire DS
+            case "placed": Console.WriteLine($"[{AppState.Settings.PlayerName}] programme DS {(await W.Play!.Session.Host.Do(c => PokeCoop.Pokemon.Duo.DuoRam.Placed(c)) ? "posé" : "absent")}"); break;
+            case "trainer": var tr2 = v.Split(' ').Select(int.Parse).ToArray(); await W.Play!.Session.Host.Do(c => { DuoLab.Trainer(c, tr2[0], tr2.Length > 1 ? tr2[1] : 0, 0); return 0; }); break;
+            case "warp": var wp = v.Split(' ').Select(int.Parse).ToArray(); await W.Play!.Session.Host.Do(c => { DuoLab.Warp(c, wp[0], wp[1], wp[2], wp[3]); return 0; }); break;
+            case "hp": await W.Play!.Session.Host.Do(c => { for (uint i = 0; i < 6; i++) c.Write(0x020244EC + i * 100 + 0x56, BitConverter.GetBytes((ushort)(v == "seul" ? i == 0 ? 1 : 0 : int.Parse(v)))); return 0; }); break;
+            case "backups": foreach (var bf in Directory.GetFiles(AppState.DataDir, "*", SearchOption.AllDirectories).Where(x => !x.Contains("cores"))) Console.WriteLine($"  {Path.GetRelativePath(AppState.DataDir, bf)} {new FileInfo(bf).Length}"); break;
+            case "play": var pl = v.Split('|'); await DuoPlay.Play(W.Play!.Session, int.Parse(pl[0]), int.Parse(pl[1]), n => Shot(Path.Combine(dir, n + ".png"))); break;
+            case "play5": var p5 = v.Split('|'); await DuoPlay.Play5(W.Play!.Session, int.Parse(p5[0]), int.Parse(p5[1]), n => Shot(Path.Combine(dir, n + ".png"))); break;
+            case "state": var stb = File.ReadAllBytes(v); if (!await W.Play!.Session.Host.Do(c => c.LoadState(stb))) throw new("état refusé"); break;
+            case "tap": var ta = v.Split(' ').Select(byte.Parse).ToArray(); W.Play!.Session.Host.Input = () => new(0, true, ta[0], ta[1]); await Task.Delay(120); W.Play!.Session.Host.Input = () => default; await Task.Delay(900); break;
+            case "hold": var ho = v.Split('|'); var hk = Enum.Parse<PokeCoop.Core.Emulation.PadButtons>(ho[0]); W.Play!.Session.Host.Input = () => new(hk); await Task.Delay(int.Parse(ho[1])); W.Play!.Session.Host.Input = () => default; break;
+            case "rally": W.Play!.Session.Coop.Team!.AskRally(v); break;
+            case "team": var tm = W.Play!.Session.Coop.Team!; Console.WriteLine($"[{AppState.Settings.PlayerName}] règle {tm.Rule} vitesse {tm.Speed} moteur {W.Play!.Session.Host.Speed} question {tm.Current?.Kind} course {W.Play!.Session.Run?.Name} défi {W.Play!.Session.Coop.Challenge?.Entries.Count}, perdus {string.Join(" ", W.Play!.Session.Coop.Challenge?.Entries.Where(e => e.Outcome == PokeCoop.Core.Pokemon.EncounterOutcome.Dead).Select(e => $"{e.PlayerId[..3]}:{e.MonKey:X}") ?? [])}"); break;
+            case "say": W.Play!.Session.Coop.Say(v); break;
+            case "emote": W.Play!.Session.Coop.Emote(int.Parse(v)); break;
+            case "info": var q = W.Play!.Session; Console.WriteLine($"[{AppState.Settings.PlayerName}] fps {q.Host.MeasuredFps:0.0} ping {q.Room?.LatencyMs} joueurs {q.Room?.Members.Count} câble {q.CableNote} statut {q.Coop.Shared?.Status} resync {q.Coop.Shared?.Resyncs} rom {q.Game.Sha1[..8]} crc {(q.Coop.Snapshot?.Position is { } ps ? $"{ps.X},{ps.Y}" : "")} suivi {q.Coop.Snapshot}"); break;
+            case "keys": foreach (var st in v.Split(',')) { var x = st.Split('*'); int n = x.Length > 1 ? int.Parse(x[1]) : 1; for (int r = 0; r < n; r++) { var b = Enum.Parse<PokeCoop.Core.Emulation.PadButtons>(x[0]); W.Play!.Session.Host.Input = () => new(b); await Task.Delay(120); W.Play!.Session.Host.Input = () => default; await Task.Delay(400); } } break;
+            case "start": // A jusqu'à être sur la carte
+                var h = W.Play!.Session.Host; h.Speed = 4; if (W.Play!.Session.Coop.Shared is { } sg) sg.RequestedSpeed = 4; for (int z = 0; z < 90 && W.Play!.Session.Coop.Snapshot?.InOverworld != true; z++) { h.Input = () => new(PokeCoop.Core.Emulation.PadButtons.A); await Task.Delay(60); h.Input = () => default; await Task.Delay(240); }
+                h.Speed = 1; if (W.Play!.Session.Coop.Shared is { } sh) sh.RequestedSpeed = 1; if (W.Play!.Session.Coop.Snapshot?.InOverworld != true) Console.WriteLine("pas sur la carte"); break;
+            case "cpu": var me = System.Diagnostics.Process.GetCurrentProcess(); var c0 = me.TotalProcessorTime; var w0 = System.Diagnostics.Stopwatch.StartNew(); await Task.Delay(int.Parse(v)); me.Refresh(); Console.WriteLine($"CPU {(me.TotalProcessorTime - c0) / w0.Elapsed * 100:0} % d'un coeur, mémoire {me.WorkingSet64 >> 20} Mo, image {W.Play?.Session.Host.FrameMs:0.00} ms"); break;
+            case "speed": W.Play!.Session.Host.Speed = double.Parse(v, System.Globalization.CultureInfo.InvariantCulture); break;
+            case "monkey": await Monkey(v); break;
+            case "click": Click(v); break;
+            case "type": var f = Find<TextBox>(W).Last(b => b.IsVisible); f.Text = v; break;
+            case "shot": await Task.Delay(250); Shot(Path.Combine(dir, v + ".png")); break;
+            default: throw new("étape inconnue : " + k);
+        }
+        await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+    // Clique au hasard sur les boutons visibles. Rien qui ouvre une fenêtre Windows, télécharge ou quitte.
+    static readonly string[] Never = ["Volume", "Sons", " %", "Quitter", "Continuer", "Commencer", "ÉCRAN TITRE", "DERNIÈRE SAUVEGARDE", "Créer et inviter", "Garder comme", "Garder ces", "Ajouter une ROM", "Ajouter ma ROM", "patch", "Importer", "Exporter", "Dossier", "dossier", "Ouvrir le salon", "Télécharger", "Créer le jeu", "Retirer", "Supprimer", "Menu principal", "Randomiser ce jeu", "Rejoindre", "Jouer", "Reprendre", "Relais", "Salons publics", "Plein écran", "Site", "Licence", "Projet"];
+    static async Task Monkey(string v)
+    {
+        var a = v.Split('|'); var r = new Random(int.Parse(a[0])); var end = Environment.TickCount64 + int.Parse(a[1]); int n = 0; var seen = new HashSet<string>(); var play = W.InGame;
+        while (Environment.TickCount64 < end)
+        {
+            var top = Find<Button>(W).Where(b => b.IsVisible && b.IsEnabled).Select(b => (b, name: System.Windows.Automation.AutomationProperties.GetName(b))).Where(x => x.name != "" && !Never.Any(z => x.name.Contains(z, StringComparison.OrdinalIgnoreCase))).ToList();
+            var overlay = top.Where(x => Under(x.b)).ToList(); if (overlay.Count > 0) top = overlay;
+            if (play && r.Next(12) == 0 && overlay.Count == 0) { W.Play?.ToggleMenu(); } else if (top.Count > 0) { var (b, name) = top[r.Next(top.Count)]; if (seen.Add(name)) Console.WriteLine("CLIC " + name); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); n++; }
+            await Task.Delay(r.Next(20, 160));
+        }
+        Console.WriteLine($"MONKEY {n} clics, {seen.Count} boutons différents");
+    }
+    static bool Under(DependencyObject o) { var ov = typeof(MainWindow).GetField("_overlay", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(W); for (var p = o; p != null; p = VisualTreeHelper.GetParent(p)) if (p == ov) return true; return false; }
+    static async Task Guard(Task t) { try { await t; } catch (Exception e) { Console.WriteLine("ERREUR join " + e.Message); } }
+    static void Click(string name)
+    {
+        var l = Find<Button>(W).Where(b => b.IsVisible && System.Windows.Automation.AutomationProperties.GetName(b).Contains(name, StringComparison.OrdinalIgnoreCase)).ToList(); if (l.Count == 0) throw new("bouton introuvable : " + name);
+        l = [.. l.Where(b => !System.Windows.Automation.AutomationProperties.GetName(b).Equals(name, StringComparison.OrdinalIgnoreCase)), .. l.Where(b => System.Windows.Automation.AutomationProperties.GetName(b).Equals(name, StringComparison.OrdinalIgnoreCase))];
+        l[^1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    }
+    static IEnumerable<T> Find<T>(DependencyObject o) where T : DependencyObject { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var c = VisualTreeHelper.GetChild(o, i); if (c is T t) yield return t; foreach (var x in Find<T>(c)) yield return x; } }
+    static void Shot(string f)
+    {
+        var e = (FrameworkElement)W.Content; e.UpdateLayout(); var b = new RenderTargetBitmap((int)e.ActualWidth, (int)e.ActualHeight, 96, 96, PixelFormats.Pbgra32); b.Render(e); var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using var s = File.Create(f); p.Save(s);
+    }
+}

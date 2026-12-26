@@ -1,0 +1,52 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using PokeCoop.Core.Pokemon;
+namespace PokeCoop.Core.Net;
+
+/// <summary>Canaux applicatifs. Le relais ne lit pas leur contenu, il transmet.</summary>
+public enum Channel : byte { Chat = 1, Presence, Avatar, Link, Stream, Party, Challenge, Emote, SharedInput, SharedState, Request, StreamControl, SharedCheck, Team, Partner, Duo }
+
+public enum RoomAccess : byte { Invite, Public }
+
+public enum RoomMode : byte
+{
+    /// <summary>Chacun sa partie, on se voit sur la carte, câble link, échanges et combats.</summary>
+    SharedWorld,
+    /// <summary>Une seule partie jouée à plusieurs : marche avec n'importe quelle ROM.</summary>
+    SharedGame,
+}
+
+public sealed record RandomizerPlan(bool Enabled, bool SameForEveryone, long Seed, string SettingsJson)
+{ public static readonly RandomizerPlan Off = new(false, true, 0, ""); }
+
+/// <summary>Règles du salon, fixées par l'hôte et envoyées à chaque arrivant.</summary>
+public sealed record RoomInfo(
+    string Name, RoomMode Mode, RoomAccess Access, string GameTitle, string GameCode, string BaseRomSha1, string System,
+    RandomizerPlan Randomizer, ChallengeRules Challenge, string AppVersion = "0.1.0",
+    /// <summary>Course suivie d'une séance à l'autre : chacun retrouve son tableau, et sa partie si OwnSave. Vide : rien à retrouver.</summary>
+    string RunId = "",
+    /// <summary>La course a sa propre partie, commencée de zéro : la sauvegarde habituelle de chacun n'est pas touchée.</summary>
+    bool OwnSave = false,
+    SpeedRule Speed = SpeedRule.Free, int TopSpeed = 4);
+
+public sealed record Member(int Id, string PlayerId, string Name);
+public sealed record PublicRoom(string Code, RoomInfo Info, int Players, int MaxPlayers);
+
+public sealed record ControlMessage(
+    [property: JsonPropertyName("t")] string Type, string? Room = null, int You = 0, int Host = 0, string? Token = null, string? Name = null,
+    string? PlayerId = null, RoomInfo? Info = null, Member[]? Members = null, Member? Member = null, int Target = 0, string? Error = null, long Time = 0, bool Locked = false);
+
+public static class Wire
+{
+    public const int Version = 1, MaxPlayers = 8, MaxMessage = 4 * 1024 * 1024;
+    public const ushort Everyone = 0xFFFF;
+    public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Converters = { new JsonStringEnumConverter() }, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+    public static byte[] Pack<T>(T v) => JsonSerializer.SerializeToUtf8Bytes(v, Json);
+    public static T? Unpack<T>(ReadOnlySpan<byte> d) { try { return JsonSerializer.Deserialize<T>(d, Json); } catch (JsonException) { return default; } catch (NotSupportedException) { return default; } }
+    /// <summary>Nom montré aux autres : court, sans caractères de contrôle.</summary>
+    public static string CleanName(string? s, int max = 16, string fallback = "Joueur")
+    {
+        var t = new string((s ?? "").Where(c => !char.IsControl(c) && !char.IsSurrogate(c)).ToArray()).Trim();
+        return t.Length == 0 ? fallback : t.Length > max ? t[..max] : t;
+    }
+}
