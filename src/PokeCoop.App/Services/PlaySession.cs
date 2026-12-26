@@ -19,6 +19,8 @@ public sealed class PlaySession : IAsyncDisposable
     public GameEntry Game { get; }
     public EmulatorHost Host { get; private set; } = null!;
     public CoopSession Coop { get; private set; } = null!;
+    public PermanentRepel? Repel { get; private set; }
+    public string? RepelReason { get; private set; }
     public RoomClient? Room { get; private set; }
     public RunEntry? Run { get; private set; }
     public AudioOut Audio { get; } = new();
@@ -131,7 +133,15 @@ public sealed class PlaySession : IAsyncDisposable
             _challenge.Continue(AppState.Settings.PlayerId, rules);
         }
         Coop = new CoopSession(Host, room, tracker, _challenge, Game.Sha1, room?.Info.Mode == RoomMode.SharedWorld ? DuoGame.Create(Game.Identity(), Host.Prepared) : null) { GameTitle = Game.Title }; ApplySharing();
+        RepelReason = PermanentRepel.UnavailableReason(Game.Identity(), Host.Options.Core, room?.Info.Mode == RoomMode.SharedGame, rules, Host.Options.Cheats is { Count: > 0 });
+        if (RepelReason == null)
+        {
+            var repel = Repel = new PermanentRepel();
+            Host.SaveStateOverride = repel.CleanSaveState;
+            Host.FrameDone += OnRepelFrame;
+        }
     }
+    void OnRepelFrame(LibretroCore c, int[] _) => Repel?.Sync(c);
     public static string ChallengeFile(GameEntry g) => Path.Combine(AppState.GameDir(g), "defi.json");
     public void ApplySharing() { var s = AppState.Settings; Coop.Sharing = new(s.ShareParty, s.ShareScreen, s.ShareTrack, s.Look); }
 
@@ -166,7 +176,7 @@ public sealed class PlaySession : IAsyncDisposable
         if (Run is not { OwnSave: true } && Coop?.Snapshot is { SaveLoaded: true } s) { Game.LastPlace = s.Position?.ZoneName ?? Game.LastPlace; Game.Badges = s.Badges; Game.Party = [.. s.Party]; }
         if (_challenge != null) SaveChallenge();
         if (Host != null) { if (Run is not { OwnSave: true }) { Game.PlaySeconds += (DateTime.Now - _started).TotalSeconds; Game.LastPlayed = DateTime.Now; } AppState.SaveLibrary(); }
-        Coop?.Dispose(); await Task.Delay(Room != null ? 120 : 0);
+        Coop?.Dispose(); if (Host != null) Host.FrameDone -= OnRepelFrame; await Task.Delay(Room != null ? 120 : 0);
         if (Host != null) await Task.Run(Host.Dispose);
         if (Room != null) await Room.DisposeAsync(); if (_relay != null) await _relay.DisposeAsync(); if (_tunnel != null) await _tunnel.DisposeAsync();
         Audio.Dispose(); Gamepad.Rumble(0);

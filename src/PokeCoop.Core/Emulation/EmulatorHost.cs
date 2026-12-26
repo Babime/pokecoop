@@ -52,6 +52,7 @@ public sealed class EmulatorHost : IDisposable
     public bool Paused { get => _paused; set => _paused = value; }
     /// <summary>Après chaque image, sur le fil d'émulation. Le tampon peut être retouché avant affichage.</summary>
     public event Action<LibretroCore, int[]>? FrameDone;
+    public Func<LibretroCore, byte[]?>? SaveStateOverride { get; set; }
     public event Action<string>? Crashed;
     public event Action? Saved;
 
@@ -202,7 +203,8 @@ public sealed class EmulatorHost : IDisposable
     /// <summary>Copie de secours de la partie telle qu'elle est maintenant. À appeler sur le fil d'émulation.</summary>
     public void Backup() { if (_core is { } c) Persist(c, true); try { _o.Saves.Backup(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LibretroCore.Log?.Invoke("[sauvegarde] " + e.Message); } }
 
-    void SaveResume(LibretroCore core) { if (core.SaveState() is { } s) WriteState(_o.Saves.ResumePath(_o.Core.Id), s); }
+    byte[]? CaptureState(LibretroCore core) => SaveStateOverride is { } f ? f(core) : core.SaveState();
+    void SaveResume(LibretroCore core) { if (CaptureState(core) is { } s) WriteState(_o.Saves.ResumePath(_o.Core.Id), s); }
     public static void WriteState(string path, byte[] s)
     {
         try { using var ms = new MemoryStream(); using (var d = new DeflateStream(ms, CompressionLevel.Fastest, true)) d.Write(s); AtomicFile.Write(path, ms.ToArray()); }
@@ -213,7 +215,7 @@ public sealed class EmulatorHost : IDisposable
         try { if (!File.Exists(path)) return null; using var d = new DeflateStream(File.OpenRead(path), CompressionMode.Decompress); using var ms = new MemoryStream(); d.CopyTo(ms); return ms.ToArray(); }
         catch (Exception e) when (e is IOException or InvalidDataException) { return null; }
     }
-    public Task<bool> SaveSlot(int slot) => Do(c => { if (Held || c.SaveState() is not { } s) return false; WriteState(_o.Saves.StatePath(_o.Core.Id, slot), s); return true; });
+    public Task<bool> SaveSlot(int slot) => Do(c => { if (Held || CaptureState(c) is not { } s) return false; WriteState(_o.Saves.StatePath(_o.Core.Id, slot), s); return true; });
     public Task<bool> LoadSlot(int slot) => Do(c => !Held && Driver is not { AllowsStateLoad: false } && ReadState(_o.Saves.StatePath(_o.Core.Id, slot)) is { } s && c.LoadState(s));
 
     public void Dispose()

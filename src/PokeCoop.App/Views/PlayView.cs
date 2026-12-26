@@ -330,6 +330,16 @@ public sealed class PlayView : Grid
             }, "Au vote, libre, décidée par chacun ou coupée. Change pour tout le monde.");
         }
         Item("coeur", "ÉQUIPE", () => Now(() => { _side.Visibility = Visibility.Visible; _tab = "equipe"; _partyOf = -1; ToggleMenu(); RefreshSide(); }), "Montre ton équipe dans le panneau de droite.");
+        if (Session.Repel is { } repel)
+            Item("etoile", repel.Enabled ? "REPOUSSE : OUI" : "REPOUSSE : NON",
+                () => Now(() => { repel.Enabled = !repel.Enabled; FillMenu(); }),
+                "Écarte les Pokémon sauvages plus faibles que le premier de l'équipe, sans toucher à la sauvegarde.");
+        else
+        {
+            var reason = Session.RepelReason ?? "Indisponible pour cette partie.";
+            Item("etoile", "REPOUSSE : INDISPONIBLE", () => Now(() => help.Text = reason), reason);
+            ((Button)o.Children[^1]).Opacity = 0.65;
+        }
         if (Session.Coop.Challenge != null) Item("defi", "TABLEAU DU DÉFI", () => Now(() => { _side.Visibility = Visibility.Visible; _tab = "defi"; ToggleMenu(); RefreshSide(); }), "Zones, captures et Pokémon tombés.");
         Item("note", "ÉTATS", () => States(true), "Enregistre la partie à cet instant précis. F5 et F8 utilisent l'état rapide."); if (!Shared) Item("retour", "RECHARGER UN ÉTAT", () => States(false), "Revient à un état enregistré.");
         if (!Session.Online) Item("retour", "DERNIÈRE SAUVEGARDE", BackToSave, "Repart de ta dernière sauvegarde faite dans le jeu.");
