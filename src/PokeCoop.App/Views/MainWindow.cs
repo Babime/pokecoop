@@ -43,6 +43,8 @@ public sealed class MainWindow : Window
     public bool InGame => _play != null;
     /// <summary>Vrai si la manette doit agir sur le jeu : fenêtre active, aucun dialogue ouvert. Lu depuis le fil d'émulation.</summary>
     public static bool Accepts => _accepts; static volatile bool _accepts;
+    public static bool TypingInGame => _typingInGame;
+    static volatile bool _typingInGame;
     public PlayView? Play => _play;
 
     public MainWindow()
@@ -68,6 +70,7 @@ public sealed class MainWindow : Window
         BuildMenu(); Ui.HelpChanged = t => _help.Text = t;
         SizeChanged += (_, _) => Rescale(); PreviewKeyDown += OnKey; Drop += async (_, e) => { if (_play == null && e.Data.GetData(DataFormats.FileDrop) is string[] f) await Library.AddFiles(f); }; DragOver += (_, e) => { e.Effects = _play == null && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
         _pad.Tick += (_, _) => PadMenu(); _pad.Start(); Closing += OnClosing; Loaded += async (_, _) => { Rescale(); Go(new HomePage()); if (AppState.Settings.Fullscreen) ToggleFullscreen(); if (!AppState.Settings.Welcomed) await Welcome(); };
+        Deactivated += (_, _) => { _accepts = false; _play?.DeactivateInput(); };
     }
 
     void Rescale() { var s = Math.Clamp(Math.Min(ActualWidth / 1300, ActualHeight / 780), .62, 2.4); _scale.ScaleX = _scale.ScaleY = s; _play?.Rescale(s); }
@@ -152,7 +155,9 @@ public sealed class MainWindow : Window
     }
     void PadMenu()
     {
-        bool game = _play is { WantsPad: false } && _overlay.Children.Count == 0; _accepts = IsActive && game;
+        bool game = _play is { WantsPad: false } && _overlay.Children.Count == 0;
+        _typingInGame = game && Keyboard.FocusedElement is TextBox;
+        _accepts = IsActive && game;
         var raw = Gamepad.Raw();
         _play?.PadHotkeys(raw, _accepts);
         if (!IsActive || game) { _held = raw; return; }
@@ -173,7 +178,7 @@ public sealed class MainWindow : Window
         var before = Keyboard.FocusedElement; var oldCancel = _cancel;
         var layer = new Grid { Background = new SolidColorBrush(Color.FromArgb(170, 8, 12, 26)) }; var box = new Border { Child = body, MaxWidth = width, MinWidth = Math.Min(width, 460), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new(20) };
         KeyboardNavigation.SetTabNavigation(layer, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetDirectionalNavigation(layer, KeyboardNavigationMode.Contained);
-        layer.Children.Add(box); _overlay.Children.Add(layer); _cancel = cancel ?? (() => { });
+        layer.Children.Add(box); _accepts = false; _overlay.Children.Add(layer); _cancel = cancel ?? (() => { });
         _ = Dispatcher.BeginInvoke(() => box.MoveFocus(new(FocusNavigationDirection.First)), DispatcherPriority.Loaded);
         try { return await done.Task; } finally { _overlay.Children.Remove(layer); _cancel = oldCancel; if (_play != null && !_play.WantsPad) _play.Focus(); else before?.Focus(); }
     }

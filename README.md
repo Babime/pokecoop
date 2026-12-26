@@ -84,11 +84,14 @@ Pour donner un Pokémon à un ami, même loin et sur DS : prends-le dans la banq
 | `,` et `.` | Vitesse ×0,5 à ×5 | F11 | Plein écran |
 | Espace | Accéléré tant qu'on appuie (vitesse dans **Réglages → Jeu**). En vitesse commune, demande la vitesse maximale du salon | F12 | Capture d'écran |
 | F9 | Accélérer de façon persistante, ou demander la vitesse maximale du salon | F10 | Revenir à ×1 et annuler une éventuelle demande de vitesse |
+| F2 | Choisir le bouton du jeu à maintenir | F3 | Relâcher le bouton maintenu |
 | 1 à 0 | Émotes | Tab | Panneau des joueurs |
 | T | Discuter | M | Couper le son |
 | F4 | Rassemblement | F6 / F7 | Répondre oui / non au salon |
 
 À la manette, clique sur un stick pour le menu, maintiens R2 pour accélérer ou appuie sur L2 pour le panneau. En vitesse commune, R2 demande la vitesse maximale du salon. Quand le salon pose une question, R2 répond oui et L2 non. Le menu **Accéléré** donne accès aux mêmes actions que F9 et F10. Dans les menus, A valide et B revient.
+
+Le menu **Commande maintenue** permet de choisir ou de relâcher un bouton émulé. Le maintien se suspend dans les menus et pendant la saisie du chat. Il prend fin si la fenêtre perd le premier plan, si la manette ou le salon se déconnecte, ou si tu quittes la partie.
 Les touches du jeu et de la manette se changent dans **Réglages → Commandes**.
 
 ## Où sont mes parties ?

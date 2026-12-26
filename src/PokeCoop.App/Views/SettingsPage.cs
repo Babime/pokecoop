@@ -43,6 +43,7 @@ public sealed class SettingsPage : Page
                 }
                 Add(Ui.Btn("Remettre par défaut", () => { s.Keys.Clear(); s.Pad.Clear(); Save(); Refresh(); }));
                 Text("En jeu : Échap menu · , et . vitesse · Espace accéléré temporaire · F9 accélérer · F10 revenir à ×1 · 1 à 0 émotes · T discuter · Tab panneau · F5 état rapide · F8 le recharger · F12 capture · F11 plein écran.");
+                Text("Commande maintenue : F2 pour choisir un bouton du jeu, F3 pour le relâcher. Disponible aussi dans le menu de pause.");
                 Text("À la manette, en jeu : un clic sur un stick ouvre le menu · R2 accéléré · L2 panneau. Dans les menus : A valide, B revient."); break;
             case "Image":
                 Add(Ui.Toggle("Plein écran", () => s.Fullscreen, _ => w.ToggleFullscreen(), "Raccourci : F11."));

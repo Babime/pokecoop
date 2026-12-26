@@ -12,7 +12,9 @@ public static class Gamepad
     [StructLayout(LayoutKind.Sequential)] struct JoyInfo { public int Size, Flags, X, Y, Z, R, U, V, Buttons, Number, Pov, R1, R2; }
     [DllImport("winmm.dll")] static extern int joyGetPosEx(int id, ref JoyInfo i);
     static int _x = -1, _j = -1; static long _scan;
+    static int _disconnectCount;
     public static bool Connected => _x >= 0 || _j >= 0;
+    public static int DisconnectCount => Volatile.Read(ref _disconnectCount);
     /// <summary>Boutons physiques, nommés selon leur place : A = bas ou droite selon la manette, comme sur une console.</summary>
     public static PadButtons Raw()
     {
@@ -20,7 +22,7 @@ public static class Gamepad
         if (!Connected && now > _scan) { _scan = now + 2000; Scan(); }
         if (_x >= 0)
         {
-            if (XInputGetState(_x, out var s) != 0) { _x = -1; return 0; }
+            if (XInputGetState(_x, out var s) != 0) { _x = -1; Interlocked.Increment(ref _disconnectCount); return 0; }
             PadButtons b = 0; void M(int bit, PadButtons p) { if ((s.Buttons & bit) != 0) b |= p; }
             M(1, PadButtons.Up); M(2, PadButtons.Down); M(4, PadButtons.Left); M(8, PadButtons.Right); M(16, PadButtons.Start); M(32, PadButtons.Select);
             M(64, PadButtons.L3); M(128, PadButtons.R3); M(256, PadButtons.L); M(512, PadButtons.R);
@@ -30,7 +32,7 @@ public static class Gamepad
         }
         if (_j >= 0)
         {
-            var i = new JoyInfo { Size = Marshal.SizeOf<JoyInfo>(), Flags = 0xFF }; if (joyGetPosEx(_j, ref i) != 0) { _j = -1; return 0; }
+            var i = new JoyInfo { Size = Marshal.SizeOf<JoyInfo>(), Flags = 0xFF }; if (joyGetPosEx(_j, ref i) != 0) { _j = -1; Interlocked.Increment(ref _disconnectCount); return 0; }
             PadButtons b = 0; PadButtons[] map = [PadButtons.Y, PadButtons.B, PadButtons.A, PadButtons.X, PadButtons.L, PadButtons.R, PadButtons.L2, PadButtons.R2, PadButtons.Select, PadButtons.Start, PadButtons.L3, PadButtons.R3];
             for (int k = 0; k < map.Length; k++) if ((i.Buttons >> k & 1) != 0) b |= map[k];
             if (i.Pov is >= 0 and < 36000) { if (i.Pov is > 29000 or < 7000) b |= PadButtons.Up; if (i.Pov is > 11000 and < 25000) b |= PadButtons.Down; if (i.Pov is > 2000 and < 16000) b |= PadButtons.Right; if (i.Pov is > 20000 and < 34000) b |= PadButtons.Left; }
