@@ -153,8 +153,10 @@ public sealed class MainWindow : Window
     void PadMenu()
     {
         bool game = _play is { WantsPad: false } && _overlay.Children.Count == 0; _accepts = IsActive && game;
-        if (!IsActive || game) { _held = Gamepad.Raw(); if (IsActive) _play!.PadHotkeys(_held); return; }
-        var now = Gamepad.Read(AppState.Settings.Pad); var t = Environment.TickCount64; var fresh = now & ~_held; if (fresh != 0) _repeatAt = t + 380; var fire = fresh;
+        var raw = Gamepad.Raw();
+        _play?.PadHotkeys(raw, _accepts);
+        if (!IsActive || game) { _held = raw; return; }
+        var now = Gamepad.Remap(raw, AppState.Settings.Pad); var t = Environment.TickCount64; var fresh = now & ~_held; if (fresh != 0) _repeatAt = t + 380; var fire = fresh;
         if (now != 0 && now == _held && t > _repeatAt) { fire = now & (PadButtons.Up | PadButtons.Down | PadButtons.Left | PadButtons.Right); _repeatAt = t + 90; }
         _held = now; if (fire == 0) return;
         if ((fire & PadButtons.A) != 0 && Keyboard.FocusedElement is Button b && b.IsEnabled) { ((IInvokeProvider)new ButtonAutomationPeer(b)).Invoke(); return; }

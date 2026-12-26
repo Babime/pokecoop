@@ -49,9 +49,10 @@ public static class Gamepad
         for (int i = 0; i < 4; i++) { var j = new JoyInfo { Size = Marshal.SizeOf<JoyInfo>(), Flags = 0xFF }; if (joyGetPosEx(i, ref j) == 0) { _j = i; return; } }
     }
     /// <summary>remap : fonction du jeu → bouton physique.</summary>
-    public static PadButtons Read(IReadOnlyDictionary<PadButtons, PadButtons> remap)
+    public static PadButtons Read(IReadOnlyDictionary<PadButtons, PadButtons> remap) => Remap(Raw(), remap);
+    public static PadButtons Remap(PadButtons raw, IReadOnlyDictionary<PadButtons, PadButtons> remap)
     {
-        var raw = Raw(); if (remap.Count == 0 || raw == 0) return raw;
+        if (remap.Count == 0 || raw == 0) return raw;
         PadButtons b = 0; for (int i = 0; i < 16; i++) { var f = (PadButtons)(1 << i); if ((raw & (remap.TryGetValue(f, out var p) ? p : f)) != 0) b |= f; }
         return b;
     }

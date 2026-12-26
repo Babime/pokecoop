@@ -25,7 +25,7 @@ public sealed class PlayView : Grid
     readonly Border _ask = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(12), Visibility = Visibility.Collapsed };
     readonly DispatcherTimer _second = new() { Interval = TimeSpan.FromSeconds(1) }, _dirtyTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly List<ChatLine> _chat = []; readonly StackPanel _chatLines = new(); readonly ScrollViewer _chatScroll; readonly TextBox _say; readonly ContentControl _tabBody = new() { Focusable = false, VerticalContentAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    string _tab; bool _dirty = true, _closed, _fast; int _partyOf = -1; long _version; int[] _buffer = []; int _fh; double _speed = 1; long _hudUntil;
+    string _tab; bool _dirty = true, _closed, _keyFast, _padFast; int _partyOf = -1; long _version; int[] _buffer = []; int _fh; double _speed = 1; long _hudUntil;
     readonly Dictionary<Key, PadButtons> _keys = []; volatile int _down; volatile int _touch = -1;
     static readonly double[] Speeds = [.5, 1, 1.5, 2, 3, 4, 5];
     public bool WantsPad => _menu.Visibility == Visibility.Visible;
@@ -46,7 +46,7 @@ public sealed class PlayView : Grid
         if (s.Coop.Duo != null) s.Coop.Duo.Changed += OnDuo; if (s.Coop.Team is { } team) { team.Changed += OnTeam; OnTeam(); }
         if (s.Room != null) { s.Room.Changed += Dirty; s.Room.Closed += OnRoomClosed; } if (s.Coop.Link != null) { s.Coop.Link.Invited += OnCable; s.Coop.Link.Changed += Dirty; } if (s.Coop.Shared != null) s.Coop.Shared.Changed += Dirty;
         CompositionTarget.Rendering += OnRender; _second.Tick += (_, _) => Second(); _second.Start(); _dirtyTimer.Tick += (_, _) => { if (_dirty) { _dirty = false; RefreshSide(); } }; _dirtyTimer.Start();
-        LostKeyboardFocus += (_, _) => _down = 0; MouseDown += OnMouseDown; MouseMove += OnMouseMove; MouseUp += (_, _) => { _touch = -1; ReleaseMouseCapture(); };
+        LostKeyboardFocus += (_, _) => { _down = 0; SetTemporaryFast(false, _padFast); }; MouseDown += OnMouseDown; MouseMove += OnMouseMove; MouseUp += (_, _) => { _touch = -1; ReleaseMouseCapture(); };
         RefreshSide(); Second();
     }
     public void Rescale(double s) { _scale.ScaleX = _scale.ScaleY = s; _tags.Scale = s; }
@@ -83,17 +83,22 @@ public sealed class PlayView : Grid
     const PadButtons GameButtons = (PadButtons)0x0FFF;
     PadButtons _hot;
     /// <summary>Raccourcis manette pendant le jeu : L3 ou R3 menu, R2 accéléré, L2 panneau.</summary>
-    public void PadHotkeys(PadButtons raw)
+    public void PadHotkeys(PadButtons raw, bool active)
     {
-        var fresh = raw & ~_hot; var gone = _hot & ~raw; _hot = raw; if ((fresh & (PadButtons.L3 | PadButtons.R3)) != 0) ToggleMenu(); if ((fresh & PadButtons.L2) != 0 && !Reply(false)) TogglePanel();
+        var fresh = raw & ~_hot;
+        _hot = raw;
+        if (!active) { SetTemporaryFast(false, false); return; }
+        if ((raw & PadButtons.R2) == 0) SetTemporaryFast(_keyFast, false);
+        if ((fresh & (PadButtons.L3 | PadButtons.R3)) != 0) { ToggleMenu(); return; }
+        if ((fresh & PadButtons.L2) != 0 && !Reply(false)) TogglePanel();
         if (Asked) { if ((fresh & PadButtons.R2) != 0) Reply(true); return; }
-        if (Common is { } c) { if ((fresh & PadButtons.R2) != 0) AskFast(c); return; }
-        if ((fresh & PadButtons.R2) != 0) { _fast = true; SetSpeed(Math.Max(AppState.Settings.FastSpeed, _speed), false); } if ((gone & PadButtons.R2) != 0 && _fast) { _fast = false; SetSpeed(_speed, false); }
+        if ((fresh & PadButtons.R2) == 0) return;
+        if (Common != null) StartFast(); else SetTemporaryFast(_keyFast, true);
     }
     void TogglePanel() { _side.Visibility = _side.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; AppState.Settings.ShowPanel = _side.Visibility == Visibility.Visible; AppState.SaveSettings(); RefreshSide(); }
     void OnMouseDown(object s, MouseButtonEventArgs e) { if (e.OriginalSource != this && e.OriginalSource != _screen) return; Focus(); if (e.ChangedButton == MouseButton.Left && _screen.Touch(e.GetPosition(_screen), false) is { } p) { _touch = p.X | p.Y << 8; CaptureMouse(); } }
     void OnMouseMove(object s, MouseEventArgs e) { if (_touch >= 0 && _screen.Touch(e.GetPosition(_screen), true) is { } p) _touch = p.X | p.Y << 8; }
-    protected override void OnPreviewKeyUp(KeyEventArgs e) { var k = e.Key == Key.System ? e.SystemKey : e.Key; if (_keys.TryGetValue(k, out var b)) _down &= ~(int)b; if (k == Key.Space && _fast) { _fast = false; SetSpeed(_speed, false); } base.OnPreviewKeyUp(e); }
+    protected override void OnPreviewKeyUp(KeyEventArgs e) { var k = e.Key == Key.System ? e.SystemKey : e.Key; if (_keys.TryGetValue(k, out var b)) _down &= ~(int)b; if (k == Key.Space) SetTemporaryFast(false, _padFast); base.OnPreviewKeyUp(e); }
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e); if (Keyboard.FocusedElement is TextBox) return; var k = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -107,20 +112,44 @@ public sealed class PlayView : Grid
             case Key.OemComma: Step(-1); break; case Key.OemPeriod: Step(1); break;
             case Key.F4: Rally(); break;
             case Key.F6: Reply(true); break; case Key.F7: Reply(false); break;
-            case Key.Space when Common is { } c: AskFast(c); break;
-            case Key.Space: _fast = true; SetSpeed(Math.Max(AppState.Settings.FastSpeed, _speed), false); break;
+            case Key.F9: StartFast(); break;
+            case Key.F10: StopFast(); break;
+            case Key.Space when Common != null: StartFast(); break;
+            case Key.Space: SetTemporaryFast(true, _padFast); break;
             case Key.T: if (Session.Online) { _side.Visibility = Visibility.Visible; _tab = "coop"; RefreshSide(); Dispatcher.BeginInvoke(() => _say.Focus(), DispatcherPriority.Loaded); } break;
             case Key.Tab: TogglePanel(); break;
             case Key.M: Session.Host.Muted = !Session.Host.Muted; Hud(Session.Host.Muted ? "Son coupé" : "Son rétabli"); break;
             case Key.F5: _ = Slot(0, true); break; case Key.F8: _ = Slot(0, false); break; case Key.F12: Shot(); break; default: e.Handled = false; break;
         }
     }
-    /// <summary>Vitesse commune : un appui demande la plus haute, le suivant revient à la normale.</summary>
-    void AskFast(TeamControl c) => AskSpeed(c, c.Speed > 1 ? 1 : c.Top);
+    void StartFast()
+    {
+        if (Common is { } c) { AskSpeed(c, c.Top); return; }
+        double target = Math.Max(AppState.Settings.FastSpeed, _speed);
+        if (target != _speed) SetSpeed(target, true);
+    }
+
+    void StopFast()
+    {
+        if (Common is { } c) { AskSpeed(c, 1); return; }
+        bool changed = _keyFast || _padFast || _speed != 1;
+        _keyFast = _padFast = false;
+        if (changed) SetSpeed(1, true);
+    }
+
+    void SetTemporaryFast(bool key, bool pad)
+    {
+        bool wasFast = _keyFast || _padFast;
+        _keyFast = key;
+        _padFast = pad;
+        bool fast = key || pad;
+        if (fast != wasFast && Common == null) SetSpeed(_speed, false);
+    }
+
     void AskSpeed(TeamControl c, double v)
     {
-        if (c.Rule == SpeedRule.Off) { Hud("L'accéléré est coupé dans ce salon"); return; } if (Math.Abs(v - c.Speed) < .01) return;
-        c.AskSpeed(v); if (v > 1 && c.Rule == SpeedRule.Vote && Session.Room!.Members.Count > 1) Hud($"Vitesse ×{v:0.#} : demande envoyée");
+        if (c.Rule == SpeedRule.Off) { if (v > 1) Hud("L'accéléré est coupé dans ce salon"); return; }
+        c.AskSpeed(v);
     }
     void Rally() { if (Session.Coop.Team is not { Current: null } t) return; t.AskRally(Session.Coop.Snapshot?.Position?.ZoneName ?? ""); }
     bool Asked => Session.Coop.Team is { Asked: true } || Session.Coop.Duo is { Question.Kind: not PartnerQuestion.None };
@@ -153,9 +182,20 @@ public sealed class PlayView : Grid
         }, 420); if (WantsPad) FillMenu();
     }
     double _shownSpeed = 1;
+    bool _usesCommonSpeed;
     void OnTeam() => OnUi(() =>
     {
-        var t = Session.Coop.Team!; if (Common != null && t.Speed != _shownSpeed) { _shownSpeed = t.Speed; Hud($"Vitesse ×{t.Speed:0.#}"); }
+        var t = Session.Coop.Team!;
+        bool common = Common != null;
+        if (common != _usesCommonSpeed)
+        {
+            _usesCommonSpeed = common;
+            _keyFast = _padFast = false;
+            _speed = 1;
+            _shownSpeed = 1;
+            if (!common && (!Shared || Leads)) SetSpeed(1, true);
+        }
+        if (common && t.Speed != _shownSpeed) { _shownSpeed = t.Speed; Hud($"Vitesse ×{t.Speed:0.#}"); }
         var old = _ask.Tag as int?; if (t.Current is not { } b) { ShowDuo(); return; } _duoShown = null;
         int me = Session.Room!.Me; string Name(int id) => id == me ? "Moi" : Session.Room.Members.FirstOrDefault(m => m.Id == id)?.Name ?? "?"; bool rally = b.Kind == BallotKind.Rally, mine = b.From == me;
         var who = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
@@ -175,7 +215,11 @@ public sealed class PlayView : Grid
     }
     void SetSpeed(double v, bool keep)
     {
-        if (keep) _speed = v; if (Shared) { if (!Leads) { Hud("L'hôte règle la vitesse"); return; } Session.Coop.Shared!.RequestedSpeed = v; } else Session.Host.Speed = v; Hud($"Vitesse ×{v:0.#}");
+        if (Shared && !Leads) { Hud("L'hôte règle la vitesse"); return; }
+        if (keep) _speed = v;
+        if (_keyFast || _padFast) v = Math.Max(AppState.Settings.FastSpeed, v);
+        if (Shared) Session.Coop.Shared!.RequestedSpeed = v; else Session.Host.Speed = v;
+        Hud($"Vitesse ×{v:0.#}");
     }
     async Task Slot(int slot, bool save)
     {
@@ -304,7 +348,7 @@ public sealed class PlayView : Grid
     public void ToggleMenu()
     {
         if (WantsPad) { _menu.Visibility = Visibility.Collapsed; _menu.Children.Clear(); _inputOn = 1; LoadKeys(); Session.ApplySharing(); if (!Session.Online) Session.Host.Paused = false; Focus(); return; }
-        _down = 0; _inputOn = 0; if (!Session.Online) Session.Host.Paused = true; _menu.Visibility = Visibility.Visible; FillMenu();
+        _down = 0; _inputOn = 0; SetTemporaryFast(false, false); if (!Session.Online) Session.Host.Paused = true; _menu.Visibility = Visibility.Visible; FillMenu();
     }
     void FillMenu()
     {
@@ -312,6 +356,13 @@ public sealed class PlayView : Grid
         void Item(string icon, string text, Func<Task> a, string h) { var b = Ui.Btn(Ui.H(14, Ui.Icon(icon, 2.2), Ui.T(text, 23)), a, null, "Menu").Name(text); b.Height = 45; b.MouseEnter += (_, _) => help.Text = h; b.GotKeyboardFocus += (_, _) => help.Text = h; o.Children.Add(b); }
         Task Now(Action a) { a(); return Task.CompletedTask; }
         Item("jouer", "CONTINUER", () => Now(ToggleMenu), "Retourne au jeu (Échap).");
+        if (Common is { Rule: not SpeedRule.Off } || Common == null && Leads)
+            Item("jouer", "ACCÉLÉRÉ", async () =>
+            {
+                var action = await w.Pick("Accéléré", ["Accélérer (F9)", "Revenir à ×1 (F10)"], -1);
+                if (action == 0) StartFast();
+                if (action == 1) StopFast();
+            }, "Accélère jusqu'à la vitesse prévue ou reviens à ×1.");
         if (Session.Online) { Item("bulle", "INVITER", () => Now(ShowInvite), "Affiche et copie le code du salon."); if (Session.Room!.IsHost) Item("cadenas", Session.Room.Locked ? "ROUVRIR LE SALON" : "FERMER L'ENTRÉE", async () => { Session.Room.SetLocked(!Session.Room.Locked); await Task.Delay(250); FillMenu(); }, "Entrée fermée : plus personne ne peut arriver, mais un joueur déconnecté peut revenir."); }
         if (Session.Coop.Duo is { Partner: >= 0 }) Item("duo", "PARTENAIRE", DuoMenu, "");
         if (Session.Coop.Team is { } tc)

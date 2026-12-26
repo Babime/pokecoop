@@ -28,7 +28,7 @@ public sealed class SettingsPage : Page
         {
             case "Jeu":
                 Text("Ces réglages valent pour tous tes mondes. Les règles d'un monde, elles, sont fixées à sa création.");
-                Add(Ui.Choice("Vitesse de l'accéléré", new[] { 2.0, 3, 4, 5 }.Select(v => (v, $"×{v:0}")).ToList(), () => s.FastSpeed, v => { s.FastSpeed = v; Save(); }, "Tant que tu tiens Espace, ou R2 à la manette. En salon, c'est l'hôte qui fixe la limite."));
+                Add(Ui.Choice("Vitesse de l'accéléré", new[] { 2.0, 3, 4, 5 }.Select(v => (v, $"×{v:0}")).ToList(), () => s.FastSpeed, v => { s.FastSpeed = v; Save(); }, "Espace ou R2 pour l'accéléré temporaire. F9 pour le garder, F10 pour revenir à ×1. En vitesse commune, l'hôte fixe la limite."));
                 Add(Ui.Toggle("Chronomètre", () => s.ShowTimer, v => { s.ShowTimer = v; Save(); }, "Affiche le temps de jeu du monde dans un coin de l'écran."));
                 Add(Ui.Toggle("Pause quand la fenêtre est cachée", () => s.PauseInBackground, v => { s.PauseInBackground = v; Save(); }, "En solo seulement."));
                 Text("Ta progression s'enregistre toute seule : la reprise toutes les 30 secondes, et la sauvegarde du jeu dès que tu sauvegardes, avec 12 copies de secours par monde."); break;
@@ -42,7 +42,7 @@ public sealed class SettingsPage : Page
                     Add(Ui.G("", "*,Auto,Auto", Ui.T(name, 19).M(12).At(0, 0), k.M(3, 2, 3, 2).At(0, 1), p.M(3, 2, 3, 2).At(0, 2)));
                 }
                 Add(Ui.Btn("Remettre par défaut", () => { s.Keys.Clear(); s.Pad.Clear(); Save(); Refresh(); }));
-                Text("En jeu : Échap menu · , et . vitesse · Espace accéléré · 1 à 0 émotes · T discuter · Tab panneau · F5 état rapide · F8 le recharger · F12 capture · F11 plein écran.");
+                Text("En jeu : Échap menu · , et . vitesse · Espace accéléré temporaire · F9 accélérer · F10 revenir à ×1 · 1 à 0 émotes · T discuter · Tab panneau · F5 état rapide · F8 le recharger · F12 capture · F11 plein écran.");
                 Text("À la manette, en jeu : un clic sur un stick ouvre le menu · R2 accéléré · L2 panneau. Dans les menus : A valide, B revient."); break;
             case "Image":
                 Add(Ui.Toggle("Plein écran", () => s.Fullscreen, _ => w.ToggleFullscreen(), "Raccourci : F11."));

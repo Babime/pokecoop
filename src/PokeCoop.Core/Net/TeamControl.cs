@@ -102,10 +102,11 @@ public sealed class TeamControl : IDisposable
                 var v = Math.Round(Math.Clamp(m.Speed, MinSpeed, Top), 2);
                 lock (_gate)
                 {
-                    if (v == _speed) return;
+                    if (v == Math.Min(_speed, Top) && !(v == 1 && _ballot is { Kind: BallotKind.Speed })) return;
                     // Ralentir ou revenir à la normale ne demande l'avis de personne.
                     if (v <= 1 || Rule == SpeedRule.Direct || _room.Members.Count == 1) { _speed = v; if (_ballot is { Kind: BallotKind.Speed }) _ballot = null; text = $"{Name(from)} passe la vitesse à ×{v:0.##}."; }
                     else if (_ballot == null) Open(new(0, BallotKind.Speed, from, v, "", [], [from], []), VoteMs);
+                    else if (_ballot.Kind == BallotKind.Speed && _ballot.Speed == v) return;
                     else { Tell(from, "Une question est déjà posée au salon : réponds d'abord."); return; }
                 }
                 Publish(text); return;

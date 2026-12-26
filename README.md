@@ -82,12 +82,13 @@ Pour donner un Pokémon à un ami, même loin et sur DS : prends-le dans la banq
 |---|---|---|---|
 | Échap | Menu | F5 / F8 | Enregistrer / recharger l'état rapide |
 | `,` et `.` | Vitesse ×0,5 à ×5 | F11 | Plein écran |
-| Espace | Accéléré tant qu'on appuie (vitesse dans **Réglages → Jeu**) ; en vitesse commune, le demander ou l'arrêter | F12 | Capture d'écran |
+| Espace | Accéléré tant qu'on appuie (vitesse dans **Réglages → Jeu**). En vitesse commune, demande la vitesse maximale du salon | F12 | Capture d'écran |
+| F9 | Accélérer de façon persistante, ou demander la vitesse maximale du salon | F10 | Revenir à ×1 et annuler une éventuelle demande de vitesse |
 | 1 à 0 | Émotes | Tab | Panneau des joueurs |
 | T | Discuter | M | Couper le son |
 | F4 | Rassemblement | F6 / F7 | Répondre oui / non au salon |
 
-À la manette : clic sur un stick pour le menu, R2 pour accélérer, L2 pour le panneau. Quand le salon pose une question, R2 répond oui et L2 non. Dans les menus, A valide et B revient.
+À la manette, clique sur un stick pour le menu, maintiens R2 pour accélérer ou appuie sur L2 pour le panneau. En vitesse commune, R2 demande la vitesse maximale du salon. Quand le salon pose une question, R2 répond oui et L2 non. Le menu **Accéléré** donne accès aux mêmes actions que F9 et F10. Dans les menus, A valide et B revient.
 Les touches du jeu et de la manette se changent dans **Réglages → Commandes**.
 
 ## Où sont mes parties ?
