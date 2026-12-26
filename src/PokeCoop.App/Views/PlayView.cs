@@ -277,6 +277,7 @@ public sealed class PlayView : Grid
         string Who(string id) => id == me ? "Moi" : Session.Coop.Peers.FirstOrDefault(p => p.Member.PlayerId == id)?.Member.Name ?? names.GetValueOrDefault(id) ?? "Absent"; int Count(EncounterOutcome x) => all.Count(a => a.PlayerId == me && a.Outcome == x);
         o.Children.Add(Ui.T(ChallengeEditor.Describe(rules), 22).M(4, 4)); o.Children.Add(Ui.T($"Vivants {Count(EncounterOutcome.Caught) + Count(EncounterOutcome.Boxed)} · Tombés {Count(EncounterOutcome.Dead)} · Ratés {Count(EncounterOutcome.Missed)}", 17, Ui.Yellow).M(4, 0, 0, 6));
         var mineState = state[0].S; if (mineState.LevelCap > 0) o.Children.Add(Ui.T($"Limite actuelle : niveau {mineState.LevelCap}", 17).M(4, 0, 0, 4));
+        if (Session.LevelCapNotice is { } notice) o.Children.Add(Ui.T(notice, 17, Ui.Muted, true));
         if (rules.Lives > 0 && rules.LivesFor == LivesScope.WholeTeam) o.Children.Add(Ui.T($"Vies de l'équipe : {mineState.LivesLeft} sur {rules.Lives}", 18, mineState.LivesLeft == 0 ? Ui.Red : Ui.Good).M(4, 0, 0, 4));
         if (state.Length > 1 || rules.Lives > 0 && rules.LivesFor == LivesScope.EachPlayer || mineState.Out) foreach (var (id, s) in state)
             o.Children.Add(Ui.G("", "*,Auto", Ui.T(Who(id), 17).At(0, 0), Ui.T(s.Out ? "Éliminé" : rules.Lives > 0 && rules.LivesFor == LivesScope.EachPlayer ? $"{s.LivesLeft} vie{(s.LivesLeft > 1 ? "s" : "")}" : $"{s.Falls} perte{(s.Falls > 1 ? "s" : "")}", 17, s.Out ? Ui.Red : s.LivesLeft == 1 ? Ui.Yellow : Ui.Muted).At(0, 1)).M(6, 1, 8, 1));
@@ -306,6 +307,35 @@ public sealed class PlayView : Grid
         if (WantsPad) { _menu.Visibility = Visibility.Collapsed; _menu.Children.Clear(); _inputOn = 1; LoadKeys(); Session.ApplySharing(); if (!Session.Online) Session.Host.Paused = false; Focus(); return; }
         _down = 0; _inputOn = 0; if (!Session.Online) Session.Host.Paused = true; _menu.Visibility = Visibility.Visible; FillMenu();
     }
+
+    async Task ExperienceMenu()
+    {
+        var window = MainWindow.Current;
+        if (!Session.ExperienceSupported)
+        {
+            string text = Session.ExperienceUnavailable;
+            if (Session.LevelCapNotice is { } notice)
+                text += "\n\n" + notice;
+            await window.Ask("MultiXP et limite de niveau", text, "Fermer");
+            return;
+        }
+
+        var slider = new Slider
+        {
+            Minimum = 50, Maximum = 100, Value = Math.Max(50, Session.MultiXp),
+            IsSnapToTickEnabled = true, TickFrequency = 1, SmallChange = 1, LargeChange = 5
+        };
+        var value = Ui.T($"{slider.Value:0} %", 22);
+        slider.ValueChanged += (_, e) => value.Text = $"{e.NewValue:0} %";
+        await window.Sheet("MultiXP", close => Ui.V(12,
+            Ui.T("Les combattants gardent leur gain habituel. Les Pokémon valides restés en réserve reçoivent la part choisie.", 19, wrap: true),
+            value, slider,
+            Ui.H(8, Ui.Btn("Appliquer", () => { Session.SetMultiXp((int)slider.Value); close(); }, null, "Main"),
+                Ui.Btn("Désactiver", () => { Session.SetMultiXp(0); close(); }))), 540);
+        if (!_closed && WantsPad)
+            FillMenu();
+    }
+
     void FillMenu()
     {
         var o = new StackPanel { Width = 330 }; var w = MainWindow.Current; var help = Ui.T(Session.Online ? "La partie continue pendant ce menu." : "Partie en pause.", 18, Ui.Muted, true); var host = Session.Host;
@@ -325,6 +355,8 @@ public sealed class PlayView : Grid
             }, "Au vote, libre, décidée par chacun ou coupée. Change pour tout le monde.");
         }
         Item("coeur", "ÉQUIPE", () => Now(() => { _side.Visibility = Visibility.Visible; _tab = "equipe"; _partyOf = -1; ToggleMenu(); RefreshSide(); }), "Montre ton équipe dans le panneau de droite.");
+        var xpLabel = !Session.ExperienceSupported ? "INDISPONIBLE" : Session.MultiXp == 0 ? "OFF" : $"{Session.MultiXp} %";
+        Item("etoile", $"MULTIXP · {xpLabel}", ExperienceMenu, Session.LevelCapNotice ?? "Règle la part d'expérience des équipiers en réserve.");
         if (Session.Coop.Challenge != null) Item("defi", "TABLEAU DU DÉFI", () => Now(() => { _side.Visibility = Visibility.Visible; _tab = "defi"; ToggleMenu(); RefreshSide(); }), "Zones, captures et Pokémon tombés.");
         Item("note", "ÉTATS", () => States(true), "Enregistre la partie à cet instant précis. F5 et F8 utilisent l'état rapide."); if (!Shared) Item("retour", "RECHARGER UN ÉTAT", () => States(false), "Revient à un état enregistré.");
         if (!Session.Online) Item("retour", "DERNIÈRE SAUVEGARDE", BackToSave, "Repart de ta dernière sauvegarde faite dans le jeu.");

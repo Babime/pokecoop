@@ -75,6 +75,8 @@ public sealed class GameEntry
     public string? CoreId { get; set; }
     /// <summary>Défi solo (Nuzlocke). En salon, ce sont les règles de l'hôte.</summary>
     public ChallengeRules? Challenge { get; set; }
+    /// <summary>Part d'XP des équipiers en réserve. Zéro désactive le MultiXP.</summary>
+    public int MultiXp { get; set; }
     /// <summary>Nom donné par le joueur à la partie habituelle ; vide : le titre du jeu.</summary>
     public string WorldName { get; set; } = "";
     public string LastPlace { get; set; } = "";
