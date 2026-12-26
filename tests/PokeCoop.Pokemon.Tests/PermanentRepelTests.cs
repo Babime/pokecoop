@@ -103,16 +103,14 @@ public class PermanentRepelTests
         var rom = Synth.Rom(GameSystem.NintendoDS, "IREO") with { Sha1 = "e51e6dfb8678a3d19dcd2a10691b96a569ca0abb" };
         var desmume = CoreCatalog.Get("desmume");
 
-        Assert.Null(PermanentRepel.UnavailableReason(rom, desmume, false, null, false));
-        Assert.Null(PermanentRepel.UnavailableReason(rom, desmume, false, new(ChallengeMode.None), false));
+        Assert.Null(PermanentRepel.UnavailableReason(rom, desmume, false, false));
+        Assert.Null(PermanentRepel.UnavailableReason(rom with { Sha1 = "randomise" }, desmume, false, false));
         Assert.True(PermanentRepel.Supports(rom, desmume));
 
-        Assert.Contains("partagée", PermanentRepel.UnavailableReason(rom, desmume, true, null, false));
-        Assert.Contains("défi", PermanentRepel.UnavailableReason(rom, desmume, false, new(ChallengeMode.Nuzlocke), false));
-        Assert.Contains("défi", PermanentRepel.UnavailableReason(rom, desmume, false, new(ChallengeMode.SoulLink), false));
-        Assert.Contains("triche", PermanentRepel.UnavailableReason(rom, desmume, false, null, true));
-        Assert.Contains("version", PermanentRepel.UnavailableReason(rom with { Revision = 1 }, desmume, false, null, false));
-        Assert.Contains("version", PermanentRepel.UnavailableReason(rom with { Sha1 = "" }, desmume, false, null, false));
-        Assert.Contains("moteur", PermanentRepel.UnavailableReason(rom, CoreCatalog.Get("melondsds"), false, null, false));
+        Assert.Contains("partagée", PermanentRepel.UnavailableReason(rom, desmume, true, false));
+        Assert.Contains("triche", PermanentRepel.UnavailableReason(rom, desmume, false, true));
+        Assert.Contains("version", PermanentRepel.UnavailableReason(rom with { Revision = 1 }, desmume, false, false));
+        Assert.Contains("version", PermanentRepel.UnavailableReason(rom with { GameCode = "IREF" }, desmume, false, false));
+        Assert.Contains("moteur", PermanentRepel.UnavailableReason(rom, CoreCatalog.Get("melondsds"), false, false));
     }
 }

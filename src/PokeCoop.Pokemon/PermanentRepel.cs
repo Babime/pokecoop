@@ -22,18 +22,17 @@ public sealed class PermanentRepel
     volatile bool _enabled;
     public bool Enabled { get => _enabled; set => _enabled = value; }
 
-    public static string? UnavailableReason(RomIdentity rom, CoreInfo core, bool sharedGame, ChallengeRules? rules, bool hasCheats)
+    public static string? UnavailableReason(RomIdentity rom, CoreInfo core, bool sharedGame, bool hasCheats)
     {
         if (sharedGame) return "Indisponible en partie partagée.";
-        if (rules is { Mode: not ChallengeMode.None }) return "Indisponible pendant un défi.";
         if (hasCheats) return "Indisponible avec des codes de triche actifs.";
-        if (!NativeFieldOverlay.IsBlack2(rom)) return "Indisponible pour ce jeu ou cette version (pris en charge sur Noir 2 US rév. 0).";
+        if (!NativeFieldOverlay.IsBlack2(rom)) return "Indisponible pour ce jeu ou cette version (pris en charge sur Noir 2 anglais, randomisé ou non).";
         if (core.Id != "desmume") return "Indisponible avec ce moteur (utilise DeSmuME).";
         return null;
     }
 
     public static bool Supports(RomIdentity rom, CoreInfo core) =>
-        UnavailableReason(rom, core, false, null, false) == null;
+        UnavailableReason(rom, core, false, false) == null;
 
     /// <summary>Synchronise le filtre en RAM avec l'état demandé. Vide le cache JIT uniquement lors d'un changement.</summary>
     public void Sync(LibretroCore core)

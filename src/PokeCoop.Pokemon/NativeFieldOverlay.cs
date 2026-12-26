@@ -10,7 +10,8 @@ internal static class NativeFieldOverlay
     const uint EmeraldControls = 0x03000F2C; // sLockFieldControls, tools/duo-gba/jeux
     const uint Black2GameSystem = 0x021410F4; // g_GameSystem, pokebw2 config/b2_us/arm9/symbols.txt
 
-    internal static bool IsBlack2(RomIdentity rom) => Matches(rom, GameSystem.NintendoDS, "IREO", "e51e6dfb8678a3d19dcd2a10691b96a569ca0abb");
+    /// <summary>Noir 2 anglais rév. 0, randomisé ou non : le randomizer garde ces adresses, et le Repousse vérifie le code avant d'y toucher.</summary>
+    internal static bool IsBlack2(RomIdentity rom) => rom is { System: GameSystem.NintendoDS, GameCode: "IREO", Revision: 0 };
 
     internal static uint EmeraldLock(RomIdentity rom) =>
         Matches(rom, GameSystem.GameBoyAdvance, "BPEE", "f3ae088181bf583e55daf962a92bb46f4f1d07b7") ||

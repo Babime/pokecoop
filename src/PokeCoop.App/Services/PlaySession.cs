@@ -133,7 +133,7 @@ public sealed class PlaySession : IAsyncDisposable
             _challenge.Continue(AppState.Settings.PlayerId, rules);
         }
         Coop = new CoopSession(Host, room, tracker, _challenge, Game.Sha1, room?.Info.Mode == RoomMode.SharedWorld ? DuoGame.Create(Game.Identity(), Host.Prepared) : null) { GameTitle = Game.Title }; ApplySharing();
-        RepelReason = PermanentRepel.UnavailableReason(Game.Identity(), Host.Options.Core, room?.Info.Mode == RoomMode.SharedGame, rules, Host.Options.Cheats is { Count: > 0 });
+        RepelReason = PermanentRepel.UnavailableReason(Game.Identity(), Host.Options.Core, room?.Info.Mode == RoomMode.SharedGame, Host.Options.Cheats is { Count: > 0 });
         if (RepelReason == null)
         {
             var repel = Repel = new PermanentRepel();
