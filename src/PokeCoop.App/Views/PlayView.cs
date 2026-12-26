@@ -58,7 +58,12 @@ public sealed class PlayView : Grid
     void OnRender(object? _, EventArgs e)
     {
         if (e is RenderingEventArgs r) { if (r.RenderingTime == _lastRender) return; _lastRender = r.RenderingTime; }
-        if (Session.Host.TryCopyFrame(ref _version, ref _buffer, out var w, out var h)) { _fh = h; _screen.Show(_buffer, w, h, Session.Game.System == GameSystem.NintendoDS); }
+        if (Session.Host.TryCopyFrame(ref _version, ref _buffer, out var w, out var h, out var allowsOverlay))
+        {
+            _fh = h;
+            _tags.FrameAllowsOverlay = allowsOverlay;
+            _screen.Show(_buffer, w, h, Session.Game.System == GameSystem.NintendoDS);
+        }
         _tags.Tick(); if (_hudUntil != 0 && Environment.TickCount64 > _hudUntil) { _hudUntil = 0; _hud.Visibility = Visibility.Collapsed; }
     }
     void Hud(string t, int ms = 1400) { _hudText.Text = t; _hud.Visibility = Visibility.Visible; _hudUntil = Environment.TickCount64 + ms; }

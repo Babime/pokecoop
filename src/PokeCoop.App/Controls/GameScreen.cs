@@ -74,10 +74,11 @@ public sealed class GameScreen : FrameworkElement
 public sealed class TagLayer(GameScreen screen, PlaySession session) : FrameworkElement
 {
     public int Tracked { get; set; } = -1; public double Scale { get; set; } = 1; bool _drawn;
+    public bool FrameAllowsOverlay { get; set; }
     static readonly Typeface Face = new(Ui.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal); static readonly Brush TagBack = Ui.Hex("#D01B3F86"), DuoBack = Ui.Hex("#D02E8447"), Bubble = Ui.Hex("#F4F7FF"), Arrow = Ui.Hex("#FFD84A");
     public void Tick()
     {
-        var now = Environment.TickCount64; bool any = session.Coop.MyEmoteUntil > now || Tracked >= 0 || session.Coop.Peers.Any(p => p.Screen != null); if (any || _drawn) { _drawn = any; InvalidateVisual(); }
+        var now = Environment.TickCount64; bool any = FrameAllowsOverlay && (session.Coop.MyEmoteUntil > now || Tracked >= 0 || session.Coop.Peers.Any(p => p.Screen != null)); if (any || _drawn) { _drawn = any; InvalidateVisual(); }
     }
     FormattedText F(string t, double size, Brush b) => new(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, size * Scale, b, null, TextFormattingMode.Display, 1);
     void Emote(DrawingContext dc, int i, double cx, double y)
@@ -87,6 +88,7 @@ public sealed class TagLayer(GameScreen screen, PlaySession session) : Framework
     }
     protected override void OnRender(DrawingContext dc)
     {
+        if (!FrameAllowsOverlay) return;
         var r = screen.Top; if (r.Width < 10 || screen.NativeWidth == 0) return; double k = r.Width / screen.NativeWidth; var now = Environment.TickCount64; dc.PushClip(new RectangleGeometry(r));
         foreach (var p in session.Coop.Peers)
         {

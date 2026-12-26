@@ -38,6 +38,7 @@ sealed class Gen3Tracker : IGameTracker
     });
 
     readonly IGameMemory _m; readonly RomImage _rom; readonly Gen3Family _fam; readonly Gen3Species _species; readonly string _name; string _world; readonly string _sha; readonly bool _noKnown;
+    uint _fieldControls;
     Gen3Map _a; bool _locked; int _badFrames; long _n;
     byte[] _rawParty = [], _rawFoe = []; List<PartyMon> _party = [], _foe = []; int _partyBad;
     string _trainer = ""; uint _tid; int _badges, _money, _minutes, _balls;
@@ -57,7 +58,7 @@ sealed class Gen3Tracker : IGameTracker
         };
         if (fam == null) return null;
         if (rom.Size > 16 << 20) name += " (modifié)";
-        return new(m, fam, name, rom.Path, rom.Sha1, false);
+        return new(m, fam, name, rom.Path, rom.Sha1, false) { _fieldControls = NativeFieldOverlay.EmeraldLock(rom) };
     }
 
     internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly)
@@ -83,7 +84,10 @@ sealed class Gen3Tracker : IGameTracker
         else { _overworld = false; _pos = null; _party = []; _rawParty = []; _battle = null; _inBattle = false; _trainer = ""; _shown = default; Array.Clear(_views); }
         bool partyOnly = _a.Objects == 0 || _a.Sprites == 0;
         return new(_name, 3, _a.Party == 0 ? TrackerSupport.None : partyOnly ? TrackerSupport.PartyOnly : TrackerSupport.Full, loaded || _party.Count > 0, _trainer, _tid, _badges, _money, _minutes, _balls,
-            _overworld, _pos, _party, _battle);
+            _overworld, _pos, _party, _battle)
+        {
+            FieldOverlayClear = loaded && _overworld && NativeFieldOverlay.EmeraldIsClear(_m, _fieldControls)
+        };
     }
 
     // ---- Sauvegarde, équipe, combat -----------------------------------------------------------------
