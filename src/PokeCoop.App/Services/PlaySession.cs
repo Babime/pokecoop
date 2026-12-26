@@ -6,6 +6,7 @@ using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Storage;
 using PokeCoop.Pokemon;
 using PokeCoop.Pokemon.Duo;
+using PokeCoop.Pokemon.Experience;
 using PokeCoop.Randomizer;
 namespace PokeCoop.App.Services;
 
@@ -25,8 +26,29 @@ public sealed class PlaySession : IAsyncDisposable
     public string? Invite { get; private set; }
     public string? CableNote { get; private set; }
     public bool Online => Room != null;
-    RelayServer? _relay; Tunnel? _tunnel; IChallengeEngine? _challenge; readonly DateTime _started = DateTime.Now; int[] _lastAuto = []; string _table = "";
-    PlaySession(GameEntry g) { Game = g; Audio.Volume = AppState.Settings.Volume; }
+    RelayServer? _relay; Tunnel? _tunnel; ChallengeEngine? _challenge; readonly DateTime _started = DateTime.Now; int[] _lastAuto = []; string _table = "";
+    IGameExperience? _experience;
+    volatile int _multiXp;
+    volatile bool _experienceReady;
+    bool _sharedExperienceOff, _levelCapRequested;
+    PlaySession(GameEntry g) { Game = g; _multiXp = Gen3Experience.NormalizeShare(g.MultiXp); Audio.Volume = AppState.Settings.Volume; }
+
+    public bool ExperienceSupported => _experienceReady && !_sharedExperienceOff;
+    public int MultiXp => _multiXp;
+    public string ExperienceUnavailable => _sharedExperienceOff
+        ? "Le MultiXP et le blocage de l'XP sont indisponibles en partie partagée synchrone."
+        : $"Disponible en solo et en monde partagé sur {Gen3Experience.Revision}, avec un moteur qui expose la mémoire GBA.";
+    public string? LevelCapNotice => _levelCapRequested && !ExperienceSupported
+        ? "Limite indicative pour ce jeu ou ce mode." : null;
+
+    public void SetMultiXp(int share)
+    {
+        if (!ExperienceSupported || !Gen3Experience.ValidShare(share))
+            return;
+        Game.MultiXp = share;
+        AppState.SaveLibrary();
+        _multiXp = share;
+    }
 
     // ---- Solo -----------------------------------------------------------------------------
     /// <summary>Seul, sur la partie du jeu ou dans une course : les règles et le tableau de la course restent les mêmes.</summary>
@@ -113,7 +135,17 @@ public sealed class PlaySession : IAsyncDisposable
         // Première entrée dans une course avec sa partie habituelle : une copie de secours d'abord.
         if (Run is { OwnSave: false } && !Game.Runs.Contains(Run)) saves.Backup();
         var cheats = shared ? null : Game.Cheats.Where(c => c.Enabled).Select(c => c.Code).ToList();
-        Host = await Task.Run(() => new EmulatorHost(new(core, path, Game.RomPath, Game.System, saves, dir, resume && !guestCopy, null, cheats, shared ? DuoRom.Quiet : DuoRom.Prepare, shared ? c => !DuoMailbox.Present(c) || DuoMailbox.State(c) == DuoPhase.Free : null), Audio));
+        _sharedExperienceOff = shared;
+        byte[]? Prepare(byte[] rom)
+        {
+            var patched = Gen3Experience.Prepare(rom, out var experience);
+            _experience = experience;
+            return patched ?? (shared ? DuoRom.Quiet(rom) : DuoRom.Prepare(rom));
+        }
+        Host = await Task.Run(() => new EmulatorHost(new(core, path, Game.RomPath, Game.System, saves, dir,
+            resume && !guestCopy, null, cheats, Prepare,
+            shared ? c => !DuoMailbox.Present(c) || DuoMailbox.State(c) == DuoPhase.Free : null,
+            BeforeFrame: ApplyExperience, StartPaused: true), Audio));
         Host.Post(c => c.Rumble += s => { if (AppState.Settings.Rumble && Views.MainWindow.Accepts) Gamepad.Rumble(s); });
     }
 
@@ -121,16 +153,30 @@ public sealed class PlaySession : IAsyncDisposable
     {
         IGameTracker? tracker = null;
         try { tracker = Host.Do(c => GameTrackers.Create(c, Game.Identity())).GetAwaiter().GetResult(); } catch (Exception e) { AppState.Log("[suivi] " + e.Message); }
+        _levelCapRequested = rules is { Mode: not ChallengeMode.None, LevelCaps.Length: > 0 };
         if (rules is { Mode: not ChallengeMode.None } && tracker != null && room?.Info.Mode != RoomMode.SharedGame)
         {
-            _challenge = Challenges.New();
+            _challenge = Challenges.New(room != null);
             _table = Run != null ? Path.Combine(AppState.RunDir(Game, Run), "defi.json") : room == null ? ChallengeFile(Game) : Path.Combine(AppState.GameDir(Game), "defi-salon.json");
             // Un salon sans course (hôte plus ancien) repart d'un tableau vide ; sinon on reprend où on en était.
             bool again = (Run != null || room == null) && File.Exists(_table);
             if (again) try { _challenge.Load(File.ReadAllText(_table)); } catch (Exception e) { AppState.Log("[défi] " + e.Message); try { File.Copy(_table, _table + ".abime", true); } catch (IOException) { } }
             _challenge.Continue(AppState.Settings.PlayerId, rules);
         }
-        Coop = new CoopSession(Host, room, tracker, _challenge, Game.Sha1, room?.Info.Mode == RoomMode.SharedWorld ? DuoGame.Create(Game.Identity(), Host.Prepared) : null) { GameTitle = Game.Title }; ApplySharing();
+        string stateIdentity = Game.Sha1 + (_sharedExperienceOff ? _experience?.StateRevision : "");
+        Coop = new CoopSession(Host, room, tracker, _challenge, stateIdentity,
+            room?.Info.Mode == RoomMode.SharedWorld ? DuoGame.Create(Game.Identity(), Host.Prepared) : null) { GameTitle = Game.Title };
+        ApplySharing();
+        Host.Do(c => { ApplyExperience(c); return true; }).GetAwaiter().GetResult();
+        Host.Paused = false;
+    }
+
+    void ApplyExperience(LibretroCore core)
+    {
+        if (_experience is not { } experience)
+            return;
+        int cap = _sharedExperienceOff ? 0 : _challenge?.LevelCapFor(experience.GameName, experience.ReadBadges(core)) ?? 0;
+        _experienceReady = experience.Apply(core, _sharedExperienceOff ? 0 : _multiXp, cap);
     }
     public static string ChallengeFile(GameEntry g) => Path.Combine(AppState.GameDir(g), "defi.json");
     public void ApplySharing() { var s = AppState.Settings; Coop.Sharing = new(s.ShareParty, s.ShareScreen, s.ShareTrack, s.Look); }

@@ -65,6 +65,12 @@ En Monde partagé, l'icône aux épées sur la ligne d'un joueur propose de fair
 - Pendant le combat : pas de fuite, vitesse ×1, états rapides bloqués. Le sac ne marche que dans Noir 2. Si la liaison coupe, le meneur finit avec l'ordinateur (Émeraude) ou recommence seul (Noir 2), et l'autre retrouve sa carte, équipe intacte.
 - La ROM n'est jamais modifiée : PokeCoop ajoute son programme à une copie temporaire (Émeraude) ou en mémoire (Noir 2). Une copie de secours de la sauvegarde est faite avant le premier combat à deux de la séance.
 
+## MultiXP et limite de niveau
+
+Dans le menu de jeu (**Échap**), **MultiXP** propose **Off** ou une part de 50 à 100 %. Le réglage est personnel et enregistré pour ce jeu. Les Pokémon ayant participé au K.O. gardent leur gain normal. Les équipiers valides en réserve reçoivent la part choisie, avec un seul gain par adversaire K.O.
+
+Sur **Pokémon Émeraude (USA/Europe, BPEE v0)**, la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
+
 ## Banque et échanges
 
 **Banque** déplace tes Pokémon entre tes parties et une réserve commune. Rien n'est écrit avant « Enregistrer », et **Historique** permet de revenir en arrière.
@@ -97,7 +103,7 @@ Pour une version portable, crée un fichier vide `portable.txt` à côté de `Po
 
 ## Limites connues
 
-- Limite de niveau, objets en combat et duels : PokeCoop prévient, mais ne bloque ni l'expérience ni les objets. La limite « celles du jeu » n'existe pas pour les hacks : écris ta liste.
+- Hors de la couverture décrite ci-dessus, la limite de niveau reste indicative. Les règles sur les objets en combat et les duels donnent des indications. Pour afficher une limite sur un hack, écris la liste des niveaux.
 - Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs et la vitesse commune.
 - Supprimer un monde mélangé laisse son jeu mélangé dans **Mes jeux** : retire-le là si tu n'en veux plus.
 - Combats à deux : Pokémon Émeraude en français seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
