@@ -5,6 +5,32 @@ public class CodecTests
     static readonly Gen3Species Species = new(new RomImage("absent"), true);
 
     [Fact]
+    public void Icone_gba_lit_les_tuiles_et_la_palette_de_la_cartouche()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            var rom = new byte[0x1400];
+            "BPEE"u8.CopyTo(rom.AsSpan(0xAC));
+            Synth.Put32(rom, 0x138, 0x08000200);
+            Synth.Put32(rom, 0x13C, 0x08000900);
+            Synth.Put32(rom, 0x140, 0x08000B00);
+            Synth.Put32(rom, 0x200 + 25 * 4, 0x08001000);
+            rom[0x900 + 25] = 2;
+            Synth.Put32(rom, 0xB00 + 2 * 8, 0x08001200);
+            Synth.Put16(rom, 0x1202, 0x001F);
+            rom[0x1020] = 0x10;
+            File.WriteAllBytes(path, rom);
+
+            var icon = Assert.IsType<PokeCoop.Core.Pokemon.SpriteImage>(SpeciesIcon.ReadGba(path, 25));
+            Assert.Equal(0, icon.Pixels[8]);
+            Assert.Equal(unchecked((int)0xFFFF0000), icon.Pixels[9]);
+            Assert.Null(SpeciesIcon.ReadGba(path, 1));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Gen3_les_24_melanges_se_dechiffrent()
     {
         for (uint pid = 1000; pid < 1024; pid++)

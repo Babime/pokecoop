@@ -136,8 +136,13 @@ public sealed class ChallengeEngine : IChallengeEngine
             if (_known.TryGetValue(m.Key, out var at))
             {
                 // Surnom et évolution : on garde le tableau à jour.
-                if (at != "" && _entries.TryGetValue((LocalPlayerId, at), out var cur) && cur.MonKey == m.Key && !m.Egg && (cur.Species != Id(m) || cur.Nickname != m.Nickname || cur.SpeciesName != m.SpeciesName))
-                    Put(cur with { Species = Id(m), SpeciesName = m.SpeciesName, Nickname = m.Nickname, Types = m.Types }, changed);
+                if (at != "" && _entries.TryGetValue((LocalPlayerId, at), out var cur) && cur.MonKey == m.Key && !m.Egg)
+                {
+                    bool linked = Partners(at).Any(p => p.Outcome is EncounterOutcome.Caught or EncounterOutcome.Boxed or EncounterOutcome.Dead);
+                    string nickname = linked ? cur.Nickname : m.Nickname;
+                    if (cur.Species != Id(m) || cur.SpeciesName != m.SpeciesName || cur.Nickname != nickname)
+                        Put(cur with { Species = Id(m), SpeciesName = m.SpeciesName, Nickname = nickname, Types = m.Types }, changed);
+                }
                 continue;
             }
             if (Mine.FirstOrDefault(e => e.MonKey == m.Key) is { } e)
