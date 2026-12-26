@@ -86,7 +86,7 @@ sealed class Gen3Tracker : IGameTracker
         return new(_name, 3, _a.Party == 0 ? TrackerSupport.None : partyOnly ? TrackerSupport.PartyOnly : TrackerSupport.Full, loaded || _party.Count > 0, _trainer, _tid, _badges, _money, _minutes, _balls,
             _overworld, _pos, _party, _battle)
         {
-            FieldOverlayClear = loaded && _overworld && NativeFieldOverlay.EmeraldIsClear(_m, _fieldControls)
+            FieldOverlayClear = loaded && _overworld && (_fieldControls == 0 || NativeFieldOverlay.EmeraldIsClear(_m, _fieldControls))
         };
     }
 

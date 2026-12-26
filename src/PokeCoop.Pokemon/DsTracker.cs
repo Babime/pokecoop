@@ -81,7 +81,7 @@ sealed class DsTracker : IGameTracker
         IReadOnlyList<PartyMon> party = _inBattle && _liveParty.Count > 0 ? _liveParty : _party;
         return new(_l.Name, _l.Gen, TrackerSupport.Full, loaded, _trainer, _tid, _badges, _money, _minutes, _balls, _overworld, _pos, loaded ? party : [], _battle)
         {
-            FieldOverlayClear = loaded && _overworld && _black2Overlay && NativeFieldOverlay.Black2IsClear(_m)
+            FieldOverlayClear = loaded && _overworld && (!_black2Overlay || NativeFieldOverlay.Black2IsClear(_m))
         };
     }
 

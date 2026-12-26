@@ -46,7 +46,10 @@ sealed class GbTracker : IGameTracker
         int balls = 0, n = B(_a.Bag); for (uint i = 0; i < Math.Min(n, 20); i++) { int id = B(_a.Bag + 1 + i * 2); if (id == 0xFF) break; if (_a.Gen == 1 ? id <= 4 : id is 1 or 2 or 4 or 5 or 157 or 159 or 160 or 161 or 164 or 165 or 166) balls += Math.Min((int)B(_a.Bag + 2 + i * 2), 99); }
         var mo = _m.Bytes(A(_a.Money), 3)!; int money = _a.Gen == 1 ? Bcd(mo[0]) * 10000 + Bcd(mo[1]) * 100 + Bcd(mo[2]) : mo[0] << 16 | mo[1] << 8 | mo[2];
         int hours = _a.Gen == 1 ? B(_a.Hours) : Be(_m.Bytes(A(_a.Hours), 2)!, 0), badges = _a.Gen == 1 ? BitOperations.PopCount(B(_a.Badges)) : BitOperations.PopCount(_m.U16(A(_a.Badges)));
-        return new(_name, _a.Gen, TrackerSupport.Full, true, Text(_m.Bytes(A(_a.Name), 11)), (uint)Be(_m.Bytes(A(_a.Id), 2)!, 0), badges, money, hours * 60 + B(_a.Minutes), balls, _overworld, _pos, _party, _battle);
+        return new(_name, _a.Gen, TrackerSupport.Full, true, Text(_m.Bytes(A(_a.Name), 11)), (uint)Be(_m.Bytes(A(_a.Id), 2)!, 0), badges, money, hours * 60 + B(_a.Minutes), balls, _overworld, _pos, _party, _battle)
+        {
+            FieldOverlayClear = _overworld
+        };
     }
     static int Bcd(byte b) => (b >> 4) * 10 + (b & 15);
 
