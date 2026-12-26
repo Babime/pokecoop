@@ -37,7 +37,7 @@ public sealed class PlaySession : IAsyncDisposable
     public int MultiXp => _multiXp;
     public string ExperienceUnavailable => _sharedExperienceOff
         ? "Le MultiXP et le blocage de l'XP sont indisponibles en partie partagée synchrone."
-        : $"Disponible en solo et en monde partagé sur {Gen3Experience.Revision}, avec un moteur qui expose la mémoire GBA.";
+        : $"Disponible en solo et en monde partagé sur {Gen3Experience.Revision} et {Gen5Experience.Revision}, avec un moteur qui expose la mémoire du jeu.";
     public string? LevelCapNotice => _levelCapRequested && !ExperienceSupported
         ? "Limite indicative pour ce jeu ou ce mode." : null;
 
@@ -139,7 +139,7 @@ public sealed class PlaySession : IAsyncDisposable
         byte[]? Prepare(byte[] rom)
         {
             var patched = Gen3Experience.Prepare(rom, out var experience);
-            _experience = experience;
+            _experience = experience ?? (IGameExperience?)Gen5Experience.Create(Game.GameCode);
             return patched ?? (shared ? DuoRom.Quiet(rom) : DuoRom.Prepare(rom));
         }
         Host = await Task.Run(() => new EmulatorHost(new(core, path, Game.RomPath, Game.System, saves, dir,
@@ -175,8 +175,13 @@ public sealed class PlaySession : IAsyncDisposable
     {
         if (_experience is not { } experience)
             return;
-        int cap = _sharedExperienceOff ? 0 : _challenge?.LevelCapFor(experience.GameName, experience.ReadBadges(core)) ?? 0;
-        _experienceReady = experience.Apply(core, _sharedExperienceOff ? 0 : _multiXp, cap);
+        if (_sharedExperienceOff)
+        {
+            experience.Silence(core);
+            return;
+        }
+        int cap = _challenge?.LevelCapFor(experience.GameName, experience.ReadBadges(core)) ?? 0;
+        _experienceReady = experience.Apply(core, _multiXp, cap);
     }
     public static string ChallengeFile(GameEntry g) => Path.Combine(AppState.GameDir(g), "defi.json");
     public void ApplySharing() { var s = AppState.Settings; Coop.Sharing = new(s.ShareParty, s.ShareScreen, s.ShareTrack, s.Look); }

@@ -7,6 +7,7 @@
     <InternalsVisibleTo Include="PokeCoop.Lab" />
     <EmbeddedResource Include="Duo\*.bin" LogicalName="duo.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Experience\bpee.bin" LogicalName="experience.bpee.bin" />
+    <EmbeddedResource Include="Experience\ireo.bin" LogicalName="experience.ireo.bin" />
   </ItemGroup>
 
   <PropertyGroup>

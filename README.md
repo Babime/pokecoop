@@ -69,7 +69,7 @@ En Monde partagé, l'icône aux épées sur la ligne d'un joueur propose de fair
 
 Dans le menu de jeu (**Échap**), **MultiXP** propose **Off** ou une part de 50 à 100 %. Le réglage est personnel et enregistré pour ce jeu. Les Pokémon ayant participé au K.O. gardent leur gain normal. Les équipiers valides en réserve reçoivent la part choisie, avec un seul gain par adversaire K.O.
 
-Sur **Pokémon Émeraude (USA/Europe, BPEE v0)**, la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
+Sur **Pokémon Émeraude (USA/Europe, BPEE v0)** et **Pokémon Noir 2 (USA/Europe, IREO v0)**, randomisé ou non, la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
 
 ## Banque et échanges
 

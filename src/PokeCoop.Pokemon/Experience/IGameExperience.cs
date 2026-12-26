@@ -9,4 +9,6 @@ public interface IGameExperience
     string StateRevision { get; }
     int ReadBadges(IGameMemory memory);
     bool Apply(IGameMemory memory, int share, int cap);
+    /// <summary>Synchronized game: keep whatever a local state brought inert. Depends on the game memory only.</summary>
+    void Silence(IGameMemory memory);
 }

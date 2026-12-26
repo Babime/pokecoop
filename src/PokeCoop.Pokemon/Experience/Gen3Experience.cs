@@ -24,6 +24,7 @@ public sealed class Gen3Experience : IGameExperience
     string IGameExperience.GameName => GameName;
     string IGameExperience.StateRevision => StateRevision;
     int IGameExperience.ReadBadges(IGameMemory memory) => Badges(memory);
+    void IGameExperience.Silence(IGameMemory memory) => Apply(memory, 0, 0);
 
     readonly byte[] _curves, _species;
     readonly uint _candyHook;
