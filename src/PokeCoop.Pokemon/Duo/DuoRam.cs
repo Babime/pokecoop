@@ -69,6 +69,8 @@ public static class DuoRam
     public static DuoRole Role(IGameMemory m) => (DuoRole)m.U8(At + 5);
     public static bool Ready(IGameMemory m) => m.U8(At + 6) != 0;
     public static byte Battle(IGameMemory m) => m.U8(At + 12);
+    /// <summary>Fiche de préparation du combat à deux.</summary>
+    public static uint Setup(IGameMemory m) => m.U32(At + 88);
     /// <summary>Équipes adverses du combat à deux en cours ; faux s'il n'y en a pas.</summary>
     public static bool Fighting(IGameMemory m, out uint foes, out uint more)
     {

@@ -87,7 +87,7 @@ public sealed class PlaySession : IAsyncDisposable
             }
             status.Report("Démarrage du jeu…");
             await s.Boot(true, r.Mode, true, false);
-            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current);
+            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current, Seats: Seats.Open(set.PlayerId, r.Run?.Seats));
             status.Report("Ouverture du salon…");
             s.Room = await RoomClient.CreateAsync(local, info, set.PlayerId, set.PlayerName, ct);
             s.Invite = new Invite(shared, s.Room.Room).ToString(); s.Attach(s.Room, r.Challenge); s.KeepRun(); return s;
@@ -208,7 +208,7 @@ public sealed class PlaySession : IAsyncDisposable
     /// <summary>Appelé une fois par seconde par l'écran de jeu.</summary>
     public void Tick()
     {
-        Audio.Volume = AppState.Settings.Volume; Coop?.Team?.Tick();
+        Audio.Volume = AppState.Settings.Volume; Coop?.Team?.Tick(); KeepSeats();
         if (_challenge != null && DateTime.Now.Second % 5 == 0) SaveChallenge();
         if (Coop?.Link is not { Supported: true } link || Room == null) { CableNote = null; return; }
         var same = Coop.Peers.Where(p => p.Presence is { HasLink: true } pr && pr.CoreId == Host.Options.Core.Id).Select(p => p.Member.Id).ToArray();
@@ -219,6 +219,9 @@ public sealed class PlaySession : IAsyncDisposable
         if (all.SequenceEqual(_lastAuto) && !link.Active) return;   // débranché exprès
         _lastAuto = all; link.Connect([Room.Me, .. all.Where(i => i != Room.Me)]);
     }
+    void KeepSeats() { if (Run is { } run && Seats.Clean(Room?.Info.Seats) is { Length: > 0 } seats && !seats.SequenceEqual(run.Seats)) { run.Seats = seats; AppState.SaveLibrary(); } }
+    /// <summary>Les joueurs dans l'ordre constant du tableau.</summary>
+    public string[] InOrder(IEnumerable<string> players) => Seats.Order(Room?.Info.Seats ?? Run?.Seats, players, Room?.Members ?? [], Room?.Host ?? 0);
     void SaveChallenge() { try { AtomicFile.WriteText(_table, _challenge!.Save()); } catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException) { AppState.Log("[défi] " + e.Message); } }
 
     public async ValueTask DisposeAsync()

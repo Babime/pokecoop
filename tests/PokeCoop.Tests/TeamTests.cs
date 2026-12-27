@@ -30,6 +30,21 @@ public sealed class TeamTests : IAsyncDisposable
         var c = await Add("Cleo", a); Assert.Equal(75, c.Room.Info.MultiXp); Assert.Equal(SpeedRule.Vote, c.Room.Info.Speed);
         a.Team.SetMultiXp(-1); await Until(() => b.Room.Info.MultiXp == -1 && c.Room.Info.MultiXp == -1);
     }
+    [Fact] public async Task Les_places_du_tableau_suivent_l_ordre_d_arrivee_et_restent()
+    {
+        var a = await Add("Ava"); var b = await Add("Ben", a); await Until(() => b.Room.Info.Seats?.Length == 2); var c = await Add("Cleo", a); await Until(() => c.Room.Info.Seats?.Length == 3);
+        string Id(Player p) => p.Room.Members.First(m => m.Id == p.Room.Me).PlayerId; string[] order = [Id(a), Id(b), Id(c)];
+        foreach (var p in new[] { a, b, c }) Assert.Equal(order, p.Room.Info.Seats!);
+        a.Team.SetMultiXp(50); await b.Room.DisposeAsync(); await Until(() => a.Room.Members.Count == 2 && c.Room.Info.MultiXp == 50); Assert.Equal(order, c.Room.Info.Seats!);
+        Assert.Equal(order, Seats.Order(c.Room.Info.Seats, order.Reverse(), c.Room.Members, c.Room.Host));
+    }
+    [Fact] public void Une_course_reprise_garde_ses_places_meme_avec_un_autre_hote()
+    {
+        Assert.Equal(["ava"], Seats.Open("ava", null)); Assert.Equal(["ava", "ben"], Seats.Open("ben", ["ava", "ben"])); Assert.Equal(["ava", "ben", "cleo"], Seats.Add(["ava", "ben"], ["cleo", "ava"]));
+        // Sans places connues : l'hôte, l'ordre d'arrivée, puis les absents.
+        Assert.Equal(["ben", "ava", "zed"], Seats.Order(null, ["zed", "ava", "ben", "ava"], [new(3, "ava", "Ava"), new(5, "ben", "Ben")], 5));
+        Assert.Equal(Seats.Max, Seats.Clean([.. Enumerable.Range(0, 99).Select(i => "j" + i), null!, "", new string('x', 65)]).Length);
+    }
     [Fact] public void Un_salon_d_une_ancienne_version_laisse_chacun_regler_son_MultiXP()
     {
         var info = Wire.Unpack<RoomInfo>("{\"name\":\"Salon\",\"mode\":\"SharedWorld\",\"speed\":\"Vote\"}"u8); Assert.Equal((-1, "0.1.0"), (info!.MultiXp, info.AppVersion));

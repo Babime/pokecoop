@@ -40,12 +40,17 @@ public sealed class AppSettings
     /// <summary>Vitesse tant que la touche d'accéléré est tenue.</summary>
     public double FastSpeed { get; set; } = 3;
     public bool ShowTimer { get; set; }
+    /// <summary>Effet des attaques en combat, d'après la table des types.</summary>
+    public bool ShowMatchup { get; set; } = true;
     public bool TunnelConsent { get; set; }
     public HostAccess Access { get; set; } = HostAccess.Internet;
     public string RelayUrl { get; set; } = "";
     public Dictionary<string, string> CoreFor { get; set; } = [];
     public Dictionary<PadButtons, string> Keys { get; set; } = [];
     public Dictionary<PadButtons, PadButtons> Pad { get; set; } = [];
+    /// <summary>Touches et boutons physiques qui, tenus, appuient en rafale sur A ou B. Aucun au départ.</summary>
+    public Dictionary<PadButtons, string> RapidKeys { get; set; } = [];
+    public Dictionary<PadButtons, PadButtons> RapidPad { get; set; } = [];
 
     [DllImport("user32.dll")] static extern nint GetKeyboardLayout(uint thread);
     /// <summary>Clavier français ou belge : les touches par défaut suivent leur place réelle sur le clavier.</summary>
@@ -56,7 +61,33 @@ public sealed class AppSettings
         [PadButtons.A] = "X", [PadButtons.B] = Azerty ? "W" : "Z", [PadButtons.X] = "S", [PadButtons.Y] = Azerty ? "Q" : "A", [PadButtons.L] = Azerty ? "A" : "Q", [PadButtons.R] = Azerty ? "Z" : "W",
         [PadButtons.Start] = "Return", [PadButtons.Select] = "Back",
     };
+    public static readonly PadButtons[] RapidButtons = [PadButtons.A, PadButtons.B];
     public string KeyFor(PadButtons b) => Keys.TryGetValue(b, out var k) ? k : DefaultKeys.GetValueOrDefault(b, "None");
+    public PadButtons PadFor(PadButtons b) => Pad.GetValueOrDefault(b, b);
+    /// <summary>Le bouton du jeu qui utilisait déjà cette touche prend l'ancienne ; une rafale sur cette touche s'efface.</summary>
+    public void BindKey(PadButtons b, string key)
+    {
+        var old = KeyFor(b);
+        foreach (var o in DefaultKeys.Keys) if (o != b && KeyFor(o) == key) Keys[o] = old;
+        Keys[b] = key; ClearRapidKeys([key]);
+    }
+    public void BindPad(PadButtons b, PadButtons button)
+    {
+        var old = PadFor(b);
+        foreach (var o in DefaultKeys.Keys) if (o != b && PadFor(o) == button) Pad[o] = old;
+        Pad[b] = button; foreach (var r in RapidPad.Where(r => r.Value == button).Select(r => r.Key).ToArray()) RapidPad.Remove(r);
+    }
+    /// <summary>En jeu, une touche de rafale ne fait plus que cela, même si un bouton du jeu l'utilisait. Null : plus de rafale.</summary>
+    public void BindRapidKey(PadButtons b, string? key) { if (key == null) RapidKeys.Remove(b); else { ClearRapidKeys([key]); RapidKeys[b] = key; } }
+    public void BindRapidPad(PadButtons b, PadButtons? button)
+    {
+        RapidPad.Remove(b); if (button is not { } p) return;
+        foreach (var r in RapidPad.Where(r => r.Value == p).Select(r => r.Key).ToArray()) RapidPad.Remove(r);
+        RapidPad[b] = p;
+    }
+    public void ApplyKeys(IReadOnlyDictionary<PadButtons, string> layout) { Keys = new(layout); ClearRapidKeys(DefaultKeys.Keys.Select(KeyFor)); }
+    public void ResetControls() { Keys.Clear(); Pad.Clear(); RapidKeys.Clear(); RapidPad.Clear(); }
+    void ClearRapidKeys(IEnumerable<string> keys) { foreach (var k in keys) foreach (var r in RapidKeys.Where(r => r.Value == k).Select(r => r.Key).ToArray()) RapidKeys.Remove(r); }
 }
 
 /// <summary>Un jeu de la bibliothèque. La ROM reste où le joueur l'a rangée ; seules les versions randomisées ou patchées sont créées par l'application.</summary>
@@ -112,6 +143,8 @@ public sealed class RunEntry
     public int TopSpeed { get; set; } = 4;
     /// <summary>Part d'XP fixée par l'hôte pour tous ; -1 : chacun règle la sienne.</summary>
     public int MultiXp { get; set; } = -1;
+    /// <summary>Ordre des joueurs dans le tableau des liens.</summary>
+    public string[] Seats { get; set; } = [];
     public DateTime Created { get; set; } = DateTime.Now;
     public DateTime LastPlayed { get; set; }
     public string LastPlace { get; set; } = "";
@@ -131,6 +164,8 @@ public static class AppState
 {
     /// <summary>Presse-papiers, remplaçable pour que les essais automatiques ne touchent pas à celui du joueur.</summary>
     public static Action<string> Copy = System.Windows.Clipboard.SetText;
+    /// <summary>Ouvre une page dans le navigateur, remplaçable pour la même raison.</summary>
+    public static Action<string> OpenPage = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
     public static Func<string?> Paste = () => System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : null;
 
     public static async Task<bool> TryCopy(string text)

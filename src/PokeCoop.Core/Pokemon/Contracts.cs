@@ -27,6 +27,13 @@ public enum BattleKind : byte { None, Wild, Trainer, Link, Other }
 public enum BattleResult : byte { None, Won, Lost, Ran, Caught, FoeFled }
 public sealed record BattleState(BattleKind Kind, bool IsDouble, IReadOnlyList<PartyMon> Foes, BattleResult Result);
 
+/// <summary>Attaques de mes Pokémon sur le terrain contre ceux d'en face, d'après la table des types. Les talents et les objets ne sont pas comptés.</summary>
+public sealed record Matchup(IReadOnlyList<MatchupFoe> Foes, IReadOnlyList<MatchupMon> Mine);
+public sealed record MatchupFoe(string SpeciesName, string[] Types);
+public sealed record MatchupMon(string SpeciesName, IReadOnlyList<MatchupMove> Moves);
+/// <param name="Against">Multiplicateur contre chaque adversaire, dans l'ordre ; null pour une attaque de statut ou de type variable.</param>
+public sealed record MatchupMove(string Name, string Type, double[]? Against);
+
 public enum TrackerSupport : byte
 {
     /// <summary>ROM inconnue : rien d'autre que l'image.</summary>
@@ -44,6 +51,8 @@ public sealed record TrackerSnapshot(
 {
     /// <summary>Le jeu confirme que la carte est dégagée pour les surimpressions.</summary>
     public bool FieldOverlayClear { get; init; }
+    /// <summary>En combat seulement ; null si le jeu a des types modifiés ou n'est pas pris en charge.</summary>
+    public Matchup? Matchup { get; init; }
 }
 
 /// <summary>Petit personnage BGRA (0xAARRGGBB, transparent = 0) dessiné par-dessus le jeu.</summary>

@@ -143,7 +143,8 @@ public sealed class RoomClient : IAsyncDisposable
         _out.Writer.TryWrite((false, d));
     }
     public void SendJson<T>(Channel ch, T value, int target = Wire.Everyone) => Send(ch, Wire.Pack(value), target);
-    public void UpdateInfo(RoomInfo info) => Control(new ControlMessage("info", Info: info));
+    /// <summary>Visible ici tout de suite : deux changements rapprochés ne s'effacent pas l'un l'autre.</summary>
+    public void UpdateInfo(RoomInfo info) { Info = info; Control(new ControlMessage("info", Info: info)); }
     public void SetLocked(bool v) => Control(new ControlMessage("lock", Locked: v));
     public void Kick(int id) => Control(new ControlMessage("kick", Target: id));
 

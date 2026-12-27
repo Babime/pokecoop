@@ -81,6 +81,16 @@
     </Setter.Value></Setter>
   </Style>
 
+  <Style x:Key="Cell" TargetType="Button" BasedOn="{StaticResource Base}">
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="Button">
+        <Border x:Name="b" Background="Transparent" Padding="2,1" CornerRadius="3"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource NavyLight}" /></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+
   <Style TargetType="TextBox">
     <Setter Property="FontFamily" Value="{StaticResource Pixel}" /><Setter Property="FontSize" Value="22" />
     <Setter Property="Foreground" Value="White" /><Setter Property="CaretBrush" Value="#FFE98A" /><Setter Property="SelectionBrush" Value="{StaticResource Blue}" />
