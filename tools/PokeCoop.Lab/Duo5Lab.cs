@@ -1,5 +1,5 @@
 using System.IO; using System.Runtime.CompilerServices; using System.Text;
-using PokeCoop.Core.Emulation; using PokeCoop.Core.Roms; using PokeCoop.Pokemon; using PokeCoop.Pokemon.Duo; using PokeCoop.Core.Pokemon;
+using PokeCoop.Core.Emulation; using PokeCoop.Core.Roms; using PokeCoop.Pokemon; using PokeCoop.Pokemon.Duo; using PokeCoop.Pokemon.Experience; using PokeCoop.Core.Pokemon;
 
 /// <summary>
 /// Combat à deux de Noir 2 entre deux moteurs DS, image par image ; la latence est comptée en images.
@@ -23,6 +23,7 @@ public static class Duo5Lab
         public readonly string Tag = tag; public readonly LibretroCore Core = core; public readonly Queue<(InputState K, int N)> Keys = new(); (InputState K, int N) _cur;
         public readonly Queue<(long At, byte[] B)> Inbox = new(); public DuoAllow Allow; public int Sent; public Func<Side, InputState>? Auto; public bool Install; public IGameTracker? Track; public string Seen = ""; public readonly Queue<byte[]> Past = new();
         public InputState Next() { if (_cur.N <= 0) { if (!Keys.TryDequeue(out _cur)) return Auto?.Invoke(this) ?? default; } _cur.N--; return _cur.K; }
+        public readonly Gen5Experience Xp = Gen5Experience.Create("IREO")!; public (int Share, int Cap)? Rules; public bool XpReady = true;
         public bool Idle => Keys.Count == 0 && _cur.N <= 0;
     }
 
@@ -41,6 +42,7 @@ public static class Duo5Lab
                     var al = s.Allow; if (al != 0 && DuoRam.Present(o.Core) && DuoRam.Ready(o.Core)) al |= DuoAllow.PartnerNear; DuoRam.Allow(c, al, 60, 300);
                     while (s.Inbox.TryPeek(out var m) && m.At <= _f && DuoRam.Give(c, m.B)) s.Inbox.Dequeue();
                 }
+                if (s.Rules is { } xp && s.Xp.Apply(c, xp.Share, xp.Cap) is var ok && ok != s.XpReady) { s.XpReady = ok; Console.WriteLine($"  {_f} [{s.Tag}] expérience : {(ok ? "prête" : "indisponible")}"); }
                 c.Run(s.Next());
                 if (s.Track?.Update(_f) is { } sn) { var t = $"{(sn.Battle is { } bt ? $"{bt.Kind}{(bt.IsDouble ? " à deux" : "")} {bt.Result} contre {string.Join("+", bt.Foes.Select(x => x.SpeciesName))}" : "-")} ; carte={sn.InOverworld} ; équipe={string.Join("+", sn.Party.Select(x => x.SpeciesName))}"; if (t != s.Seen) { s.Seen = t; Console.WriteLine($"  {_f} [{s.Tag}] suivi : {t}"); if (sn.Party.Count == 0 && sn.Battle != null) { Shot(s, "vide"); File.WriteAllBytes(Path.Combine(_work, $"vide-{s.Tag}.bin"), c.Bytes(0x02000000, 0x400000)!); } } }
                 if (_ring > 0 && _f % _ring == 0) { s.Past.Enqueue(c.SaveState()!); if (s.Past.Count > 12) s.Past.Dequeue(); }
@@ -153,6 +155,19 @@ public static class Duo5Lab
             case "goto": foreach (var p in ps) p.Core.Write(DuoRam.At + 80, [.. BitConverter.GetBytes((ushort)N(1, 1)), .. BitConverter.GetBytes((ushort)(N(2, 0) << 8 | N(3, 0))), 99, 0, (byte)N(5, 0), (byte)N(4, 0)]); break; // goto lieu x z [sens 0-3] [hauteur] (programme d'essai)
             case "talk": foreach (var p in ps) p.Core.Write(DuoRam.At + 80, [(byte)N(1, 1), 0, 0, 0, 98, 0]); break; // talk script : parle au personnage de ce script (programme d'essai)
             case "flag": foreach (var p in ps) { uint at = p.Core.U32(Data(p) + 0x1AC) + 0x35E + (uint)N(1, 0) / 8; byte v = p.Core.U8(at), bit = (byte)(1 << N(1, 0) % 8); Console.WriteLine($"  [{p.Tag}] drapeau {N(1, 0)} = {(v & bit) != 0}"); if (w.Length > 2) p.Core.W8(at, (byte)(N(2, 0) != 0 ? v | bit : v & ~bit)); } break;
+            case "xp": foreach (var p in ps) p.Rules = N(1, 0) < 0 ? null : (N(1, 0), N(2, 0)); break; // xp part plafond ; xp -1 : sans le programme
+            case "monset": // monset place décalage octets : champ d'un Pokémon déchiffré (A : objet, 38 : œuf)
+                foreach (var p in ps) { uint at = PartyAt(p) + 8 + (uint)N(1, 0) * 0xDC; var m = p.Core.Bytes(at, 0xDC)!; if (!MonCodec.TryDecodeDs(m)) throw new InvalidDataException("Pokémon illisible"); Convert.FromHexString(w[3]).CopyTo(m, (int)H(2)); p.Core.Write(at, MonCodec.EncodeDs(m)); } break;
+            case "solo": // solo A [max] : combat ordinaire contre un dresseur, en appuyant sur A et B, jusqu'au retour sur la carte (programme d'essai)
+                {
+                    Exec($"ab trainer {N(1, 171)}"); Step(200); foreach (var p in _s) p.Auto = s => DuoRam.Ready(s.Core) ? default : new(_f % 24 >= 4 ? PadButtons.None : _f / 24 % 10 < 6 ? PadButtons.A : PadButtons.B); // plusieurs B de suite : ne pas changer de Pokémon
+                    var back = new HashSet<Side>(); for (int i = 0; back.Count < 2; i++) { if (i > N(2, 6000)) throw new TimeoutException("combat trop long"); Step(); foreach (var p in _s) if (DuoRam.Ready(p.Core) && back.Add(p)) Exec($"{p.Tag} exp"); }
+                    foreach (var p in _s) p.Auto = null; break;
+                }
+            case "saveblock": foreach (var p in ps) { Console.WriteLine($"  [{p.Tag}] {w[1]}: {Convert.ToHexString(p.Core.Bytes(SaveAt(p) + H(1), 16)!)}"); if (w.Length > 2) p.Core.Write(SaveAt(p) + H(1), Convert.FromHexString(w[2])); } break; // saveblock décalage [octets] : lit, puis écrit (18BD8 : poche soins du sac)
+            case "xpinfo": foreach (var p in ps) Console.WriteLine($"  {_f} [{p.Tag}] badges={Gen5Experience.Badges(p.Core)} réglage={p.Core.U32(Gen5Experience.Place + 4):X8} combat={p.Core.U32(0x021AEF38):X8}/{p.Core.U32(0x021AF070):X8} équipe={p.Core.U32(0x021A2526):X8}/{p.Core.U32(0x021A2A68):X8}"); break;
+            case "exp": // expérience de toute l'équipe, et EV totaux
+                foreach (var p in ps) { uint at = PartyAt(p); Console.WriteLine($"  {_f} [{p.Tag}] " + string.Join(", ", Enumerable.Range(0, (int)Math.Min(p.Core.U32(at + 4), 6)).Select(i => { var m = p.Core.Bytes(at + 8 + (uint)i * 0xDC, 0xDC)!; return MonCodec.TryDecodeDs(m) ? $"n°{BitConverter.ToUInt16(m, 8)} n.{m[0x8C]} {BitConverter.ToUInt32(m, 0x10)} XP {BitConverter.ToUInt16(m, 0x8E)} PV {m.AsSpan(0x18, 6).ToArray().Sum(x => x)} EV" : "ILLISIBLE"; }))); } break;
             case "badges": foreach (var p in ps) { uint at = SaveAt(p) + 0x21104; Console.WriteLine($"  [{p.Tag}] badges {p.Core.U8(at):X2}"); if (w.Length > 1) p.Core.W8(at, (byte)N(1, 0)); } break;
             case "var": foreach (var p in ps) { uint at = p.Core.U32(Data(p) + 0x1AC) + (H(1) - 0x4000) * 2; Console.WriteLine($"  [{p.Tag}] variable {w[1]} = {p.Core.U16(at)}"); if (w.Length > 2) p.Core.W16(at, (ushort)N(2, 0)); } break;
             case "party": foreach (var p in ps) Console.WriteLine(PartyText(p)); break;

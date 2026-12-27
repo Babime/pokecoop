@@ -62,7 +62,15 @@ public static class Worlds
     /// <summary>La partie habituelle d'un jeu n'est un monde qu'une fois commencée.</summary>
     static bool HasMain(GameEntry g) => g.PlaySeconds > 0 || HasFiles(AppState.Saves(g).Directory);
     public static IReadOnlyList<World> All() => [.. AppState.Library.SelectMany(Of).OrderByDescending(w => w.Recent)];
-    public static IEnumerable<World> Of(GameEntry g) => (HasMain(g) ? new[] { new World(g, null) } : []).Concat(g.Runs.Select(r => new World(g, r)));
+    public static IEnumerable<World> Of(GameEntry g)
+    {
+        // Une ancienne course peut utiliser la sauvegarde habituelle. Sa fiche « avec des amis »
+        // l'affiche déjà. Une aventure habituelle nommée ou avec son propre défi a sa propre fiche.
+        bool alreadyListed = g.WorldName.Length == 0 && g.Challenge is null or { Mode: ChallengeMode.None }
+            && g.Runs.Any(r => !r.OwnSave && r.HostName.Length > 0);
+        if (!alreadyListed && HasMain(g)) yield return new(g, null);
+        foreach (var run in g.Runs) yield return new(g, run);
+    }
     /// <summary>Celui que « Continuer » relance : le dernier joué, sinon le dernier créé.</summary>
     public static World? Last() { var l = All().Where(w => !w.Game.Missing).ToList(); return l.Where(w => w.LastPlayed > DateTime.MinValue).MaxBy(w => w.LastPlayed) ?? l.FirstOrDefault(); }
 

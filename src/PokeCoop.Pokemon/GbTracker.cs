@@ -83,7 +83,7 @@ sealed class GbTracker : IGameTracker
         // Pas de valeur de personnalité avant la génération 3 : dresseur d'origine + gènes, stables à l'évolution.
         int atk = dv >> 12, def = dv >> 8 & 15, spe = dv >> 4 & 15, spc = dv & 15; byte r = GameData.GenderRatio(_a.Gen, dex); uint key = (uint)ot << 16 | (uint)dv; if (key == 0) key = 1;
         bool shiny = _a.Gen == 2 && def == 10 && spe == 10 && spc == 10 && (atk & 2) != 0, none = _a.Gen == 1 || r == 255, female = !none && (r == 254 || r != 0 && atk * 17 < r);
-        return new(key, m[0], dex, GameData.Species(dex), egg ? "Œuf" : nick, lv, hp, max, GameData.Status((uint)st), item, shiny, egg, female, none, _a.Gen == 2 ? m[0x1E] & 0x7F : 0, GameData.Types(_a.Gen, dex, 0, _a.Alt));
+        return new(key, m[0], dex, GameData.Species(dex), egg ? "Œuf" : nick, lv, hp, max, GameData.Status((uint)st), item, shiny, egg, female, none, _a.Gen == 2 ? m[0x1E] & 0x7F : 0, GameData.Types(_a.Gen, dex, 0, _a.Alt)) { IVs = ReadDvs(dv) };
     }
 
     PartyMon? ActiveFoe()
@@ -96,7 +96,14 @@ sealed class GbTracker : IGameTracker
         int atk = dv >> 12; bool shiny = _a.Gen == 2 && (dv & 0xFFF) == 0xAAA && (atk & 2) != 0; byte r = GameData.GenderRatio(_a.Gen, dex); bool none = _a.Gen == 1 || r == 255;
         // Un sauvage capturé reçoit notre numéro de dresseur : la clé est donc déjà celle qu'il aura en équipe.
         uint key = (uint)Be(_m.Bytes(A(_a.Id), 2)!, 0) << 16 | (uint)dv;
-        return new(key, b[0], dex, GameData.Species(dex), GameData.Species(dex), lv, hp, max, GameData.Status((uint)st), 0, shiny, false, !none && (r == 254 || r != 0 && atk * 17 < r), none, 0, GameData.Types(_a.Gen, dex, 0, _a.Alt));
+        return new(key, b[0], dex, GameData.Species(dex), GameData.Species(dex), lv, hp, max, GameData.Status((uint)st), 0, shiny, false, !none && (r == 254 || r != 0 && atk * 17 < r), none, 0, GameData.Types(_a.Gen, dex, 0, _a.Alt)) { IVs = ReadDvs(dv) };
+    }
+
+    static IndividualValues ReadDvs(int word)
+    {
+        int attack = word >> 12, defense = word >> 8 & 15, speed = word >> 4 & 15, special = word & 15;
+        int hp = (attack & 1) << 3 | (defense & 1) << 2 | (speed & 1) << 1 | special & 1;
+        return new(hp, attack, defense, special, special, speed, UsesDvs: true);
     }
 
     void ReadBattle()

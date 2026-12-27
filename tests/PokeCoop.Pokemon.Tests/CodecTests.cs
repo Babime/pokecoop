@@ -5,6 +5,23 @@ public class CodecTests
     static readonly Gen3Species Species = new(new RomImage("absent"), true);
 
     [Fact]
+    public void Les_iv_sont_lus_dans_l_ordre_des_statistiques()
+    {
+        const uint bits = 1u | 2u << 5 | 3u << 10 | 4u << 15 | 5u << 20 | 31u << 25;
+        var expected = new PokeCoop.Core.Pokemon.IndividualValues(1, 2, 3, 5, 31, 4);
+        var gba = Synth.Mon3(7, 25, 5, 20);
+        Synth.Put32(gba, 0x48, bits);
+        Assert.Equal(expected, MonCodec.ReadGen3(MonCodec.EncodeGen3(gba), Species)!.IVs);
+
+        foreach (int gen in new[] { 4, 5 })
+        {
+            var ds = Synth.MonDs(gen, 5, 403, 21, 40);
+            Synth.Put32(ds, 0x38, bits);
+            Assert.Equal(expected, MonCodec.ReadDs(MonCodec.EncodeDs(ds), gen, false)!.IVs);
+        }
+    }
+
+    [Fact]
     public void Icone_gba_lit_les_tuiles_et_la_palette_de_la_cartouche()
     {
         string path = Path.GetTempFileName();
