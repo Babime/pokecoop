@@ -63,6 +63,22 @@ public sealed class WorldTests : IDisposable
     {
         var main = new World(_g, null); Save(main, 1); var r = new RunEntry { Id = Guid.NewGuid().ToString("N"), Name = "Course" }; _g.Runs.Add(r); Worlds.Delete(new(_g, r)); Assert.Equal(1, First(main)); Assert.Single(Worlds.All()); Assert.Equal("Course", Worlds.Restore(Assert.Single(Worlds.Trash())).Name);
     }
+
+    [Fact] public void Un_monde_avec_des_amis_represente_sa_sauvegarde_habituelle_une_seule_fois()
+    {
+        var main = new World(_g, null); Save(main, 1);
+        var run = new RunEntry { Id = Guid.NewGuid().ToString("N"), Name = "Course", HostName = "Ami" };
+        _g.Runs.Add(run);
+        var own = Make("À part"); Save(own, 2);
+
+        var worlds = Worlds.All();
+        Assert.Equal(2, worlds.Count);
+        Assert.Equal(1, First(Assert.Single(worlds.Where(w => w.Run?.Id == run.Id))));
+        Assert.Equal(2, First(Assert.Single(worlds.Where(w => w.Run?.Id == own.Run!.Id))));
+
+        Worlds.Delete(new(_g, run));
+        Assert.Equal(1, First(Assert.Single(Worlds.All().Where(w => w.Run == null))));
+    }
     [Fact] public void Retirer_puis_remettre_un_jeu_ramene_ses_mondes()
     {
         var w = Make("Durable"); Save(w, 7); AppState.Remove(_g); Assert.Empty(Worlds.All()); AppState.AddRom(_rom); Assert.Equal(7, First(Assert.Single(Worlds.All())));
