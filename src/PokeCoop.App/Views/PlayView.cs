@@ -367,11 +367,20 @@ public sealed class PlayView : Grid
     async Task<FrameworkElement> BoardTab()
     {
         var e = Session.Coop.Challenge!; var o = new StackPanel(); var me = AppState.Settings.PlayerId; var here = Session.Coop.Peers.Select(p => p.Member.PlayerId).ToArray();
-        var (rules, all, names, state) = await Session.Host.Do(_ =>
+        bool needDsIcons = !_dsIconsChecked && Session.Game.System == GameSystem.NintendoDS && Session.Game.GameCode == "IREO" && Session.Game.Revision == 0;
+        var (rules, all, names, state, paletteIds) = await Session.Host.Do(core =>
         {
             var l = e.Entries.ToArray(); var ids = l.Select(a => a.PlayerId).Concat(here).Append(me).Distinct().ToArray();
-            return (e.Rules, l.Where(a => a.SlotKey != EncounterEntry.Run).ToArray(), ids.ToDictionary(i => i, e.NameOf), ids.OrderBy(i => i != me).Select(i => (Id: i, S: e.Status(i))).ToArray());
+            return (e.Rules, l.Where(a => a.SlotKey != EncounterEntry.Run).ToArray(), ids.ToDictionary(i => i, e.NameOf), ids.OrderBy(i => i != me).Select(i => (Id: i, S: e.Status(i))).ToArray(),
+                needDsIcons ? PokeCoop.Pokemon.SpeciesIcon.ReadBlack2PaletteIds(core) : null);
         });
+        if (paletteIds != null)
+        {
+            _dsIconsChecked = true;
+            _boardIcons.Clear();
+            try { _readDsIcon = PokeCoop.Pokemon.SpeciesIcon.ReadBlack2(Session.Game.RomPath, paletteIds); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
         string Who(string id) => id == me ? "Moi" : Session.Coop.Peers.FirstOrDefault(p => p.Member.PlayerId == id)?.Member.Name ?? names.GetValueOrDefault(id) ?? "Absent"; int Count(EncounterOutcome x) => all.Count(a => a.PlayerId == me && a.Outcome == x);
         o.Children.Add(Ui.T(ChallengeEditor.Describe(rules), 22).M(4, 4)); o.Children.Add(Ui.T($"Vivants {Count(EncounterOutcome.Caught) + Count(EncounterOutcome.Boxed)} · Tombés {Count(EncounterOutcome.Dead)} · Ratés {Count(EncounterOutcome.Missed)}", 17, Ui.Yellow).M(4, 0, 0, 6));
         var mineState = state[0].S; if (mineState.LevelCap > 0) o.Children.Add(Ui.T($"Limite actuelle : niveau {mineState.LevelCap}", 17).M(4, 0, 0, 4));
@@ -387,11 +396,40 @@ public sealed class PlayView : Grid
             {
                 var (t, col) = a.Outcome switch { EncounterOutcome.Caught => ("Capturé", Ui.Good), EncounterOutcome.Boxed => ("En boîte", Ui.Good), EncounterOutcome.Dead => ("Tombé", Ui.Red), EncounterOutcome.Missed => ("Raté", Ui.Muted), _ => ("En cours", Ui.Yellow) };
                 if (a.InTeam == false && a.Outcome == EncounterOutcome.Caught) t = "Au PC";
-                var b = Ui.Btn(Ui.G("", "*,Auto", Ui.T($"{Who(a.PlayerId)} : {(a.Nickname is { Length: > 0 } nn ? nn : a.SpeciesName is { Length: > 0 } sn ? sn : "—")}", 17).At(0, 0), Ui.T(t, 16, col).At(0, 1)), () => EditEntry(a), "Corriger cette ligne.", "Line"); b.Focusable = false; lines.Children.Add(b);
+                var name = Ui.T($"{Who(a.PlayerId)} : {(a.Nickname is { Length: > 0 } nn ? nn : a.SpeciesName is { Length: > 0 } sn ? sn : "—")}", 17);
+                var b = Ui.Btn(Ui.G("", "Auto,*,Auto", BoardIcon(a).At(0, 0), name.At(0, 1), Ui.T(t, 16, col).At(0, 2)), () => EditEntry(a), "Corriger cette ligne.", "Line");
+                b.Focusable = false; lines.Children.Add(b);
             }
             o.Children.Add(new Border { Background = Ui.NavyDark, Margin = new(2, 3, 2, 3), Padding = new(6, 4, 2, 4), Child = lines });
         }
         if (all.Length == 0) o.Children.Add(Ui.T("Le tableau se remplit tout seul à la première rencontre.", 18, Ui.Muted, true).M(4)); return Ui.Scroll(o);
+    }
+
+    readonly Dictionary<ushort, BitmapSource?> _boardIcons = [];
+    Func<ushort, SpriteImage?>? _readDsIcon;
+    bool _dsIconsChecked;
+
+    FrameworkElement BoardIcon(EncounterEntry entry)
+    {
+        if (entry.Species == 0) return new Border();
+        if (!_boardIcons.TryGetValue(entry.Species, out var bitmap))
+        {
+            try
+            {
+                var icon = Session.Game.System == GameSystem.GameBoyAdvance ? PokeCoop.Pokemon.SpeciesIcon.ReadGba(Session.Game.RomPath, entry.Species) : _readDsIcon?.Invoke(entry.Species);
+                if (icon != null) bitmap = PixelArt.ToBitmap(icon);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            _boardIcons[entry.Species] = bitmap;
+        }
+
+        FrameworkElement element = bitmap != null
+            ? new Image { Source = bitmap, Width = 32, Height = 32 }
+            : Ui.T($"#{entry.Species:000}", 15, Ui.Muted);
+        RenderOptions.SetBitmapScalingMode(element, BitmapScalingMode.NearestNeighbor);
+        element.VerticalAlignment = VerticalAlignment.Center;
+        element.ToolTip = entry.SpeciesName;
+        return element.M(0, 0, 6, 0);
     }
     async Task EditEntry(EncounterEntry a)
     {
