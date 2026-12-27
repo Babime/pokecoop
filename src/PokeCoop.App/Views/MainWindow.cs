@@ -85,6 +85,7 @@ public sealed class MainWindow : Window
         ("mondes", "globe", "MONDES", "Tous tes mondes : joue, renomme, supprime, ou crées-en un nouveau."),
         ("coop", "coop", "À PLUSIEURS", "Ouvre un monde à tes amis, ou rejoins-les avec leur code."),
         ("banque", "boite", "BANQUE", "Range tes Pokémon et fais-les passer d'un monde à l'autre."),
+        ("presets", "etoile", "PRESETS", "Retrouve, modifie et partage tes presets."),
         ("jeux", "jeux", "MES JEUX", "Tes ROM, tes patchs et tes versions mélangées."),
         ("reglages", "reglages", "RÉGLAGES", "Jeu, image, son, commandes, multijoueur."),
         ("quitter", "quitter", "QUITTER", "Ferme PokeCoop. Ta progression est déjà enregistrée."),
