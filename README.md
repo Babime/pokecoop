@@ -56,6 +56,7 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 - **Sauvegarde** : ta partie habituelle (une copie de secours est faite à la première entrée), ou une partie neuve réservée à ce monde.
 - **Modèles** : Nuzlocke simple, Nuzlocke, Nuzlocke difficile, Hardlocke, Soul Link, Duallocke, Randomlocke, Légendlocke, Monolocke. Chaque règle reste modifiable.
 - **Vies** : chaque Pokémon perdu en coûte une, par joueur ou pour toute l'équipe. À zéro, le joueur est éliminé ; le défi finit quand tout le monde l'est. Sans vies, un joueur est éliminé quand tous ses Pokémon sont tombés, et un Pokémon reçu d'un ami le ramène.
+- **Tableau des liens** : une ligne par zone, avec l'icône et le vrai nom de chaque Pokémon. L'hôte est à gauche, puis chacun dans l'ordre de sa première arrivée ; cet ordre ne change plus. Clique sur un nom pour ouvrir sa page Poképédia, sur une icône pour corriger la ligne.
 - **Limite de niveau** : le niveau de l'as du prochain champion, ou ta propre liste. En salon, elle suit le joueur qui a le moins de badges.
 
 ## Décider ensemble
@@ -108,6 +109,11 @@ Pour donner un Pokémon à un ami, même loin et sur DS : prends-le dans la banq
 
 Le menu **Commande maintenue** permet de choisir ou de relâcher un bouton émulé. Le maintien se suspend dans les menus et pendant la saisie du chat. Il prend fin si la fenêtre perd le premier plan, si la manette ou le salon se déconnecte, ou si tu quittes la partie.
 Les touches du jeu et de la manette se changent dans **Réglages → Commandes**.
+Clique sur une commande, puis appuie sur la touche ou le bouton voulu.
+
+**Auto-clic** : au même endroit, choisis une touche ou un bouton pour **A en rafale** ou **B en rafale**. Tant que tu le tiens, PokeCoop appuie environ sept fois par seconde (plus vite en accéléré). En jeu, cette touche ne sert plus qu'à cela. L2 et R2 perdent leur raccourci si tu leur donnes un rôle.
+
+**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
 
 ## Où sont mes parties ?
 
@@ -118,6 +124,7 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 
 ## Limites connues
 
+- L'efficacité des attaques n'existe pas sur Game Boy et Game Boy Color.
 - Hors de la couverture décrite ci-dessus, la limite de niveau reste indicative. Les règles sur les objets en combat et les duels donnent des indications. Pour afficher une limite sur un hack, écris la liste des niveaux.
 - Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune et le MultiXP choisi par l'hôte.
 - Supprimer un monde mélangé laisse son jeu mélangé dans **Mes jeux** : retire-le là si tu n'en veux plus.

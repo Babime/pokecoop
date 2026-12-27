@@ -38,6 +38,7 @@ sealed class DsTracker : IGameTracker
     byte[] _rawParty = []; List<PartyMon> _party = [], _liveParty = []; byte[] _rawLive = [];
     readonly Dictionary<uint, byte[]> _foeRaw = []; readonly Dictionary<uint, List<PartyMon>> _foes = []; readonly HashSet<uint> _pairs = [];
     BattleState? _battle; int _battleHold; bool _inBattle; uint _setup; BattleResult _seenResult;
+    readonly MatchupBuilder _matchups; readonly DsActive _active; Matchup? _matchup; uint _live;
     MapPosition? _pos; float _worldY; bool _overworld; Camera? _cam;
     readonly Queue<(Camera? Cam, float Y, long At)> _coming = []; (Camera? Cam, float Y) _shown, _raw; long _rawAt; int _beat, _sameBeat;
     readonly SortedSet<uint> _maybe = []; long _settle; string _trainer = ""; uint _tid; int _money, _badges, _minutes, _balls;
@@ -46,12 +47,13 @@ sealed class DsTracker : IGameTracker
     internal readonly record struct Camera(float Tan, float Aspect, float Px, float Py, float Pz, float Tx, float Ty, float Tz);
 
     public static DsTracker? TryCreate(IGameMemory m, RomIdentity rom) =>
-        For(rom.GameCode) is { } l ? new(m, l, rom.Path) { _black2Overlay = NativeFieldOverlay.IsBlack2(rom) } : null;
+        For(rom.GameCode) is { } l ? new(m, l, rom.Path, rom.GameCode) { _black2Overlay = NativeFieldOverlay.IsBlack2(rom) } : null;
 
-    internal DsTracker(IGameMemory m, Layout l, string romPath)
+    internal DsTracker(IGameMemory m, Layout l, string romPath, string code = "")
     {
         _m = m; _l = l; _rom = new(romPath); _monSize = l.Gen == 4 ? MonCodec.Gen4Size : MonCodec.Gen5Size;
         _size = Math.Min(m.Regions.Where(r => r.Start == Ram).Select(r => r.Length).DefaultIfEmpty(0).Max(), 0x400000); _buf = new byte[ChunkBytes + Overlap];
+        _matchups = new(_rom, l.Gen, code, l.Alt); _active = new(m, l.Gen);
         if (l.Gen == 5) LoadGen5Zones();
         _ = GameData.Species(1); _ = GameData.Types(l.Gen, 1, 0, l.Alt);
     }
@@ -81,6 +83,7 @@ sealed class DsTracker : IGameTracker
         IReadOnlyList<PartyMon> party = _inBattle && _liveParty.Count > 0 ? _liveParty : _party;
         return new(_l.Name, _l.Gen, TrackerSupport.Full, loaded, _trainer, _tid, _badges, _money, _minutes, _balls, _overworld, _pos, loaded ? party : [], _battle)
         {
+            Matchup = _matchup = loaded ? ReadMatchup() : null,
             FieldOverlayClear = loaded && _overworld && (!_black2Overlay || NativeFieldOverlay.Black2IsClear(_m))
         };
     }
@@ -97,6 +100,7 @@ sealed class DsTracker : IGameTracker
         for (int i = Next(w, 0, lim, 6); i >= 0; i = Next(w, i + 1, lim, 6))
             if (i + 60 < w.Length && (uint)w[i + 1] <= 6 && (w[i + 1] == 0 || w[i + 2] != 0 && (w[i + 3] & 0xFFFF) == 0)) FoundParty(start + (uint)i * 4, w[i + 1]);
         if (_main == 0) return;
+        if (_inBattle && _battle != null && _matchups.Ready && _active.Searching) _active.Look(w, lim, start, OnField, _battle.Foes, Teams());
         if (_l.Gen == 4)
         {
             if (_object == 0)
@@ -267,7 +271,7 @@ sealed class DsTracker : IGameTracker
             uint mine = _m.U32(live - 4);
             if (!_inBattle) { _rawLive = []; _liveParty = []; _seenResult = BattleResult.None; }
             if (_l.Gen == 4 && ReadParty(mine, _rawLive, out var raw) is { Count: > 0 } lp) { _liveParty = lp; _rawLive = raw; }
-            _inBattle = true; _setup = setup; var (kind, dbl) = Kind(setup);
+            _inBattle = true; _setup = setup; _live = live; var (kind, dbl) = Kind(setup);
             _battle = new(kind, dbl, _foes[_m.U32(live)], BattleResult.None);
         }
         else if (_inBattle)
@@ -283,6 +287,29 @@ sealed class DsTracker : IGameTracker
         }
         if (_inBattle && Result() is not BattleResult.None and var s) _seenResult = s;
         if (!_inBattle && _battle is { Result: BattleResult.None } && _seenResult != BattleResult.None) _battle = _battle with { Result = _seenResult };
+    }
+
+    // ---- Pokémon sur le terrain ----------------------------------------------------------------------
+    IReadOnlyList<PartyMon> OnField => _liveParty.Count > 0 ? _liveParty : _party;
+    /// <summary>Équipes engagées en génération 5 : les quatre places de la fiche de préparation, et la copie que tient le combat.</summary>
+    List<uint> Teams()
+    {
+        var l = new List<uint>(); if (_l.Gen == 4) return l;
+        void Add(uint a, int n) { for (uint i = 0; i < n; i++) if (_m.U32(a + i * 4) is var t && InRam(t) && _m.U32(t) == 6 && _m.U32(t + 4) is > 0 and <= 6 && !l.Contains(t)) l.Add(t); }
+        if (_duo) Add(Duo.DuoRam.Setup(_m) + 0x24, 4); else { if (_live != 0) Add(_live - 4, 4); if (_setup != 0) Add(_setup - 4, 4); }
+        return l;
+    }
+    /// <summary>Style du combat, 0x24 octets avant l'adresse de l'équipe adverse : simple, double, triple ou rotatif. À plusieurs dresseurs, chacun n'a qu'un Pokémon sur le terrain.</summary>
+    int Front()
+    {
+        if (_duo || _setup == 0 || _m.U8(_setup - 6) != 0) return 1;
+        return _m.U32(_setup - 0x24) switch { 0 => _battle!.IsDouble ? 2 : 1, 1 => 2, 2 => 3, _ => 0 };
+    }
+    Matchup? ReadMatchup()
+    {
+        if (!_inBattle || _battle == null || !_matchups.Ready) { _active.Reset(); _matchups.Reset(); return null; }
+        if (_frame % 6 != 0) return _matchup;
+        var (mine, foes) = _active.Read(OnField, _battle.Foes, Teams(), _l.Gen == 5 ? Front() : 0); return _matchups.Build(mine, foes);
     }
 
     bool IsSetup(uint a)

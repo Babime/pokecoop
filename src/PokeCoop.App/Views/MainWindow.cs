@@ -158,10 +158,13 @@ public sealed class MainWindow : Window
     {
         bool game = _play is { WantsPad: false } && _overlay.Children.Count == 0;
         _typingInGame = game && Keyboard.FocusedElement is TextBox;
-        _accepts = IsActive && game;
+        bool active = IsActive || Gamepad.Simulated != null;
+        _accepts = active && game;
         var raw = Gamepad.Raw();
+        // Un bouton à choisir ne doit ni valider ni fermer la fenêtre qui l'attend.
+        if (_capture is { } capture) { _held = (PadButtons)0xFFFF; if (active) capture(raw); return; }
         _play?.PadHotkeys(raw, _accepts);
-        if (!IsActive || game) { _held = raw; return; }
+        if (!active || game) { _held = raw; return; }
         var now = Gamepad.Remap(raw, AppState.Settings.Pad); var t = Environment.TickCount64; var fresh = now & ~_held; if (fresh != 0) _repeatAt = t + 380; var fire = fresh;
         if (now != 0 && now == _held && t > _repeatAt) { fire = now & (PadButtons.Up | PadButtons.Down | PadButtons.Left | PadButtons.Right); _repeatAt = t + 90; }
         _held = now; if (fire == 0) return;
@@ -208,6 +211,22 @@ public sealed class MainWindow : Window
         var show = Modal(Ui.Panel(title, null, Ui.V(12, label, bar, Ui.Btn("Annuler", cts.Cancel)), pad: new(20, 16, 20, 12)), t, cts.Cancel);
         try { return await work(new Progress<string>(s => { label.Text = s; bar.Value = -1; }), new Progress<double>(v => bar.Value = v), cts.Token); }
         finally { t.TrySetResult(true); await show; }
+    }
+    Action<PadButtons>? _capture;
+    /// <summary>Attend un appui sur la manette. Clear : le joueur a demandé de retirer le bouton.</summary>
+    public async Task<(PadButtons? Button, bool Clear)> CapturePad(string title, bool canClear)
+    {
+        PadButtons? got = null; bool clear = false; var wait = new PadCapture(); var before = _capture;
+        try
+        {
+            await Sheet(title, end =>
+            {
+                _capture = raw => { if (got == null && wait.Feed(raw) is { } b) { got = b; end(); } };
+                return Ui.V(8, Ui.T("Appuie sur le bouton de la manette à utiliser.", 20), Ui.T("Échap pour annuler. Les clics de stick restent réservés au menu.", 17, Ui.Muted, true), canClear ? Ui.Btn("Retirer le bouton", () => { clear = true; end(); }) : null);
+            }, 560);
+        }
+        finally { _capture = before; }
+        return (got, clear);
     }
     /// <summary>Affiche un contenu libre avec un bouton Fermer.</summary>
     public Task<bool> Sheet(string title, Func<Action, UIElement> body, double width = 820)

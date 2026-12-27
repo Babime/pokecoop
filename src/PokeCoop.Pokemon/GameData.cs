@@ -48,7 +48,11 @@ static class GameData
         catch (Exception) { return ""; }
     }
 
-    static IPersonalTable Table(int gen, bool alt) => gen switch
+    public static string Move(int id) => id > 0 && id < Fr.movelist.Length ? Fr.movelist[id] : "";
+    /// <summary>Numéros des types d'après leurs noms.</summary>
+    public static int[] TypeIds(IEnumerable<string> names) => [.. names.Select(n => Array.IndexOf(Fr.types, n))];
+
+    internal static IPersonalTable Table(int gen, bool alt) => gen switch
     {
         1 => alt ? PersonalTable.Y : PersonalTable.RB, 2 => PersonalTable.C, 3 => PersonalTable.E,
         4 => alt ? PersonalTable.HGSS : PersonalTable.Pt, _ => alt ? PersonalTable.B2W2 : PersonalTable.BW,

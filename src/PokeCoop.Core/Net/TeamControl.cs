@@ -74,7 +74,11 @@ public sealed class TeamControl : IDisposable
         }
         if (m.Text is { Length: > 0 and < 300 } t) Notice?.Invoke(new(m.Level, t)); Changed?.Invoke();
     }
-    void OnJoined(Member m) { if (_room.IsHost) lock (_gate) _room.SendJson(Channel.Team, State(null, NoticeLevel.Info), m.Id); }
+    void OnJoined(Member m)
+    {
+        if (!_room.IsHost) return; lock (_gate) _room.SendJson(Channel.Team, State(null, NoticeLevel.Info), m.Id);
+        var seats = Seats.Add(Seats.Clean(_room.Info.Seats), _room.Members.Select(x => x.PlayerId)); if (!seats.SequenceEqual(_room.Info.Seats ?? [])) _room.UpdateInfo(_room.Info with { Seats = seats });
+    }
     void OnLeft(Member m)
     {
         if (!_room.IsHost) return; // y compris si l'hôte vient de partir : le suivant reprend la question en cours

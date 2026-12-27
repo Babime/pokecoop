@@ -15,11 +15,16 @@ public static class Gamepad
     static int _disconnectCount;
     /// <summary>Les essais automatiques ne lisent pas la manette du joueur, qui s'en sert peut-être ailleurs.</summary>
     public static bool Ignored;
-    public static bool Connected => _x >= 0 || _j >= 0;
+    /// <summary>Les essais automatiques jouent ici la manette, à la place de la vraie.</summary>
+    public static PadButtons? Simulated;
+    /// <summary>Manette Xbox ou compatible : ses boutons ont un nom connu.</summary>
+    public static bool Xbox => _x >= 0;
+    public static bool Connected => Simulated != null || _x >= 0 || _j >= 0;
     public static int DisconnectCount => Volatile.Read(ref _disconnectCount);
     /// <summary>Boutons physiques, nommés selon leur place : A = bas ou droite selon la manette, comme sur une console.</summary>
     public static PadButtons Raw()
     {
+        if (Simulated is { } fake) return fake;
         if (Ignored) return 0;
         var now = Environment.TickCount64;
         if (!Connected && now > _scan) { _scan = now + 2000; Scan(); }

@@ -113,6 +113,12 @@ static class MonCodec
             IsShiny(R32(m, 0), R32(m, 0xC)), egg, (g & 2) != 0, (g & 4) != 0, met, GameData.Types(gen, dex, form, alt)) { IVs = ReadIVs(iv) };
     }
 
+    /// <summary>Les quatre attaques d'un Pokémon DS chiffré.</summary>
+    public static ushort[]? Moves(ReadOnlySpan<byte> raw)
+    {
+        Span<byte> m = stackalloc byte[Gen4Size]; m = m[..raw.Length]; raw.CopyTo(m); return TryDecodeDs(m) ? [R16(m, 0x28), R16(m, 0x2A), R16(m, 0x2C), R16(m, 0x2E)] : null;
+    }
+
     static IndividualValues ReadIVs(uint word) => new(
         (int)(word & 31), (int)(word >> 5 & 31), (int)(word >> 10 & 31),
         (int)(word >> 20 & 31), (int)(word >> 25 & 31), (int)(word >> 15 & 31));

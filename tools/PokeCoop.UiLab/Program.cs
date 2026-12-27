@@ -29,7 +29,7 @@ static class Program
         Directory.CreateDirectory(a[0]); int code = 0;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.Resources.MergedDictionaries.Add(new() { Source = new("pack://application:,,,/PokeCoop;component/Theme.xaml") });
         app.DispatcherUnhandledException += (_, e) => { Console.WriteLine("ERREUR " + e.Exception); code = 1; e.Handled = true; };
-        string? clip = null; AppState.Copy = t => clip = t; AppState.Paste = () => clip; AppState.Load(); CoopSession.FallbackAvatars = PixelArt.Avatar; if (Environment.GetEnvironmentVariable("UILAB_WELCOME") != "1") AppState.Settings.Welcomed = true; AppState.Settings.MenuSounds = false;
+        string? clip = null; AppState.Copy = t => clip = t; AppState.Paste = () => clip; AppState.OpenPage = u => Console.WriteLine("PAGE " + u); AppState.Load(); CoopSession.FallbackAvatars = PixelArt.Avatar; if (Environment.GetEnvironmentVariable("UILAB_WELCOME") != "1") AppState.Settings.Welcomed = true; AppState.Settings.MenuSounds = false;
         var w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = 0, ShowActivated = false, ShowInTaskbar = false };
         // Ni la manette ni le clavier du joueur ne doivent arriver ici : la fenêtre ne devient jamais active.
         Gamepad.Ignored = true; w.SourceInitialized += (_, _) => { var h = new System.Windows.Interop.WindowInteropHelper(w).Handle; SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x08000000); }; w.PreviewKeyDown += (_, e) => e.Handled = true; w.Show();
@@ -57,6 +57,7 @@ static class Program
                 uint G(string n) => (uint)tr.GetType().GetField(n, F)!.GetValue(tr)!; Console.WriteLine($"DBG main {G("_main"):X} obj {G("_object"):X} field {G("_field"):X} overworld {tr.GetType().GetField("_overworld", F)!.GetValue(tr)}");
                 await W.Play.Session.Host.Do(core => { uint ram = 0x02000000; var b = core.Bytes(ram, 0x400000)!; uint U(uint a) => a >= ram && a < ram + 0x3FFFFC ? BitConverter.ToUInt32(b, (int)(a - ram)) : 0xDEAD; uint loc = G("_main") - 0x98 + 0x1280;
                     for (uint a = ram + 0x20; a < ram + 0x3FFFF0; a += 4) if (U(a) == loc) { var fs = a - 0x1C; Console.WriteLine($"DBG loc@{a:X} fs=[{string.Join(" ", Enumerable.Range(0, 18).Select(i => U(fs + (uint)i * 4).ToString("X")))}] proc=[{U(U(fs)):X} {U(U(fs) + 4):X} {U(U(fs) + 8):X}] proc20=[{U(U(fs - 4)):X} {U(U(fs - 4) + 4):X}]"); } return 0; }); break; }
+            case "pad": Gamepad.Simulated = v == "" ? null : Enum.Parse<PadButtons>(v); break;
             case "vol": AppState.Settings.Volume = double.Parse(v, System.Globalization.CultureInfo.InvariantCulture); break;
             case "name": AppState.Settings.PlayerName = v; break;
             case "lookid": AppState.Settings.Look = int.Parse(v); break;
@@ -112,6 +113,16 @@ static class Program
             case "speed": W.Play!.Session.Host.Speed = double.Parse(v, System.Globalization.CultureInfo.InvariantCulture); break;
             case "monkey": await Monkey(v); break;
             case "click": Click(v); break;
+            case "inputs": // ce que le jeu reçoit, image par image
+                var ih = W.Play!.Session.Host; var old = ih.Input; var seen = new System.Text.StringBuilder(); ih.Input = () => { var x = old(); if (seen.Length < 200) seen.Append(x.Buttons == 0 ? "." : x.Buttons == PadButtons.A ? "A" : x.Buttons == PadButtons.B ? "B" : "+"); return x; }; await Task.Delay(int.Parse(v)); ih.Input = old; Console.WriteLine("ENTRÉES " + seen); break;
+            case "rapid": AppState.Settings.BindRapidPad(PadButtons.A, Enum.Parse<PadButtons>(v)); break;
+            case "newlink": Worlds.Create(AppState.Library.First(), v, new() { Rules = new(PokeCoop.Core.Pokemon.ChallengeMode.SoulLink, StartAtFirstBalls: false) }, RandomizerPlan.Off); break;
+            case "links": // un tableau de démonstration pour n joueurs
+                {
+                    int n = int.Parse(v); var cs = W.Play!.Session.Coop; var me2 = AppState.Settings.PlayerId; long tm2 = 1000; var zones = new (string Key, string Name, (int, string)[] Mons)[] { ("starter", "Départ", [(258, "Gobou"), (255, "Poussifeu"), (252, "Arcko"), (25, "Pikachu"), (1, "Bulbizarre")]), ("route:1", "Route 101", [(263, "Zigzaton"), (89, "Grotadmorv"), (29, "Nidoran♀"), (122, "M. Mime"), (150, "Mewtwo")]), ("route:2", "Bois Clémenti", [(265, "Chenipotte"), (0, ""), (286, "Chapignon"), (6, "Dracaufeu"), (9, "Tortank")]) };
+                    await W.Play.Session.Host.Do(_ => { foreach (var z in zones) cs.Challenge!.Merge(Enumerable.Range(0, n).Where(i => z.Mons[i].Item1 > 0).Select(i => new PokeCoop.Core.Pokemon.EncounterEntry(i == 0 ? me2 : $"ami{i}", z.Key, z.Name, 7u + (uint)i, (ushort)z.Mons[i].Item1, z.Mons[i].Item2, "Surnom", [], 5, z.Key == "route:1" ? PokeCoop.Core.Pokemon.EncounterOutcome.Dead : i == 2 ? PokeCoop.Core.Pokemon.EncounterOutcome.Missed : PokeCoop.Core.Pokemon.EncounterOutcome.Caught, ++tm2)), []); cs.Challenge!.Merge([new(me2, "extra:9", "Hors zone", 99, 143, "Ronflex", "", [], 5, PokeCoop.Core.Pokemon.EncounterOutcome.Dead, ++tm2)], []); return 0; }); break;
+                }
+            case "scroll": Find<ScrollViewer>(W).Last(x => x.IsVisible && x.ScrollableHeight > 0).ScrollToVerticalOffset(double.Parse(v)); break;
             case "slide": Find<Slider>(W).Last(x => x.IsVisible).Value = double.Parse(v, System.Globalization.CultureInfo.InvariantCulture); break;
             case "xp": var xs = W.Play!.Session; for (int z = 0; z < 200 && !xs.ExperienceSupported; z++) await Task.Delay(100); Console.WriteLine($"[{AppState.Settings.PlayerName}] {v} MultiXP {xs.MultiXp}, commun {xs.CommonMultiXp?.ToString() ?? "non"}, perso {xs.Game.MultiXp}, actif {xs.ExperienceSupported}, en mémoire {await xs.Host.Do(c => c.U32(0x023D8004).ToString("X"))}"); break;
             case "type": var f = Find<TextBox>(W).Last(b => b.IsVisible); f.Text = v; break;

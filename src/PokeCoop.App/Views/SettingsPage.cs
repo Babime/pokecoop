@@ -11,14 +11,16 @@ namespace PokeCoop.App.Views;
 public sealed class SettingsPage : Page
 {
     public override string Menu => "reglages";
-    string _tab = "Jeu";
+    string _tab = "Jeu"; string? _shownTab; ScrollViewer? _scroll;
     static readonly (string, string)[] Tabs = [("Jeu", "jouer"), ("Image", "ecran"), ("Son", "son"), ("Commandes", "manette"), ("Multijoueur", "coop"), ("Profil", "coeur"), ("À propos", "note")];
     public static readonly (PadButtons B, string Name)[] Pads = [(PadButtons.Up, "Haut"), (PadButtons.Down, "Bas"), (PadButtons.Left, "Gauche"), (PadButtons.Right, "Droite"), (PadButtons.A, "A"), (PadButtons.B, "B"), (PadButtons.X, "X (DS)"), (PadButtons.Y, "Y (DS)"), (PadButtons.L, "L"), (PadButtons.R, "R"), (PadButtons.Start, "Start"), (PadButtons.Select, "Select")];
 
     public override void Refresh()
     {
         var left = new StackPanel(); foreach (var (t, i) in Tabs) { var b = Ui.Btn(Ui.H(10, Ui.Icon(i, 2), Ui.T(t, 20)), () => { _tab = t; Refresh(); }, null, "Line").Name(t); if (t == _tab) b.Tag = "on"; left.Children.Add(b); }
-        Content = Ui.Panel("Réglages", "reglages", Ui.G("", "210,*", left.At(0, 0), new Border { Background = Ui.NavyDark, Padding = new(6), Margin = new(8, 0, 0, 0), Child = Ui.Scroll(Tab(_tab)) }.At(0, 1)));
+        // Après un choix, la page reste où elle était.
+        var at = _shownTab == _tab ? _scroll?.VerticalOffset ?? 0 : 0; _shownTab = _tab; _scroll = Ui.Scroll(Tab(_tab)); _scroll.ScrollToVerticalOffset(at);
+        Content = Ui.Panel("Réglages", "reglages", Ui.G("", "210,*", left.At(0, 0), new Border { Background = Ui.NavyDark, Padding = new(6), Margin = new(8, 0, 0, 0), Child = _scroll }.At(0, 1)));
     }
     static void Save() => AppState.SaveSettings();
     StackPanel Tab(string t)
@@ -30,18 +32,23 @@ public sealed class SettingsPage : Page
                 Text("Ces réglages valent pour tous tes mondes. Les règles d'un monde, elles, sont fixées à sa création.");
                 Add(Ui.Choice("Vitesse de l'accéléré", new[] { 2.0, 3, 4, 5 }.Select(v => (v, $"×{v:0}")).ToList(), () => s.FastSpeed, v => { s.FastSpeed = v; Save(); }, "Espace ou R2 pour l'accéléré temporaire. F9 pour le garder, F10 pour revenir à ×1. En vitesse commune, l'hôte fixe la limite."));
                 Add(Ui.Toggle("Chronomètre", () => s.ShowTimer, v => { s.ShowTimer = v; Save(); }, "Affiche le temps de jeu du monde dans un coin de l'écran."));
+                Add(Ui.Toggle("Efficacité des attaques", () => s.ShowMatchup, v => { s.ShowMatchup = v; Save(); }, "En combat, montre l'effet de tes attaques sur l'adversaire. Jeux GBA et DS ; rien ne s'affiche si les types du jeu ont été modifiés."));
                 Add(Ui.Toggle("Pause quand la fenêtre est cachée", () => s.PauseInBackground, v => { s.PauseInBackground = v; Save(); }, "En solo seulement."));
                 Text("Ta progression s'enregistre toute seule : la reprise toutes les 30 secondes, et la sauvegarde du jeu dès que tu sauvegardes, avec 12 copies de secours par monde."); break;
             case "Commandes":
-                Add(Ui.Row("Disposition toute prête", () => LayoutName(s), async () => { var k = await w.Pick("Disposition du clavier", [.. Layouts.Select(l => $"{l.Name} — {l.Text}")], Array.FindIndex(Layouts, l => l.Name == LayoutName(s)), "Change toutes les touches d'un coup. La manette ne bouge pas."); if (k < 0) return; s.Keys.Clear(); foreach (var (b, key) in Layouts[k].Keys) s.Keys[b] = key; Save(); Refresh(); }, "Un point de départ : chaque touche reste modifiable en dessous."));
+                Add(Ui.Row("Disposition toute prête", () => LayoutName(s), async () => { var k = await w.Pick("Disposition du clavier", [.. Layouts.Select(l => $"{l.Name} — {l.Text}")], Array.FindIndex(Layouts, l => l.Name == LayoutName(s)), "Change toutes les touches d'un coup. La manette ne bouge pas."); if (k < 0) return; s.ApplyKeys(Layouts[k].Keys); Save(); Refresh(); }, "Un point de départ : chaque touche reste modifiable en dessous."));
                 Text(Gamepad.Connected ? "Manette détectée. Les deux colonnes marchent en même temps." : "Branche une manette Xbox, PlayStation ou USB : elle est reconnue toute seule.");
-                foreach (var (b, name) in Pads)
+                void Line(PadButtons b, string name, bool rapid)
                 {
-                    var k = Ui.Btn(KeyName(s.KeyFor(b)), () => { }, $"Clavier : change la touche pour {name}.", size: 17); k.Width = 170; k.Click += async (_, _) => await BindKey(b, name);
-                    var p = Ui.Btn(PadName(b), () => { }, $"Manette : change le bouton pour {name}.", size: 17); p.Width = 170; p.Click += async (_, _) => await BindPad(b, name);
+                    var key = rapid ? s.RapidKeys.GetValueOrDefault(b) : s.KeyFor(b); PadButtons? pad = !rapid ? s.PadFor(b) : s.RapidPad.TryGetValue(b, out var r) ? r : null;
+                    var k = Ui.Btn(key == null ? "Aucune" : KeyName(key), () => { }, $"Clavier : change la touche pour {name}.", size: 17); k.Width = 170; k.Click += async (_, _) => await BindKey(b, name, rapid);
+                    var p = Ui.Btn(pad is { } x ? PadName(x) : "Aucun", () => { }, $"Manette : change le bouton pour {name}.", size: 17); p.Width = 170; p.Click += async (_, _) => await BindPad(b, name, rapid);
                     Add(Ui.G("", "*,Auto,Auto", Ui.T(name, 19).M(12).At(0, 0), k.M(3, 2, 3, 2).At(0, 1), p.M(3, 2, 3, 2).At(0, 2)));
                 }
-                Add(Ui.Btn("Remettre par défaut", () => { s.Keys.Clear(); s.Pad.Clear(); Save(); Refresh(); }));
+                foreach (var (b, name) in Pads) Line(b, name, false);
+                Text("Auto-clic : tant que la touche est tenue, PokeCoop appuie en rafale. En jeu, elle ne sert plus qu'à cela.");
+                foreach (var b in AppSettings.RapidButtons) Line(b, $"{b} en rafale", true);
+                Add(Ui.Btn("Remettre par défaut", () => { s.ResetControls(); Save(); Refresh(); }));
                 Text("En jeu : Échap menu · , et . vitesse · Espace accéléré temporaire · F9 accélérer · F10 revenir à ×1 · 1 à 0 émotes · T discuter · Tab panneau · F5 état rapide · F8 le recharger · F12 capture · F11 plein écran.");
                 Text("Commande maintenue : F2 pour choisir un bouton du jeu, F3 pour le relâcher. Disponible aussi dans le menu de pause.");
                 Text("À la manette, en jeu : un clic sur un stick ouvre le menu · R2 accéléré · L2 panneau. Dans les menus : A valide, B revient."); break;
@@ -88,15 +95,42 @@ public sealed class SettingsPage : Page
         if (!Enum.TryParse<Key>(k, out var key)) return k;
         return key switch { Key.Up => "↑", Key.Down => "↓", Key.Left => "←", Key.Right => "→", Key.Return => "Entrée", Key.Back => "Retour arrière", Key.Space => "Espace", Key.LeftShift => "Maj gauche", Key.RightShift => "Maj droite", Key.LeftCtrl => "Ctrl gauche", Key.RightCtrl => "Ctrl droite", _ => key.ToString() };
     }
-    static string PadName(PadButtons b) { var k = AppState.Settings.Pad.TryGetValue(b, out var p) ? p : b; return "Bouton " + (Pads.FirstOrDefault(x => x.B == k).Name?.Replace(" (DS)", "") ?? k.ToString()); }
-    async Task BindKey(PadButtons b, string name)
+    /// <summary>Nom du bouton tel qu'il est écrit sur une manette Xbox ; ailleurs, sa place sur une console.</summary>
+    static string PadName(PadButtons b) => b switch
     {
-        Key? got = null; await MainWindow.Current.Sheet("Touche pour " + name, end => { var t = Ui.Field("", null, null, 0); t.IsReadOnly = true; t.Height = 44; t.PreviewKeyDown += (_, e) => { e.Handled = true; if (e.Key != Key.Escape) got = e.Key == Key.System ? e.SystemKey : e.Key; end(); }; return Ui.V(8, Ui.T("Appuie sur la touche à utiliser. Échap pour annuler.", 20), t); }, 560);
-        if (got is { } k) { var s = AppState.Settings; foreach (var (o, _) in Pads) if (o != b && s.KeyFor(o) == k.ToString()) s.Keys[o] = s.KeyFor(b); s.Keys[b] = k.ToString(); Save(); Refresh(); }
+        PadButtons.Up or PadButtons.Down or PadButtons.Left or PadButtons.Right => Pads.First(x => x.B == b).Name,
+        _ when !Gamepad.Xbox => "Bouton " + b,
+        PadButtons.A => "Bouton B", PadButtons.B => "Bouton A", PadButtons.X => "Bouton Y", PadButtons.Y => "Bouton X",
+        PadButtons.L => "LB", PadButtons.R => "RB", PadButtons.L2 => "LT", PadButtons.R2 => "RT", PadButtons.Start => "Menu", PadButtons.Select => "Affichage",
+        _ => "Bouton " + b,
+    };
+    async Task BindKey(PadButtons b, string name, bool rapid)
+    {
+        var s = AppState.Settings; Key? got = null; bool clear = false;
+        await MainWindow.Current.Sheet("Touche pour " + name, end =>
+        {
+            var t = Ui.Field("", null, null, 0); t.IsReadOnly = true; t.Height = 44; t.PreviewKeyDown += (_, e) => { e.Handled = true; if (e.Key != Key.Escape) got = e.Key == Key.System ? e.SystemKey : e.Key; end(); };
+            return Ui.V(8, Ui.T("Appuie sur la touche à utiliser. Échap pour annuler.", 20), t, rapid && s.RapidKeys.ContainsKey(b) ? Ui.Btn("Retirer la touche", () => { clear = true; end(); }) : null);
+        }, 560);
+        if (got is { } k)
+        {
+            if (!rapid) s.BindKey(b, k.ToString());
+            else { s.BindRapidKey(b, k.ToString()); Taken(Pads.FirstOrDefault(p => s.KeyFor(p.B) == k.ToString()).Name, KeyName(k.ToString())); }
+        }
+        else if (clear) s.BindRapidKey(b, null); else return;
+        Save(); Refresh();
     }
-    async Task BindPad(PadButtons b, string name)
+    async Task BindPad(PadButtons b, string name, bool rapid)
     {
         if (!Gamepad.Connected) { MainWindow.Current.Toast("Branche d'abord une manette.", NoticeKind.Warn); return; }
-        var i = await MainWindow.Current.Pick("Bouton pour " + name, Pads.Select(p => p.Name).ToList(), Array.FindIndex(Pads, p => p.B == (AppState.Settings.Pad.TryGetValue(b, out var c) ? c : b))); if (i >= 0) { AppState.Settings.Pad[b] = Pads[i].B; Save(); Refresh(); }
+        var s = AppState.Settings; var (got, clear) = await MainWindow.Current.CapturePad("Bouton pour " + name, rapid && s.RapidPad.ContainsKey(b));
+        if (got is { } p)
+        {
+            if (!rapid) s.BindPad(b, p);
+            else { s.BindRapidPad(b, p); Taken(Pads.FirstOrDefault(x => s.PadFor(x.B) == p).Name, PadName(p)); }
+        }
+        else if (clear) s.BindRapidPad(b, null); else return;
+        Save(); Refresh();
     }
+    static void Taken(string? game, string key) { if (game != null) MainWindow.Current.Toast($"{key} servait à « {game} ». En jeu, cette commande est maintenant réservée à l'auto-clic."); }
 }

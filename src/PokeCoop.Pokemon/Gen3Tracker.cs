@@ -12,6 +12,7 @@ sealed record Gen3Map
     public uint Party, PartyCount, Enemy, BattleType, Outcome;        // équipe et combat
     public uint Sb1Ptr, Sb2Ptr, Sb1, Sb2;                             // sauvegarde : par pointeur, ou fixe (Rubis/Saphir)
     public uint Header, Objects, Avatar, Sprites, CoordX, CoordY, Camera, Palette, Main, Bag;
+    public uint Active;                                               // Pokémon sur le terrain
 }
 
 /// <summary>Position des données dans la sauvegarde, commune à toute une famille (langues, révisions et hacks).</summary>
@@ -24,17 +25,17 @@ sealed class Gen3Tracker : IGameTracker
     internal static readonly Gen3Family FrLg = new("kanto-gen3", true, 0x34, 0x290, 0x430, 13, 0xEE0 + (0x820 >> 3), 0xF20, 2, 0x439, new()
     {
         Party = 0x02024284, PartyCount = 0x02024029, Enemy = 0x0202402C, BattleType = 0x02022B4C, Outcome = 0x02023E8A, Sb1Ptr = 0x03005008, Sb2Ptr = 0x0300500C,
-        Header = 0x02036DFC, Objects = 0x02036E38, Avatar = 0x02037078, Sprites = 0x0202063C, CoordX = 0x02021BC8, CoordY = 0x02021BCA, Camera = 0x03005050, Palette = 0x020371F8, Main = 0x030030F0, Bag = 0x0203988C,
+        Header = 0x02036DFC, Objects = 0x02036E38, Avatar = 0x02037078, Sprites = 0x0202063C, CoordX = 0x02021BC8, CoordY = 0x02021BCA, Camera = 0x03005050, Palette = 0x020371F8, Main = 0x030030F0, Bag = 0x0203988C, Active = 0x02023BE4,
     });
     internal static readonly Gen3Family Emerald = new("hoenn-gen3", true, 0x234, 0x490, 0x650, 16, 0x1270 + (0x867 >> 3), 0xAC, 1, 0x439, new()
     {
         Party = 0x020244EC, PartyCount = 0x020244E9, Enemy = 0x02024744, BattleType = 0x02022FEC, Outcome = 0x0202433A, Sb1Ptr = 0x03005D8C, Sb2Ptr = 0x03005D90,
-        Header = 0x02037318, Objects = 0x02037350, Avatar = 0x02037590, Sprites = 0x02020630, CoordX = 0x02021BBC, CoordY = 0x02021BBE, Camera = 0x03005DD0, Palette = 0x02037714, Main = 0x030022C0, Bag = 0x02039DD8,
+        Header = 0x02037318, Objects = 0x02037350, Avatar = 0x02037590, Sprites = 0x02020630, CoordX = 0x02021BBC, CoordY = 0x02021BBE, Camera = 0x03005DD0, Palette = 0x02037714, Main = 0x030022C0, Bag = 0x02039DD8, Active = 0x02024084,
     });
     internal static readonly Gen3Family RubySapphire = new("hoenn-gen3", false, 0x234, 0x490, 0x600, 16, 0x1220 + (0x807 >> 3), 0, 1, 0x43D, new()
     {
         Party = 0x03004360, PartyCount = 0x03004350, Enemy = 0x030045C0, BattleType = 0x020239F8, Outcome = 0x02024D26, Sb1 = 0x02025734, Sb2 = 0x02024EA4,
-        Header = 0x0202E828, Objects = 0x030048A0, Avatar = 0x0202E858, Sprites = 0x02020004, CoordX = 0x030024D0, CoordY = 0x030027E0, Camera = 0x03004880, Palette = 0x0202EAC8, Main = 0x03001770,
+        Header = 0x0202E828, Objects = 0x030048A0, Avatar = 0x0202E858, Sprites = 0x02020004, CoordX = 0x030024D0, CoordY = 0x030027E0, Camera = 0x03004880, Palette = 0x0202EAC8, Main = 0x03001770, Active = 0x02024A80,
     });
 
     readonly IGameMemory _m; readonly RomImage _rom; readonly Gen3Family _fam; readonly Gen3Species _species; readonly string _name; string _world; readonly string _sha; readonly bool _noKnown;
@@ -43,6 +44,7 @@ sealed class Gen3Tracker : IGameTracker
     byte[] _rawParty = [], _rawFoe = []; List<PartyMon> _party = [], _foe = []; int _partyBad;
     string _trainer = ""; uint _tid; int _badges, _money, _minutes, _balls;
     bool _inBattle, _fresh, _overworld; BattleState? _battle; int _hold; MapPosition? _pos;
+    readonly MatchupBuilder _matchups; Matchup? _matchup; readonly List<Active> _mine = [], _others = [];
     readonly record struct View(int Group, int Map, float X, float Y, float FeetX, float FeetY, bool Ok);
     // Les vues sont numérotées par le compteur de balayages du jeu : l'image affichée est en retard sur la mémoire.
     readonly View[] _views = new View[4]; readonly uint[] _viewId = new uint[4]; View _shown; uint _scan, _ahead; int _pace;
@@ -63,7 +65,7 @@ sealed class Gen3Tracker : IGameTracker
 
     internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly)
     {
-        _m = m; _fam = fam; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers); _a = searchOnly ? new() : fam.Known; _ = GameData.Species(1);
+        _m = m; _fam = fam; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers); _matchups = new(_rom, 3, "", false); _a = searchOnly ? new() : fam.Known; _ = GameData.Species(1);
     }
     internal Gen3Map Addresses => _a;
 
@@ -86,6 +88,7 @@ sealed class Gen3Tracker : IGameTracker
         return new(_name, 3, _a.Party == 0 ? TrackerSupport.None : partyOnly ? TrackerSupport.PartyOnly : TrackerSupport.Full, loaded || _party.Count > 0, _trainer, _tid, _badges, _money, _minutes, _balls,
             _overworld, _pos, _party, _battle)
         {
+            Matchup = ReadMatchup(),
             FieldOverlayClear = loaded && _overworld && (_fieldControls == 0 || NativeFieldOverlay.EmeraldIsClear(_m, _fieldControls))
         };
     }
@@ -156,6 +159,15 @@ sealed class Gen3Tracker : IGameTracker
         }
         else if (_inBattle) { _inBattle = false; _hold = 120; if (_battle != null) _battle = _battle with { Result = _fresh ? res : BattleResult.None }; }
         else if (_hold > 0 && --_hold == 0) _battle = null;
+    }
+
+    Matchup? ReadMatchup()
+    {
+        if (!_inBattle || _battle is not { Result: BattleResult.None } battle || _a.Active == 0) { _matchups.Reset(); return _matchup = null; }
+        if (_n % 6 != 0) return _matchup;
+        _mine.Clear(); _others.Clear(); int n = battle.IsDouble ? 4 : 2;
+        if (_m.Bytes(_a.Active, n * ActiveSheet.Gen3.Stride) is { } b) ActiveSheet.Gen3.Read(b, n, _party, battle.Foes, s => _species.Get(s).Name, _mine, _others);
+        return _matchup = _matchups.Build(_mine, _others);
     }
 
     // ---- Position ---------------------------------------------------------------------------------------
@@ -370,7 +382,7 @@ sealed class Gen3Tracker : IGameTracker
         var starts = _parties.Where(a => !_parties.Contains(a - 100)).ToList(); if (starts.Count == 0) return;
         uint p = starts.FirstOrDefault(a => tid != 0 && W(_ew.AsSpan((int)(a - Ew)), 4) == tid); if (p == 0) p = tid == 0 ? starts[0] : 0; if (p == 0) return;
         var k = _fam.Known; uint D(uint known) => known == 0 ? 0 : p + (known - k.Party); // même agencement que le jeu d'origine autour de l'équipe
-        _f = _f with { Party = p, Enemy = D(k.Enemy), BattleType = D(k.BattleType), Outcome = D(k.Outcome) };
+        _f = _f with { Party = p, Enemy = D(k.Enemy), BattleType = D(k.BattleType), Outcome = D(k.Outcome), Active = D(k.Active) };
         if (_fam.Pointers && _m.U8(D(k.PartyCount)) == Enumerable.Range(0, 6).TakeWhile(i => _parties.Contains(p + (uint)i * 100)).Count()) _f = _f with { PartyCount = D(k.PartyCount) };
     }
 

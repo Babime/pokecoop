@@ -23,10 +23,11 @@ public sealed class PlayView : Grid
     readonly Border _timer = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(10), Visibility = Visibility.Collapsed, IsHitTestVisible = false }; readonly PixelText _timerText = Ui.T("", 20);
     readonly Border _watch = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(10), Visibility = Visibility.Collapsed }; readonly Image _watchImage = new() { Width = 340, Stretch = Stretch.Uniform }; WriteableBitmap? _watchBitmap;
     readonly Border _ask = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(12), Visibility = Visibility.Collapsed };
+    readonly Border _effects = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false }; Matchup? _matchup; bool _matchupSide;
     readonly DispatcherTimer _second = new() { Interval = TimeSpan.FromSeconds(1) }, _dirtyTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly List<ChatLine> _chat = []; readonly StackPanel _chatLines = new(); readonly ScrollViewer _chatScroll; readonly TextBox _say; readonly ContentControl _tabBody = new() { Focusable = false, VerticalContentAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     string _tab; bool _dirty = true, _closed, _keyFast, _padFast; int _partyOf = -1; long _version; int[] _buffer = []; int _fh; double _speed = 1; long _hudUntil;
-    readonly Dictionary<Key, PadButtons> _keys = []; volatile int _down; volatile int _touch = -1;
+    readonly Dictionary<Key, int> _keys = []; volatile int _down; /* rafales dans les 16 bits du haut */ readonly RapidFire _rapid = new(); PadButtons _padKept; volatile int _touch = -1;
     int _heldButton;
     volatile int _heldAtDisconnectCount;
     static readonly double[] Speeds = [.5, 1, 1.5, 2, 3, 4, 5];
@@ -40,11 +41,11 @@ public sealed class PlayView : Grid
         Session = s; _tags = new(_screen, s) { IsHitTestVisible = false }; Focusable = true; FocusVisualStyle = null; Background = Brushes.Black; _tab = s.Online ? "coop" : "equipe";
         ColumnDefinitions.Add(new()); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         RenderOptions.SetBitmapScalingMode(_watchImage, BitmapScalingMode.NearestNeighbor); _watch.Child = Ui.Frame(_watchImage, Ui.Green); _status.Child = Ui.Frame(_statusText, pad: new(24, 12, 24, 12)); _hud.Child = new Border { Background = Ui.Hex("#B00B1226"), Padding = new(10, 4, 10, 4), Child = _hudText }; _timer.Child = new Border { Background = Ui.Hex("#B00B1226"), Padding = new(10, 4, 10, 4), Child = _timerText };
-        foreach (var e in new FrameworkElement[] { _side, _menu, _feed, _status, _hud, _timer, _watch, _ask }) e.LayoutTransform = _scale;
+        foreach (var e in new FrameworkElement[] { _side, _menu, _feed, _status, _hud, _timer, _watch, _ask, _effects }) e.LayoutTransform = _scale;
         _chatScroll = Ui.Scroll(_chatLines); _say = Ui.Field("", null, "Écris un message, puis Entrée.", 300); _say.FontSize = 17; _say.Name("Message"); _say.PreviewKeyDown += (_, e) => { if (e.Key == Key.Return) { Session.Coop.Say(_say.Text); _say.Clear(); Focus(); e.Handled = true; } else if (e.Key is Key.Escape or Key.Tab) { Focus(); e.Handled = true; } };
-        foreach (var e in new UIElement[] { _screen, _tags, _feed, _watch, _hud, _timer, _ask, _status }) Children.Add(e); Children.Add(_side.At(0, 1)); Children.Add(_menu.At(0, 0, 1, 2));
+        foreach (var e in new UIElement[] { _screen, _tags, _effects, _feed, _watch, _hud, _timer, _ask, _status }) Children.Add(e); Children.Add(_side.At(0, 1)); Children.Add(_menu.At(0, 0, 1, 2));
         _side.Visibility = s.Online && AppState.Settings.ShowPanel ? Visibility.Visible : Visibility.Collapsed;
-        LoadKeys(); s.Host.Input = Input; s.Host.Crashed += OnCrash; s.Coop.Chat += OnChat; s.Coop.Notice += OnNotice; s.Coop.Changed += Dirty; s.Coop.ChallengeChanged += Dirty; s.Coop.WatchUpdated += OnWatch;
+        LoadKeys(); s.Host.Input = Input; s.Host.FrameDone += OnFrame; s.Host.Crashed += OnCrash; s.Coop.Chat += OnChat; s.Coop.Notice += OnNotice; s.Coop.Changed += Dirty; s.Coop.ChallengeChanged += Dirty; s.Coop.WatchUpdated += OnWatch;
         if (s.Coop.Duo != null) s.Coop.Duo.Changed += OnDuo; if (s.Coop.Team is { } team) { team.Changed += OnTeam; OnTeam(); }
         if (s.Room != null) { s.Room.Changed += Dirty; s.Room.Closed += OnRoomClosed; s.Room.ConnectionChanged += OnConnectionChanged; } if (s.Coop.Link != null) { s.Coop.Link.Invited += OnCable; s.Coop.Link.Changed += Dirty; } if (s.Coop.Shared != null) s.Coop.Shared.Changed += Dirty;
         CompositionTarget.Rendering += OnRender; _second.Tick += (_, _) => Second(); _second.Start(); _dirtyTimer.Tick += (_, _) => { if (_dirty) { _dirty = false; RefreshSide(); } }; _dirtyTimer.Start();
@@ -66,7 +67,20 @@ public sealed class PlayView : Grid
             _tags.FrameAllowsOverlay = allowsOverlay;
             _screen.Show(_buffer, w, h, Session.Game.System == GameSystem.NintendoDS);
         }
-        _tags.Tick(); if (_hudUntil != 0 && Environment.TickCount64 > _hudUntil) { _hudUntil = 0; _hud.Visibility = Visibility.Collapsed; }
+        ShowMatchup(); _tags.Tick(); if (_hudUntil != 0 && Environment.TickCount64 > _hudUntil) { _hudUntil = 0; _hud.Visibility = Visibility.Collapsed; }
+    }
+    void ShowMatchup()
+    {
+        var m = AppState.Settings.ShowMatchup ? Session.Coop.Snapshot?.Matchup : null; double left = Math.Min(_screen.Top.X, _screen.Bottom.IsEmpty ? double.MaxValue : _screen.Bottom.X);
+        bool side = left >= (MatchupPanel.SideWidth + 16) * _scale.ScaleX;
+        if (!ReferenceEquals(m, _matchup) || side != _matchupSide)
+        {
+            _matchup = m; _matchupSide = side; _effects.Child = m == null ? null : MatchupPanel.Build(m, side);
+            _effects.HorizontalAlignment = side ? HorizontalAlignment.Left : HorizontalAlignment.Center; _effects.VerticalAlignment = side ? VerticalAlignment.Center : VerticalAlignment.Top;
+        }
+        var at = new Thickness(side ? left - (MatchupPanel.SideWidth + 12) * _scale.ScaleX : 0, 0, 0, 0); if (_effects.Margin != at) _effects.Margin = at;
+        // Une question posée au salon prend la place du bandeau.
+        _effects.Visibility = m == null || !side && _ask.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     }
     void Hud(string t, int ms = 1400) { _hudText.Text = t; _hud.Visibility = Visibility.Visible; _hudUntil = Environment.TickCount64 + ms; }
     void Second()
@@ -80,21 +94,30 @@ public sealed class PlayView : Grid
     }
 
     // ---- Commandes -----------------------------------------------------------------------------
-    void LoadKeys() { _keys.Clear(); foreach (var (b, _) in SettingsPage.Pads) if (Enum.TryParse<Key>(AppState.Settings.KeyFor(b), out var k)) _keys[k] = b; }
+    void LoadKeys()
+    {
+        _keys.Clear(); foreach (var (b, _) in SettingsPage.Pads) if (Enum.TryParse<Key>(AppState.Settings.KeyFor(b), out var k)) _keys[k] = (int)b;
+        foreach (var (b, key) in AppState.Settings.RapidKeys) if (Enum.TryParse<Key>(key, out var k)) _keys[k] = (int)b << 16;
+        // L2 et R2 choisis comme commandes du jeu ne déclenchent plus le panneau ni l'accéléré.
+        _padKept = 0; foreach (var (b, _) in SettingsPage.Pads) _padKept |= AppState.Settings.PadFor(b); foreach (var p in AppState.Settings.RapidPad.Values) _padKept |= p; _padKept &= PadButtons.L2 | PadButtons.R2;
+    }
     InputState Input()
     {
         if (_inputOn == 0) return default;
         int t = _touch;
-        var b = (PadButtons)_down;
+        int down = _down;
+        var b = (PadButtons)(down & 0xFFFF); var rapid = (PadButtons)(down >> 16 & 0xFFFF);
         if (MainWindow.Accepts)
         {
-            b |= Gamepad.Read(AppState.Settings.Pad);
+            var raw = Gamepad.Raw(); var turbo = AppState.Settings.RapidPad;
+            rapid |= RapidFire.Pressed(raw, turbo, out var used); b |= Gamepad.Remap(raw & ~used, AppState.Settings.Pad);
             if (!MainWindow.TypingInGame && _heldAtDisconnectCount == Gamepad.DisconnectCount && Session.Room is not { Connected: false })
                 b |= (PadButtons)Volatile.Read(ref _heldButton);
         }
-        b &= GameButtons;
+        b = (b | _rapid.Next(rapid)) & GameButtons;
         return t < 0 ? new(b) : new(b, true, (byte)t, (byte)(t >> 8));
     }
+    void OnFrame(LibretroCore _, int[] __) => _rapid.Tick();
     volatile int _inputOn = 1;
     /// <summary>L2, R2, L3 et R3 servent à PokeCoop : certains moteurs y mettent des actions gênantes (fermer la DS, par exemple).</summary>
     const PadButtons GameButtons = (PadButtons)0x0FFF;
@@ -103,6 +126,7 @@ public sealed class PlayView : Grid
     public void PadHotkeys(PadButtons raw, bool active)
     {
         if (_heldAtDisconnectCount != Gamepad.DisconnectCount) ReleaseHeldButton();
+        raw &= ~_padKept;
         var fresh = raw & ~_hot;
         _hot = raw;
         if (!active) { SetTemporaryFast(false, false); return; }
@@ -156,13 +180,13 @@ public sealed class PlayView : Grid
     void TogglePanel() { _side.Visibility = _side.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; AppState.Settings.ShowPanel = _side.Visibility == Visibility.Visible; AppState.SaveSettings(); RefreshSide(); }
     void OnMouseDown(object s, MouseButtonEventArgs e) { if (e.OriginalSource != this && e.OriginalSource != _screen) return; Focus(); if (e.ChangedButton == MouseButton.Left && _screen.Touch(e.GetPosition(_screen), false) is { } p) { _touch = p.X | p.Y << 8; CaptureMouse(); } }
     void OnMouseMove(object s, MouseEventArgs e) { if (_touch >= 0 && _screen.Touch(e.GetPosition(_screen), true) is { } p) _touch = p.X | p.Y << 8; }
-    protected override void OnPreviewKeyUp(KeyEventArgs e) { var k = e.Key == Key.System ? e.SystemKey : e.Key; if (_keys.TryGetValue(k, out var b)) _down &= ~(int)b; if (k == Key.Space) SetTemporaryFast(false, _padFast); base.OnPreviewKeyUp(e); }
+    protected override void OnPreviewKeyUp(KeyEventArgs e) { var k = e.Key == Key.System ? e.SystemKey : e.Key; if (_keys.TryGetValue(k, out var b)) _down &= ~b; if (k == Key.Space) SetTemporaryFast(false, _padFast); base.OnPreviewKeyUp(e); }
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e); if (Keyboard.FocusedElement is TextBox) return; var k = e.Key == Key.System ? e.SystemKey : e.Key;
         if (k == Key.Escape) { ToggleMenu(); e.Handled = true; return; }
         if (WantsPad) return;
-        if (_keys.TryGetValue(k, out var b)) { _down |= (int)b; e.Handled = true; return; }
+        if (_keys.TryGetValue(k, out var b)) { _down |= b; e.Handled = true; return; }
         e.Handled = true; if (e.IsRepeat && k is not (Key.OemComma or Key.OemPeriod)) return;
         switch (k)
         {
@@ -394,27 +418,59 @@ public sealed class PlayView : Grid
         if (state.Length > 1 || rules.Lives > 0 && rules.LivesFor == LivesScope.EachPlayer || mineState.Out) foreach (var (id, s) in state)
             o.Children.Add(Ui.G("", "*,Auto", Ui.T(Who(id), 17).At(0, 0), Ui.T(s.Out ? "Éliminé" : rules.Lives > 0 && rules.LivesFor == LivesScope.EachPlayer ? $"{s.LivesLeft} vie{(s.LivesLeft > 1 ? "s" : "")}" : $"{s.Falls} perte{(s.Falls > 1 ? "s" : "")}", 17, s.Out ? Ui.Red : s.LivesLeft == 1 ? Ui.Yellow : Ui.Muted).At(0, 1)).M(6, 1, 8, 1));
         if (mineState.Over) o.Children.Add(Ui.T("Le défi est terminé.", 19, Ui.Red).M(4, 4, 0, 4)); if (rules.NoBattleItems) o.Children.Add(Ui.T("Rappel : pas d'objet en combat.", 15, Ui.Muted).M(4, 2, 0, 4));
+        // Chaque joueur garde sa colonne, avec ou sans Pokémon sur cette ligne.
+        var players = Session.InOrder(all.Select(a => a.PlayerId).Concat(state.Select(x => x.Id)));
         foreach (var g in all.GroupBy(a => a.SlotKey).OrderByDescending(g => g.Max(a => a.UpdatedUtcMs)))
         {
-            var lines = new StackPanel(); lines.Children.Add(Ui.T(g.First().SlotName, 17, Ui.Muted));
-            foreach (var a in g.OrderBy(a => a.PlayerId != me))
-            {
-                var (t, col) = a.Outcome switch { EncounterOutcome.Caught => ("Capturé", Ui.Good), EncounterOutcome.Boxed => ("En boîte", Ui.Good), EncounterOutcome.Dead => ("Tombé", Ui.Red), EncounterOutcome.Missed => ("Raté", Ui.Muted), _ => ("En cours", Ui.Yellow) };
-                if (a.InTeam == false && a.Outcome == EncounterOutcome.Caught) t = "Au PC";
-                var name = Ui.T($"{Who(a.PlayerId)} : {(a.Nickname is { Length: > 0 } nn ? nn : a.SpeciesName is { Length: > 0 } sn ? sn : "—")}", 17);
-                var b = Ui.Btn(Ui.G("", "Auto,*,Auto", BoardIcon(a).At(0, 0), name.At(0, 1), Ui.T(t, 16, col).At(0, 2)), () => EditEntry(a), "Corriger cette ligne.", "Line");
-                b.Focusable = false; lines.Children.Add(b);
-            }
-            o.Children.Add(new Border { Background = Ui.NavyDark, Margin = new(2, 3, 2, 3), Padding = new(6, 4, 2, 4), Child = lines });
+            bool linked = rules.Mode == ChallengeMode.SoulLink && !g.Key.StartsWith(EncounterEntry.Extra); var slot = g.ToDictionary(a => a.PlayerId);
+            var rows = new StackPanel(); rows.Children.Add(Ui.T(g.First().SlotName, 15, Ui.Muted).M(4));
+            foreach (var line in players.Chunk(4)) if (line.Any(slot.ContainsKey)) rows.Children.Add(LinkRow([.. line.Select(p => slot.GetValueOrDefault(p))], linked, players.Length));
+            o.Children.Add(new Border { Background = Ui.NavyDark, Margin = new(2, 3, 2, 3), Padding = new(2, 4, 2, 4), Child = rows });
         }
         if (all.Length == 0) o.Children.Add(Ui.T("Le tableau se remplit tout seul à la première rencontre.", 18, Ui.Muted, true).M(4)); return Ui.Scroll(o);
+    }
+
+    /// <summary>Une ligne du tableau : icône – icône – icône, et le nom de l'espèce sous chacune.</summary>
+    FrameworkElement LinkRow(EncounterEntry?[] line, bool linked, int players)
+    {
+        var row = new Grid(); int icon = players > 3 ? 48 : 64;
+        for (int i = 0; i < line.Length; i++)
+        {
+            if (i > 0) { row.ColumnDefinitions.Add(new() { Width = new(12) }); var dash = Ui.T(linked ? "–" : "", 20, Ui.Muted); dash.HorizontalAlignment = HorizontalAlignment.Center; dash.VerticalAlignment = VerticalAlignment.Top; dash.Margin = new(0, icon / 2 - 4, 0, 0); row.Children.Add(dash.At(0, i * 2 - 1)); }
+            row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); if (LinkCell(line[i], linked, icon) is { } cell) row.Children.Add(cell.At(0, i * 2));
+        }
+        return row;
+    }
+    FrameworkElement? LinkCell(EncounterEntry? a, bool linked, int icon)
+    {
+        if (a == null)
+        {
+            if (!linked) return null;
+            var none = Ui.T("?", 22, Ui.Grey); none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Top; none.Margin = new(0, icon / 2 - 5, 0, 0); return none;
+        }
+        var (state, color) = a.Outcome switch { EncounterOutcome.Caught => (a.InTeam == false ? "Au PC" : "Capturé", Brushes.White), EncounterOutcome.Boxed => ("En boîte", Brushes.White), EncounterOutcome.Dead => ("Tombé", Ui.Red), EncounterOutcome.Missed => ("Raté", Ui.Grey), _ => ("En cours", Ui.Yellow) };
+        var picture = BoardIcon(a, icon); if (a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed) picture.Opacity = .4;
+        var edit = Ui.Btn(new Border { Height = icon, Child = picture }, () => EditEntry(a), $"{state}. Clique pour corriger.", "Cell"); edit.Focusable = false; edit.Name($"{a.SpeciesName} : {state}");
+        var species = a.SpeciesName is { Length: > 0 } n ? n : a.Species > 0 ? $"#{a.Species:000}" : "—"; var name = Ui.T(species.Replace("♀", "♀\uFE0E").Replace("♂", "♂\uFE0E"), 16, color); name.HorizontalAlignment = HorizontalAlignment.Center;
+        // Un nom long rétrécit plutôt que de se couper.
+        FrameworkElement label = new Viewbox { Child = name, StretchDirection = StretchDirection.DownOnly, Height = 22 };
+        if (PokeCoop.Pokemon.Pokepedia.Url(a.SpeciesName) is { } url)
+        {
+            var link = Ui.Btn(label, () => Browse(url), "Ouvrir sa page Poképédia.", "Cell"); link.Focusable = false; link.Name("Poképédia : " + species); label = link;
+        }
+        return Ui.V(0, edit, label);
+    }
+    static void Browse(string url)
+    {
+        try { AppState.OpenPage(url); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { MainWindow.Current.Toast("Impossible d'ouvrir le navigateur.", NoticeKind.Warn); }
     }
 
     readonly Dictionary<ushort, BitmapSource?> _boardIcons = [];
     Func<ushort, SpriteImage?>? _readDsIcon;
     bool _dsIconsChecked;
 
-    FrameworkElement BoardIcon(EncounterEntry entry)
+    FrameworkElement BoardIcon(EncounterEntry entry, int size)
     {
         if (entry.Species == 0) return new Border();
         if (!_boardIcons.TryGetValue(entry.Species, out var bitmap))
@@ -429,12 +485,11 @@ public sealed class PlayView : Grid
         }
 
         FrameworkElement element = bitmap != null
-            ? new Image { Source = bitmap, Width = 32, Height = 32 }
+            ? new Image { Source = bitmap, Width = size, Height = size }
             : Ui.T($"#{entry.Species:000}", 15, Ui.Muted);
         RenderOptions.SetBitmapScalingMode(element, BitmapScalingMode.NearestNeighbor);
         element.VerticalAlignment = VerticalAlignment.Center;
-        element.ToolTip = entry.SpeciesName;
-        return element.M(0, 0, 6, 0);
+        return element;
     }
     async Task EditEntry(EncounterEntry a)
     {
@@ -569,7 +624,7 @@ public sealed class PlayView : Grid
 
     public void Close()
     {
-        if (_closed) return; _closed = true; CompositionTarget.Rendering -= OnRender; _second.Stop(); _dirtyTimer.Stop(); Session.Host.Input = () => default;
+        if (_closed) return; _closed = true; CompositionTarget.Rendering -= OnRender; _second.Stop(); _dirtyTimer.Stop(); Session.Host.Input = () => default; Session.Host.FrameDone -= OnFrame;
         Interlocked.Exchange(ref _heldButton, 0);
         Session.Host.Crashed -= OnCrash; Session.Coop.Chat -= OnChat; Session.Coop.Notice -= OnNotice; if (Session.Coop.Team != null) Session.Coop.Team.Changed -= OnTeam; if (Session.Coop.Duo != null) Session.Coop.Duo.Changed -= OnDuo;
         if (Session.Room != null) { Session.Room.Closed -= OnRoomClosed; Session.Room.ConnectionChanged -= OnConnectionChanged; }
