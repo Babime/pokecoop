@@ -35,6 +35,22 @@ public sealed class TeamTests : IAsyncDisposable
         a.Team.AskSpeed(2); await Until(() => b.Team.Asked); a.Team.Tick(); Assert.NotNull(a.Team.Current); Volatile.Write(ref _now, TeamControl.VoteMs); a.Team.Tick(); await Until(() => b.Team.Current == null); Assert.True(Heard(a, "n'a pas répondu"));
         a.Team.AskSpeed(2); await Until(() => b.Team.Asked); await b.Room.DisposeAsync(); await Until(() => a.Team.Current == null); Assert.True(Heard(a, "est parti")); Assert.Equal(1, a.Team.Speed);
     }
+    [Fact] public async Task Redemander_la_meme_vitesse_ne_relance_pas_le_vote_et_arreter_l_annule()
+    {
+        var a = await Add("Ava"); var b = await Add("Ben", a);
+        a.Team.AskSpeed(3);
+        await Until(() => b.Team.Asked);
+        var id = a.Team.Current!.Id;
+        a.Team.AskSpeed(3);
+        Assert.Equal(id, a.Team.Current!.Id);
+        Assert.False(Heard(a, "Une question est déjà posée"));
+
+        b.Team.AskSpeed(1);
+        await Until(() => a.Team.Current == null && b.Team.Current == null);
+        Assert.Equal(1, a.Team.Speed);
+        a.Team.AskSpeed(1);
+        Assert.Null(a.Team.Current);
+    }
     [Fact] public async Task Regle_directe_coupee_et_changement_en_cours_de_partie()
     {
         var a = await Add("Ava", rule: SpeedRule.Direct, top: 4); var b = await Add("Ben", a); b.Team.AskSpeed(4); await Until(() => a.Team.Speed == 4 && b.Team.Speed == 4);
