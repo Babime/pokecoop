@@ -33,6 +33,7 @@ public sealed class CoopSession : IDisposable
     readonly HashSet<uint> _avatarsSent = []; readonly ConcurrentDictionary<int, byte> _viewers = new(); readonly FrameEncoder _encoder = new(); bool _forceKey;
     readonly FrameDecoder _decoder = new(); Presence? _lastPresence; long _lastPresenceAt, _lastPartyAt, _lastStreamAt, _lastObserve, _lastEntriesAt; string _lastParty = "";
     uint _avatarHash; SpriteImage? _avatar; long _frame; volatile bool _resendAll = true;
+    int _clearOverlayFrames;
 
     public RoomClient? Room { get; }
     public LinkCable? Link { get; }
@@ -139,6 +140,9 @@ public sealed class CoopSession : IDisposable
         TrackerSnapshot? s = null;
         try { s = _tracker?.Update(_frame); } catch (Exception e) { LibretroCore.Log?.Invoke("[suivi] " + e.Message); }
         if (s != null) Snapshot = s;
+        // Le framebuffer peut avoir une image de retard sur l'état natif.
+        _clearOverlayFrames = s is { FieldOverlayClear: true } ? Math.Min(3, _clearOverlayFrames + 1) : 0;
+        _host.FrameAllowsOverlay = _clearOverlayFrames >= 3;
         if (Challenge is { Running: true } && s != null && now - _lastObserve >= 100) { _lastObserve = now; Observe(s, now); }
         if (Room == null) return; KeepSpeed(s);
         if (_resendAll) { _resendAll = false; _avatarsSent.Clear(); _lastPresence = null; _lastParty = ""; _lastEntriesAt = 0; }
@@ -246,7 +250,8 @@ public sealed class CoopSession : IDisposable
             }
             float x, y; try { if (!_tracker!.TryProject(pos, img.Width, img.Height, out x, out y)) continue; } catch { continue; }
             if (x < -img.Width || y < -img.Height || x > 256 || y > 192) continue;
-            int skip = Array.FindIndex(img.Pixels, c => (uint)c >> 24 > 127) / img.Width; p.Screen = (x, y + Math.Max(0, skip), img.Width, img.Height - Math.Max(0, skip)); (draw ??= []).Add((y + img.Height, x, img, p));
+            int skip = Array.FindIndex(img.Pixels, c => (uint)c >> 24 > 127) / img.Width; p.Screen = (x, y + Math.Max(0, skip), img.Width, img.Height - Math.Max(0, skip));
+            if (_host.FrameAllowsOverlay) (draw ??= []).Add((y + img.Height, x, img, p));
         }
         if (draw == null) return;
         int limitH = core.System == GameSystem.NintendoDS ? Math.Min(192, core.Height) : core.Height;

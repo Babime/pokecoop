@@ -40,7 +40,11 @@ public enum TrackerSupport : byte
 public sealed record TrackerSnapshot(
     string GameName, int Generation, TrackerSupport Support, bool SaveLoaded, string TrainerName, uint TrainerId,
     int Badges, int Money, int PlayMinutes, int BallCount, bool InOverworld, MapPosition? Position,
-    IReadOnlyList<PartyMon> Party, BattleState? Battle);
+    IReadOnlyList<PartyMon> Party, BattleState? Battle)
+{
+    /// <summary>Le jeu confirme que la carte est dégagée pour les surimpressions.</summary>
+    public bool FieldOverlayClear { get; init; }
+}
 
 /// <summary>Petit personnage BGRA (0xAARRGGBB, transparent = 0) dessiné par-dessus le jeu.</summary>
 public sealed record SpriteImage(int Width, int Height, int[] Pixels);

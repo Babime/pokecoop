@@ -31,6 +31,7 @@ sealed class DsTracker : IGameTracker
     };
 
     readonly IGameMemory _m; readonly Layout _l; readonly RomImage _rom; readonly int _size, _monSize; readonly byte[] _buf;
+    bool _black2Overlay;
     int _cursor; // prochain bloc à parcourir
     uint _main, _object, _field, _work, _camera, _zones; // adresses trouvées (0 = inconnue)
     byte[] _name = []; long _frame; int _mainBad;
@@ -44,7 +45,8 @@ sealed class DsTracker : IGameTracker
 
     internal readonly record struct Camera(float Tan, float Aspect, float Px, float Py, float Pz, float Tx, float Ty, float Tz);
 
-    public static DsTracker? TryCreate(IGameMemory m, RomIdentity rom) => For(rom.GameCode) is { } l ? new(m, l, rom.Path) : null;
+    public static DsTracker? TryCreate(IGameMemory m, RomIdentity rom) =>
+        For(rom.GameCode) is { } l ? new(m, l, rom.Path) { _black2Overlay = NativeFieldOverlay.IsBlack2(rom) } : null;
 
     internal DsTracker(IGameMemory m, Layout l, string romPath)
     {
@@ -77,7 +79,10 @@ sealed class DsTracker : IGameTracker
         else { _overworld = false; _pos = null; _battle = null; _inBattle = false; }
         if (_faintTries > 0) { if (!loaded || _inBattle || WriteFaint(_faintKey)) _faintTries = 0; else _faintTries--; }
         IReadOnlyList<PartyMon> party = _inBattle && _liveParty.Count > 0 ? _liveParty : _party;
-        return new(_l.Name, _l.Gen, TrackerSupport.Full, loaded, _trainer, _tid, _badges, _money, _minutes, _balls, _overworld, _pos, loaded ? party : [], _battle);
+        return new(_l.Name, _l.Gen, TrackerSupport.Full, loaded, _trainer, _tid, _badges, _money, _minutes, _balls, _overworld, _pos, loaded ? party : [], _battle)
+        {
+            FieldOverlayClear = loaded && _overworld && (!_black2Overlay || NativeFieldOverlay.Black2IsClear(_m))
+        };
     }
 
     // ---- Recherche -----------------------------------------------------------------------------

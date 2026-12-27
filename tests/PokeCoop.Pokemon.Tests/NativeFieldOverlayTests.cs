@@ -1,0 +1,83 @@
+using PokeCoop.Core.Emulation;
+using PokeCoop.Core.Pokemon;
+
+namespace PokeCoop.Pokemon.Tests;
+
+public class NativeFieldOverlayTests
+{
+    [Theory]
+    [InlineData("BPEE", "f3ae088181bf583e55daf962a92bb46f4f1d07b7")]
+    [InlineData("BPEF", "ca666651374d89ca439007bed54d839eb7bd14d0")]
+    public void Emeraude_masque_pendant_le_verrouillage_des_controles(string code, string sha)
+    {
+        var rom = Synth.Rom(GameSystem.GameBoyAdvance, code) with { Sha1 = sha };
+        var memory = FakeMemory.Gba();
+        uint controls = NativeFieldOverlay.EmeraldLock(rom);
+
+        Assert.Equal(0x03000F2Cu, controls);
+        Assert.True(NativeFieldOverlay.EmeraldIsClear(memory, controls));
+        memory.Set(controls, 1);
+        Assert.False(NativeFieldOverlay.EmeraldIsClear(memory, controls));
+        Assert.False(NativeFieldOverlay.EmeraldIsClear(FakeMemory.Ds(), controls));
+        Assert.Equal(0u, NativeFieldOverlay.EmeraldLock(rom with { Revision = 1 }));
+        Assert.Equal(0u, NativeFieldOverlay.EmeraldLock(rom with { Sha1 = "" }));
+    }
+
+    [Fact]
+    public void Noir2_exige_la_carte_et_masque_pendant_un_evenement()
+    {
+        const uint system = 0x02200000;
+        var memory = FakeMemory.Ds();
+        Assert.False(NativeFieldOverlay.Black2IsClear(memory));
+
+        memory.Set32(0x021410F4, system);
+        memory.Set32(system + 0x10, 0x0218185D);
+        Assert.False(NativeFieldOverlay.Black2IsClear(memory));
+
+        memory.Set32(system + 0x20, 0x02210000);
+        Assert.True(NativeFieldOverlay.Black2IsClear(memory));
+
+        memory.Set32(system + 0x18, 0x02220000);
+        Assert.False(NativeFieldOverlay.Black2IsClear(memory));
+        memory.Set32(system + 0x18, 0);
+        memory.Set(system + 0x35, 1);
+        Assert.False(NativeFieldOverlay.Black2IsClear(memory));
+    }
+
+    [Fact]
+    public void Jeux_sans_detecteur_natif_conservent_la_surimpression_sur_la_carte()
+    {
+        var a = GbTracker.Red;
+        var gb = FakeMemory.Gb();
+        gb.Set(a.Name, Synth.Gb("Red")); gb.Set(a.Id, 0x12, 0x34); gb.Set(a.Party, 1, 0x54, 0xFF); gb.Set(a.Nicks, Synth.Gb("PIKA"));
+        gb.Set(a.Party + 8, 0x54, 0, 18); gb.Set(a.Party + 8 + 0x1B, 0xA0, 0xAA); gb.Set(a.Party + 8 + 0x21, 7, 0, 22);
+        gb.Set(a.MapId, 12); gb.Set(a.X, 5); gb.Set(a.Y, 6);
+        var gbTracker = GameTrackers.Create(gb, Synth.Rom(GameSystem.GameBoy, "", "POKEMON RED"));
+        TrackerSnapshot s = null!;
+        for (int i = 0; i < 40; i++) s = gbTracker.Update(i);
+        Assert.True(s.InOverworld);
+        Assert.True(s.FieldOverlayClear);
+
+        // Émeraude avec SHA non reconnu : pas de détecteur natif -> retombe sur InOverworld
+        var em = Gen3Tracker.Emerald.Known;
+        var gba = FakeMemory.Gba();
+        var romBytes = new byte[0x1000]; Synth.Put32(romBytes, 0x120, 0x08000201);
+        var romPath = Path.Combine(AppContext.BaseDirectory, "overlay-test-rom.bin");
+        File.WriteAllBytes(romPath, romBytes);
+        const uint sb1 = 0x02010000, sb2 = 0x02018000;
+        gba.Set32(em.Sb1Ptr, sb1); gba.Set32(em.Sb2Ptr, sb2); gba.Set(sb2, Synth.Gba("Nico", 8)); gba.Set32(sb2 + 0xA, 0x12345678);
+        gba.Set(sb1 + 4, 3, 0); gba.Set(sb1 + 0x234, 1); gba.Set(em.PartyCount, 1); gba.Set(em.Party, MonCodec.EncodeGen3(Synth.Mon3(111, 25, 15, 33)));
+        gba.Set32(em.Main, 0x08000101); gba.Set32(em.Main + 4, 0x08000201);
+        gba.Set(em.Objects, 1); gba.Set(em.Objects + 8, 0xFF, 0, 3); gba.Set16(em.Objects + 0x10, 17); gba.Set16(em.Objects + 0x12, 15);
+        gba.Set(em.Sprites + 0x3E, 1);
+        gba.Set(0x03000F2C, 1); // verrouillé en mémoire
+
+        var unknownEmerald = GameTrackers.Create(gba, Synth.Rom(GameSystem.GameBoyAdvance, "BPEE", path: romPath));
+        Assert.True(unknownEmerald.Update(1).FieldOverlayClear);
+
+        var vanillaEmerald = GameTrackers.Create(gba, Synth.Rom(GameSystem.GameBoyAdvance, "BPEE", path: romPath) with { Sha1 = "f3ae088181bf583e55daf962a92bb46f4f1d07b7" });
+        Assert.False(vanillaEmerald.Update(1).FieldOverlayClear);
+        gba.Set(0x03000F2C, 0);
+        Assert.True(vanillaEmerald.Update(2).FieldOverlayClear);
+    }
+}

@@ -1,0 +1,44 @@
+using System.Buffers.Binary;
+using PokeCoop.Core.Emulation;
+using PokeCoop.Core.Roms;
+
+namespace PokeCoop.Pokemon;
+
+/// <summary>Vérifie si l'interface native laisse la carte libre pour la surimpression.</summary>
+internal static class NativeFieldOverlay
+{
+    const uint EmeraldControls = 0x03000F2C; // sLockFieldControls, tools/duo-gba/jeux
+    const uint Black2GameSystem = 0x021410F4; // g_GameSystem, pokebw2 config/b2_us/arm9/symbols.txt
+
+    /// <summary>Noir 2 anglais rév. 0, randomisé ou non : le randomizer garde ces adresses, et le Repousse vérifie le code avant d'y toucher.</summary>
+    internal static bool IsBlack2(RomIdentity rom) => rom is { System: GameSystem.NintendoDS, GameCode: "IREO", Revision: 0 };
+
+    internal static uint EmeraldLock(RomIdentity rom) =>
+        Matches(rom, GameSystem.GameBoyAdvance, "BPEE", "f3ae088181bf583e55daf962a92bb46f4f1d07b7") ||
+        Matches(rom, GameSystem.GameBoyAdvance, "BPEF", "ca666651374d89ca439007bed54d839eb7bd14d0") ? EmeraldControls : 0;
+
+    static bool Matches(RomIdentity rom, GameSystem system, string code, string sha) =>
+        rom.System == system && rom.GameCode == code && rom.Revision == 0 && string.Equals(rom.Sha1, sha, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool EmeraldIsClear(IGameMemory memory, uint controls)
+    {
+        Span<byte> locked = stackalloc byte[1];
+        return controls != 0 && memory.Read(controls, locked) && locked[0] == 0;
+    }
+
+    internal static bool Black2IsClear(IGameMemory memory)
+    {
+        uint system = memory.U32(Black2GameSystem);
+        Span<byte> state = stackalloc byte[0x38];
+        if (!IsDsPointer(system) || !memory.Read(system, state)) return false;
+        // GameSystem (pokebw2 include/system/game/game_system.h).
+        // Le fournisseur d'événements et la carte existent. Aucun événement de champ ne tourne,
+        // y compris à l'image de fermeture (eventRunning est relevé au début de la boucle).
+        return IsDsPointer(BinaryPrimitives.ReadUInt32LittleEndian(state[0x10..]) & ~1u)
+            && IsDsPointer(BinaryPrimitives.ReadUInt32LittleEndian(state[0x20..]))
+            && BinaryPrimitives.ReadUInt32LittleEndian(state[0x18..]) == 0
+            && state[0x35] == 0;
+    }
+
+    static bool IsDsPointer(uint ptr) => ptr is >= 0x02000000 and < 0x02400000;
+}

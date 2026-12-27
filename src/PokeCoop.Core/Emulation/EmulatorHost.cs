@@ -27,6 +27,8 @@ public sealed class EmulatorHost : IDisposable
     readonly EmulatorOptions _o; readonly IAudioSink? _audio; readonly Thread _thread;
     readonly ConcurrentQueue<Action<LibretroCore>> _actions = new();
     readonly object _frameLock = new(); int[] _shown = new int[256 * 384]; int _w, _h; long _version;
+    bool _shownAllowsOverlay;
+    internal bool FrameAllowsOverlay { get; set; }
     volatile bool _stop, _paused; volatile Exception? _failure;
     readonly ManualResetEventSlim _ready = new();
     readonly string _coreSaveDir; LibretroCore? _core;
@@ -51,6 +53,7 @@ public sealed class EmulatorHost : IDisposable
     public bool Paused { get => _paused; set => _paused = value; }
     /// <summary>Après chaque image, sur le fil d'émulation. Le tampon peut être retouché avant affichage.</summary>
     public event Action<LibretroCore, int[]>? FrameDone;
+    public Func<LibretroCore, byte[]?>? SaveStateOverride { get; set; }
     public event Action<string>? Crashed;
     public event Action? Saved;
 
@@ -71,10 +74,14 @@ public sealed class EmulatorHost : IDisposable
     }
 
     /// <summary>Copie la dernière image si elle a changé depuis <paramref name="version"/>.</summary>
-    public bool TryCopyFrame(ref long version, ref int[] buffer, out int w, out int h)
+    public bool TryCopyFrame(ref long version, ref int[] buffer, out int w, out int h) =>
+        TryCopyFrame(ref version, ref buffer, out w, out h, out _);
+
+    public bool TryCopyFrame(ref long version, ref int[] buffer, out int w, out int h, out bool allowsOverlay)
     {
         lock (_frameLock)
         {
+            allowsOverlay = _shownAllowsOverlay;
             w = _w; h = _h; if (version == _version || _w == 0) return false;
             if (buffer.Length < _w * _h) buffer = new int[_w * _h];
             Array.Copy(_shown, buffer, _w * _h); version = _version; return true;
@@ -122,6 +129,7 @@ public sealed class EmulatorHost : IDisposable
     void Loop(LibretroCore core)
     {
         using var timer = new PreciseTimer(); var clock = Stopwatch.StartNew();
+        int[] composed = [];
         double next = 0; long frames = 0, fpsAt = 0; double busy = 0; int sinceSave = 0, sinceResume = 0;
         while (!_stop)
         {
@@ -135,9 +143,18 @@ public sealed class EmulatorHost : IDisposable
             core.Run(input); driver?.AfterFrame(core);
             var speed = driver?.ForcedSpeed ?? (Held ? 1 : Speed);
             if (!Muted && _audio != null && core.Audio.Length > 0) _audio.Push(core.Audio, speed <= 0 ? 8 : speed);
-            FrameDone?.Invoke(core, core.Frame);
+            int[] frame = core.Frame;
+            if (FrameDone is { } frameDone)
+            {
+                // Un moteur peut annoncer une image dupliquée. Garder son tampon sans surimpression.
+                int length = core.Width * core.Height;
+                if (composed.Length < length) composed = new int[length];
+                frame.AsSpan(0, length).CopyTo(composed);
+                frameDone(core, composed);
+                frame = composed;
+            }
             // En accéléré, inutile de recopier plus de ~60 images par seconde pour l'affichage.
-            if (speed is > 0 and <= 1.01 || core.FrameCount % Math.Max(1, (int)(speed <= 0 ? 8 : speed)) == 0) Publish(core);
+            if (speed is > 0 and <= 1.01 || core.FrameCount % Math.Max(1, (int)(speed <= 0 ? 8 : speed)) == 0) Publish(core, frame);
             if (++sinceSave >= 60) { sinceSave = 0; Persist(core, false); }
             if (++sinceResume >= 1800) { sinceResume = 0; if (driver == null) SaveResume(core); }
             var t1 = clock.Elapsed.TotalSeconds; busy += t1 - t0; frames++;
@@ -149,12 +166,12 @@ public sealed class EmulatorHost : IDisposable
         }
     }
 
-    void Publish(LibretroCore core)
+    void Publish(LibretroCore core, int[] frame)
     {
         lock (_frameLock)
         {
             int n = core.Width * core.Height; if (_shown.Length < n) _shown = new int[n];
-            Array.Copy(core.Frame, _shown, n); _w = core.Width; _h = core.Height; _version++;
+            Array.Copy(frame, _shown, n); _w = core.Width; _h = core.Height; _shownAllowsOverlay = FrameAllowsOverlay; _version++;
         }
     }
 
@@ -188,7 +205,8 @@ public sealed class EmulatorHost : IDisposable
     /// <summary>Copie de secours de la partie telle qu'elle est maintenant. À appeler sur le fil d'émulation.</summary>
     public void Backup() { if (_core is { } c) Persist(c, true); try { _o.Saves.Backup(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LibretroCore.Log?.Invoke("[sauvegarde] " + e.Message); } }
 
-    void SaveResume(LibretroCore core) { if (core.SaveState() is { } s) WriteState(_o.Saves.ResumePath(_o.Core.Id), s); }
+    byte[]? CaptureState(LibretroCore core) => SaveStateOverride is { } f ? f(core) : core.SaveState();
+    void SaveResume(LibretroCore core) { if (CaptureState(core) is { } s) WriteState(_o.Saves.ResumePath(_o.Core.Id), s); }
     public static void WriteState(string path, byte[] s)
     {
         try { using var ms = new MemoryStream(); using (var d = new DeflateStream(ms, CompressionLevel.Fastest, true)) d.Write(s); AtomicFile.Write(path, ms.ToArray()); }
@@ -199,7 +217,7 @@ public sealed class EmulatorHost : IDisposable
         try { if (!File.Exists(path)) return null; using var d = new DeflateStream(File.OpenRead(path), CompressionMode.Decompress); using var ms = new MemoryStream(); d.CopyTo(ms); return ms.ToArray(); }
         catch (Exception e) when (e is IOException or InvalidDataException) { return null; }
     }
-    public Task<bool> SaveSlot(int slot) => Do(c => { if (Held || c.SaveState() is not { } s) return false; WriteState(_o.Saves.StatePath(_o.Core.Id, slot), s); return true; });
+    public Task<bool> SaveSlot(int slot) => Do(c => { if (Held || CaptureState(c) is not { } s) return false; WriteState(_o.Saves.StatePath(_o.Core.Id, slot), s); return true; });
     public Task<bool> LoadSlot(int slot) => Do(c => !Held && Driver is not { AllowsStateLoad: false } && ReadState(_o.Saves.StatePath(_o.Core.Id, slot)) is { } s && c.LoadState(s));
 
     public void Dispose()

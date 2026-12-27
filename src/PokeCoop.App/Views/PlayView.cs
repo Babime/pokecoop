@@ -60,7 +60,12 @@ public sealed class PlayView : Grid
     void OnRender(object? _, EventArgs e)
     {
         if (e is RenderingEventArgs r) { if (r.RenderingTime == _lastRender) return; _lastRender = r.RenderingTime; }
-        if (Session.Host.TryCopyFrame(ref _version, ref _buffer, out var w, out var h)) { _fh = h; _screen.Show(_buffer, w, h, Session.Game.System == GameSystem.NintendoDS); }
+        if (Session.Host.TryCopyFrame(ref _version, ref _buffer, out var w, out var h, out var allowsOverlay))
+        {
+            _fh = h;
+            _tags.FrameAllowsOverlay = allowsOverlay;
+            _screen.Show(_buffer, w, h, Session.Game.System == GameSystem.NintendoDS);
+        }
         _tags.Tick(); if (_hudUntil != 0 && Environment.TickCount64 > _hudUntil) { _hudUntil = 0; _hud.Visibility = Visibility.Collapsed; }
     }
     void Hud(string t, int ms = 1400) { _hudText.Text = t; _hud.Visibility = Visibility.Visible; _hudUntil = Environment.TickCount64 + ms; }
@@ -501,6 +506,16 @@ public sealed class PlayView : Grid
         Item("coeur", "ÉQUIPE", () => Now(() => { _side.Visibility = Visibility.Visible; _tab = "equipe"; _partyOf = -1; ToggleMenu(); RefreshSide(); }), "Montre ton équipe dans le panneau de droite.");
         var xpLabel = !Session.ExperienceSupported ? "INDISPONIBLE" : Session.MultiXp == 0 ? "OFF" : $"{Session.MultiXp} %";
         Item("etoile", $"MULTIXP · {xpLabel}", ExperienceMenu, Session.LevelCapNotice ?? "Règle la part d'expérience des équipiers en réserve.");
+        if (Session.Repel is { } repel)
+            Item("etoile", repel.Enabled ? "REPOUSSE : OUI" : "REPOUSSE : NON",
+                () => Now(() => { repel.Enabled = !repel.Enabled; FillMenu(); }),
+                "Écarte les Pokémon sauvages plus faibles que le premier de l'équipe, sans toucher à la sauvegarde.");
+        else
+        {
+            var reason = Session.RepelReason ?? "Indisponible pour cette partie.";
+            Item("etoile", "REPOUSSE : INDISPONIBLE", () => Now(() => help.Text = reason), reason);
+            ((Button)o.Children[^1]).Opacity = 0.65;
+        }
         if (Session.Coop.Challenge != null) Item("defi", "TABLEAU DU DÉFI", () => Now(() => { _side.Visibility = Visibility.Visible; _tab = "defi"; ToggleMenu(); RefreshSide(); }), "Zones, captures et Pokémon tombés.");
         Item("note", "ÉTATS", () => States(true), "Enregistre la partie à cet instant précis. F5 et F8 utilisent l'état rapide."); if (!Shared) Item("retour", "RECHARGER UN ÉTAT", () => States(false), "Revient à un état enregistré.");
         if (!Session.Online) Item("retour", "DERNIÈRE SAUVEGARDE", BackToSave, "Repart de ta dernière sauvegarde faite dans le jeu.");
