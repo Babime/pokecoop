@@ -33,7 +33,7 @@ if (Test-Path $sortie) { Remove-Item -Recurse -Force $sortie }
 # La version précédente permet de ne faire télécharger que les différences. La toute première n'en a pas.
 if (git ls-remote --tags origin 'v*') { dotnet vpk download github --repoUrl $depot -o $sortie; if ($LASTEXITCODE) { throw 'La version précédente n''a pas pu être téléchargée.' } }
 # « PokeCoopApp » et non « PokeCoop » : le programme s'installe dans %LOCALAPPDATA%\<nom>, et %LOCALAPPDATA%\PokeCoop contient les parties.
-dotnet vpk pack --packId PokeCoopApp --packTitle PokeCoop --packAuthors PokeCoop --packVersion $version --packDir "$racine\dist\PokeCoop" --mainExe PokeCoop.exe --icon "$racine\src\PokeCoop.App\Assets\pokecoop.ico" --releaseNotes $notes -o $sortie
+dotnet vpk pack --packId PokeCoopApp --packTitle PokeCoop --packAuthors PokeCoop --packVersion $version --runtime win-x64 --packDir "$racine\dist\PokeCoop" --mainExe PokeCoop.exe --icon "$racine\src\PokeCoop.App\Assets\pokecoop.ico" --releaseNotes $notes -o $sortie
 if ($LASTEXITCODE) { throw 'La fabrication de l''installeur a échoué.' }
 if (-not $Publier) { Write-Host "Prêt dans $sortie. Rien n'est en ligne : ajoute -Publier pour mettre à jour tout le monde."; return }
 
