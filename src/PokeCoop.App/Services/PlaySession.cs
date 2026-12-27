@@ -87,7 +87,7 @@ public sealed class PlaySession : IAsyncDisposable
             }
             status.Report("Démarrage du jeu…");
             await s.Boot(true, r.Mode, true, false);
-            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp);
+            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current);
             status.Report("Ouverture du salon…");
             s.Room = await RoomClient.CreateAsync(local, info, set.PlayerId, set.PlayerName, ct);
             s.Invite = new Invite(shared, s.Room.Room).ToString(); s.Attach(s.Room, r.Challenge); s.KeepRun(); return s;

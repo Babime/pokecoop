@@ -38,7 +38,7 @@ public sealed class HomePage : Page
             foreach (var x in all.Where(x => x.Key != last?.Key).Take(5)) { var b = WorldsPage.Line(x); b.Click += (_, _) => w.Go(new WorldsPage(x.Key)); grid.Children.Add(b); }
             body = Ui.Panel("Mes mondes", "globe", Ui.Scroll(grid), Ui.T(all.Count.ToString(), 21));
         }
-        Content = Ui.G("Auto,*", "", banner.At(0), ((FrameworkElement)body).M(0, 12).At(1));
+        Content = Ui.G("Auto,Auto,*", "", UpdateFlow.Banner(Refresh)?.At(0), banner.At(1), ((FrameworkElement)body).M(0, 12).At(2));
     }
 }
 

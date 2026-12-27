@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>PokeCoop</AssemblyName>
     <RootNamespace>PokeCoop.App</RootNamespace>
+    <StartupObject>PokeCoop.App.App</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\pokecoop.ico</ApplicationIcon>
     <ServerGarbageCollection>false</ServerGarbageCollection>
@@ -17,6 +18,16 @@
     <ProjectReference Include="..\PokeCoop.Pokemon\PokeCoop.Pokemon.csproj" />
     <ProjectReference Include="..\PokeCoop.Randomizer\PokeCoop.Randomizer.csproj" />
     <ProjectReference Include="..\PokeCoop.Bank\PokeCoop.Bank.csproj" />
+  </ItemGroup>
+  <!-- Le programme a son propre Main : l'installation des mises à jour passe avant l'interface. -->
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PokeCoop.App.Tests" />
+    <InternalsVisibleTo Include="PokeCoop.UiLab" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\Jersey15.ttf" />

@@ -11,6 +11,7 @@ INCLUS
   PKHeX.Core (lecture des sauvegardes)      GPL-3.0      https://github.com/kwsch/PKHeX
   Jersey 15 (police)                        OFL-1.1      https://github.com/scfried/soft-type-jersey
   .NET                                      MIT          https://github.com/dotnet/runtime
+  Velopack (installation et mises à jour)   MIT          https://github.com/velopack/velopack
 
 TÉLÉCHARGÉS SEULEMENT À LA DEMANDE DU JOUEUR
   Universal Pokemon Randomizer FVX 1.6.3    GPL-3.0      https://github.com/upr-fvx/universal-pokemon-randomizer-fvx

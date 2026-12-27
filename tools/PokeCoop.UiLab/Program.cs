@@ -11,6 +11,13 @@ using PokeCoop.Core.Net;
 
 // Banc d'essai de l'interface : ouvre la fenêtre hors de l'écran, joue un petit script et enregistre des images.
 // PokeCoop.UiLab <dossier images> "add:rom;page:jeux;shot:nom;click:Texte;wait:ms;type:Texte;size:LxH;look:x"
+sealed class FakeFeed(string version, string notes, bool fails) : IUpdateFeed
+{
+    public bool CanInstall => version != "zip";
+    public Task<NewVersion?> Find() => Task.FromResult(version == "" ? null : new NewVersion(version, Updates.PlainNotes(notes)));
+    public async Task Download(NewVersion v, IProgress<double> p, CancellationToken ct) { for (int i = 0; i < 10; i++) { p.Report(i / 10.0); if (fails && i == 5) throw new IOException("coupure"); await Task.Delay(120, ct); } }
+    public void InstallAfterExit(NewVersion v) => Console.WriteLine($"INSTALLATION {v.Version}");
+}
 static class Program
 {
     static MainWindow W => MainWindow.Current;
@@ -64,6 +71,8 @@ static class Program
             case "wait": await Task.Delay(int.Parse(v)); break;
             case "menu": W.Play!.ToggleMenu(); break;
             case "invite": var t = 0; while (W.Play?.Session.Invite == null && t++ < 600) await Task.Delay(100); File.WriteAllText(v, W.Play!.Session.Invite!); break;
+            case "maj": var mj = v.Split('|'); Updates.Feed = new FakeFeed(mj[0], mj.Length > 1 ? mj[1].Replace("\\n", "\n") : "", mj.Length > 2 && mj[2] == "echec"); _ = UpdateFlow.SearchQuietly(); break;
+            case "joinas": Console.WriteLine($"entrer avec {v} : {await UpdateFlow.JoinWith(v)}"); break;
             case "touch": File.WriteAllText(v, ""); break;
             case "waitfile": while (!File.Exists(v)) await Task.Delay(100); break;
             case "join": _ = Guard(CoopPage.Join(File.ReadAllText(v))); break;

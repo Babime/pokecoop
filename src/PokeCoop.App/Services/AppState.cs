@@ -150,9 +150,19 @@ public static class AppState
     }
     internal static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
     public static string AppDir { get; } = AppContext.BaseDirectory;
+    /// <summary>
+    /// Dossier où « portable.txt » et « Données » ont leur place, ou null s'il n'y en a pas. Une copie qui sait se mettre à jour tourne dans
+    /// « current », remplacé à chaque version : ses données vont un cran au-dessus. Une copie installée est effacée en entier à la désinstallation : rien n'y va.
+    /// </summary>
+    internal static string? PortableRoot(string appDir)
+    {
+        var dir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDir)); var parent = Path.GetDirectoryName(dir);
+        if (parent == null || !Path.GetFileName(dir).Equals("current", StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(parent, "Update.exe"))) return dir;
+        return File.Exists(Path.Combine(parent, ".portable")) ? parent : null;
+    }
     /// <summary>Mode portable : un fichier "portable.txt" à côté du programme garde tout dans son dossier.</summary>
     public static string DataDir { get; } = Environment.GetEnvironmentVariable("POKECOOP_DATA") is { Length: > 0 } d ? Path.GetFullPath(d)
-        : File.Exists(Path.Combine(AppDir, "portable.txt")) ? Path.Combine(AppDir, "Données") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PokeCoop");
+        : PortableRoot(AppDir) is { } root && File.Exists(Path.Combine(root, "portable.txt")) ? Path.Combine(root, "Données") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PokeCoop");
     public static string RomsDir => Path.Combine(DataDir, "Roms");
     public static string ComponentsDir => Path.Combine(DataDir, "Composants");
     public static PresetStore Presets => new(Path.Combine(DataDir, "Presets"));
