@@ -490,9 +490,19 @@ public sealed class PlayView : Grid
     }
     public async void ShowInvite()
     {
-        var code = Session.Invite ?? ""; bool copied = false; try { AppState.Copy(code); copied = true; } catch (System.Runtime.InteropServices.COMException) { }
+        if (Session.Invite is not { Length: > 0 } code) return;
+        var w = MainWindow.Current;
+        bool copied = await AppState.TryCopy(code);
+        if (_closed) return;
         var f = Ui.Field(code); f.IsReadOnly = true; f.FontSize = 22; f.TextAlignment = TextAlignment.Center;
-        await MainWindow.Current.Sheet("Code du salon", _ => Ui.V(12, Ui.T((copied ? "Le code est copié. " : "") + "Envoie-le à tes amis : dans PokeCoop, ils ouvrent Multijoueur puis le collent dans « Rejoindre un ami ».", 20, wrap: true), f, Ui.Btn("Copier le code", () => { AppState.Copy(code); MainWindow.Current.Toast("Code copié.", NoticeKind.Good); }, null, "Main"), Ui.T($"Jeu : {Session.Room?.Info.GameTitle}. Chacun a besoin de sa propre ROM.", 17, Ui.Muted, true)), 700);
+        var status = Ui.T(copied ? "Le code est copié." : "Tu peux sélectionner le code pour le copier manuellement.", 17, Ui.Muted, true);
+        var button = Ui.Btn("Copier le code", async () =>
+        {
+            bool ok = await AppState.TryCopy(code);
+            status.Text = ok ? "Le code est copié." : "Le presse-papiers est indisponible. Réessaie ou sélectionne le code pour le copier.";
+            if (!ok) { f.Focus(); f.SelectAll(); }
+        }, null, "Main");
+        await w.Sheet("Code du salon", _ => Ui.V(12, Ui.T("Envoie ce code à tes amis. Dans PokeCoop, ils ouvrent Multijoueur puis le collent dans « Rejoindre un ami ».", 20, wrap: true), f, button, status, Ui.T($"Jeu : {Session.Room?.Info.GameTitle}. Chacun a besoin de sa propre ROM.", 17, Ui.Muted, true)), 700);
     }
 
     public void Close()

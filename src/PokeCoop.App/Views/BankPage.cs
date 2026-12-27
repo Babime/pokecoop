@@ -93,7 +93,7 @@ public sealed class BankPage : Page
         try
         {
             var code = _bank!.Send(r.Box, r.Slot); _held = null; _tx = _save == null ? new(_bank) : new(_bank, _save); Refresh();
-            bool copied = false; try { AppState.Copy(code); copied = true; } catch (System.Runtime.InteropServices.COMException) { }
+            bool copied = await AppState.TryCopy(code);
             await w.Prompt("Code du Pokémon", (copied ? "Le code est copié. " : "Copie ce code. ") + "Colle-le à ton ami.", code, "Fermer", 4000, true);
         }
         catch (Exception e) when (e is BankException or IOException) { w.Toast(e.Message, NoticeKind.Bad); Refresh(); }
