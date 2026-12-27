@@ -120,6 +120,7 @@ public sealed class CoopPage : Page
         var w = MainWindow.Current; if (!Invite.TryParse(text, out var inv)) { w.Toast("Ce code n'a pas la bonne forme. Copie-le en entier : adresse, barre oblique, puis 6 caractères.", NoticeKind.Warn); return; }
         var room = await w.Busy("Recherche du salon", (_, _, ct) => RoomClient.PeekAsync(inv.Relay, inv.Room, ct)); var info = room.Info;
         if (room.Players >= room.MaxPlayers) { w.Toast("Ce salon est complet.", NoticeKind.Warn); return; }
+        if (!await UpdateFlow.JoinWith(info.AppVersion)) return;
         Enum.TryParse<GameSystem>(info.System, out var sys);
         var original = AppState.Library.FirstOrDefault(g => g.Sha1 == info.BaseRomSha1 && !g.Missing);
         while (original == null)

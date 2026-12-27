@@ -7,11 +7,20 @@ Jouer à ses jeux Pokémon GBA, Game Boy et Nintendo DS à plusieurs, à distanc
 
 ## Démarrer
 
-1. Lance `dist\PokeCoop\PokeCoop.exe` (rien à installer ; Windows 10 ou 11, 64 bits).
+1. Télécharge `PokeCoopApp-win-Setup.exe` sur la [page des versions](https://github.com/Babime/pokecoop/releases/latest) et lance-le (Windows 10 ou 11, 64 bits). Windows peut afficher un avertissement, car le programme n'est pas signé : **Informations complémentaires → Exécuter quand même**.
 2. Ajoute une ROM (`.gba`, `.gb`, `.gbc`, `.nds` ou `.zip`), ou glisse-la dans la fenêtre. Un patch (`.ips`, `.bps`, `.ups`, `.xdelta`) ou une sauvegarde (`.sav`, `.dsv`) se glisse pareil.
 3. **Mondes → Nouveau monde** pour commencer une aventure, ou **À plusieurs → Ouvrir le salon** : envoie le code à tes amis, ils le collent dans **Rejoindre un ami**.
 
 Tout le monde doit avoir le même fichier de ROM. PokeCoop vérifie l'empreinte et n'envoie jamais la ROM.
+
+## Mises à jour
+
+PokeCoop cherche une nouvelle version à chaque lancement et l'annonce sur l'écran titre. **Installer et redémarrer** la télécharge, vérifie son empreinte, ferme PokeCoop et le rouvre. Rien ne s'installe sans ton accord, ni pendant une partie. Tes parties et tes réglages ne bougent pas.
+
+- **Chercher tout de suite** : **Réglages → À propos → Mise à jour**.
+- **Coupure en plein téléchargement** : ta version reste en place, il suffit de réessayer.
+- **Copie venant d'un ancien zip** : elle ne sait pas se mettre à jour. Installe une fois la dernière version, tes parties seront reprises. Si tu avais créé `portable.txt`, tes parties sont dans le dossier `Données` de l'ancienne copie : prends la version portable et déplace-les comme indiqué dans [Où sont mes parties ?](#où-sont-mes-parties-).
+- **Version différente de celle de l'hôte** : PokeCoop le dit avant d'entrer dans le salon.
 
 ## Mondes
 
@@ -103,12 +112,14 @@ Les touches du jeu et de la manette se changent dans **Réglages → Commandes**
 ## Où sont mes parties ?
 
 Dans `%LOCALAPPDATA%\PokeCoop`. Les sauvegardes sont des `.sav` standard, avec 12 copies de secours par monde. Les presets sont dans `Presets`.
-Pour une version portable, crée un fichier vide `portable.txt` à côté de `PokeCoop.exe`.
+Désinstaller PokeCoop ne les efface pas.
+
+Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-le et crée un fichier vide `portable.txt` à côté de `Update.exe`. Tout est alors gardé dans le dossier `Données`, au même endroit.
 
 ## Limites connues
 
 - Hors de la couverture décrite ci-dessus, la limite de niveau reste indicative. Les règles sur les objets en combat et les duels donnent des indications. Pour afficher une limite sur un hack, écris la liste des niveaux.
-- Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs et la vitesse commune.
+- Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune et le MultiXP choisi par l'hôte.
 - Supprimer un monde mélangé laisse son jeu mélangé dans **Mes jeux** : retire-le là si tu n'en veux plus.
 - Combats à deux : Pokémon Émeraude en français seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
 - Les hacks qui déplacent beaucoup de données peuvent n'être reconnus qu'en partie. Le jeu et la partie partagée marchent quand même.
@@ -121,6 +132,8 @@ Pour une version portable, crée un fichier vide `portable.txt` à côté de `Po
 ## Pour les développeurs
 
 .NET 8 SDK. `dotnet test` lance les tests ; `tools\publier.ps1` fabrique `dist\PokeCoop`.
+
+Pour sortir une version : change `<Version>` dans `Directory.Build.props`, écris les nouveautés dans `docs/versions/<version>.md`, puis lance `tools\livrer.ps1`. Il teste et fabrique l'installeur dans `dist\Livraison`. Avec `-Publier`, depuis `master`, il le met en ligne : tous les joueurs reçoivent la proposition. La variable `POKECOOP_MAJ` fait chercher les mises à jour dans un dossier ou à une adresse d'essai.
 
 | Dossier | Rôle |
 |---|---|

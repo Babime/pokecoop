@@ -6,6 +6,15 @@ namespace PokeCoop.App;
 
 public partial class App : Application
 {
+    [STAThread]
+    static void Main()
+    {
+        // Doit rester la première ligne : pendant une installation, le programme est relancé juste pour ça.
+        // Une mise à jour ne s'installe que si le joueur la demande.
+        Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        var app = new App(); app.InitializeComponent(); app.Run();
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);

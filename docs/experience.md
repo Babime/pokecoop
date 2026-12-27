@@ -7,6 +7,8 @@
 | Émeraude française, Émeraude mélangée ou modifiée et autres jeux | Indisponible | Indicatif si le suivi du jeu le permet |
 | Partie partagée synchrone | Indisponible | Indisponible |
 
+En monde partagé, l'hôte peut fixer un réglage commun (Off ou 50 à 100 %). Il remplace le réglage personnel de chaque joueur tant qu'il est en place, et ce réglage personnel revient quand l'hôte le retire.
+
 La révision BPEE v0 est reconnue par la taille, le code, la révision de l'en-tête et le SHA-1 de l'image complète `f3ae088181bf583e55daf962a92bb46f4f1d07b7`. Les points d'accroche et l'espace d'injection sont vérifiés avant de charger une copie temporaire dans mGBA ou gpSP. Le menu indique quand le réglage est indisponible. [Empreinte de référence](https://github.com/pret/pokeemerald/blob/master/README.md)
 
 ## Attribution en combat

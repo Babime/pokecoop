@@ -69,7 +69,7 @@ public sealed class MainWindow : Window
 
         BuildMenu(); Ui.HelpChanged = t => _help.Text = t;
         SizeChanged += (_, _) => Rescale(); PreviewKeyDown += OnKey; Drop += async (_, e) => { if (_play == null && e.Data.GetData(DataFormats.FileDrop) is string[] f) await Library.AddFiles(f); }; DragOver += (_, e) => { e.Effects = _play == null && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
-        _pad.Tick += (_, _) => PadMenu(); _pad.Start(); Closing += OnClosing; Loaded += async (_, _) => { Rescale(); Go(new HomePage()); if (AppState.Settings.Fullscreen) ToggleFullscreen(); if (!AppState.Settings.Welcomed) await Welcome(); };
+        _pad.Tick += (_, _) => PadMenu(); _pad.Start(); Closing += OnClosing; Loaded += async (_, _) => { Rescale(); Go(new HomePage()); if (AppState.Settings.Fullscreen) ToggleFullscreen(); if (!AppState.Settings.Welcomed) await Welcome(); await UpdateFlow.SearchQuietly(); };
         Deactivated += (_, _) => { _accepts = false; _play?.DeactivateInput(); };
     }
 
