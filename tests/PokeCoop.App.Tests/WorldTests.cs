@@ -31,6 +31,14 @@ public sealed class WorldTests : IDisposable
         var back = again.ToPreset(); Assert.Equal(p.Rules, back.Rules); Assert.Equal(SpeedRule.Off, back.Speed); Assert.False(back.SameMixForAll); Assert.Null(back.Seed); Assert.Equal(p.Mix.Values.OrderBy(k => k.Key), back.Mix!.Values.OrderBy(k => k.Key));
         Assert.Equal(p.Rules, GamePreset.FromJson(AppState.Settings.LastWorld).Rules);
     }
+    [Fact] public void Un_monde_garde_le_MultiXP_choisi_par_l_hote()
+    {
+        var info = new RoomInfo("Salon", RoomMode.SharedWorld, RoomAccess.Invite, "Jeu", "IREO", _g.Sha1, "NintendoDS", RandomizerPlan.Off, new(), RunId: Guid.NewGuid().ToString("N"), MultiXp: 75);
+        var run = PlaySession.RunOf(_g, info)!; Assert.Equal(75, run.MultiXp); _g.Runs.Add(run); AppState.SaveLibrary(); AppState.Load(); var g = AppState.Library.Single(x => x.Sha1 == _g.Sha1); Assert.Equal(75, Assert.Single(g.Runs).MultiXp);
+        Assert.Equal(-1, PlaySession.RunOf(g, info with { MultiXp = -1 })!.MultiXp); Assert.Equal(-1, new RunEntry().MultiXp); // un monde créé avant ce réglage
+    }
+    [Theory] [InlineData(0, 0)] [InlineData(50, 50)] [InlineData(100, 100)] [InlineData(-1, null)] [InlineData(30, null)] [InlineData(5000, null)]
+    public void Une_part_commune_impossible_est_ignoree(int received, int? kept) => Assert.Equal(kept, PlaySession.CommonShare(received));
     [Fact] public void Supprimer_un_monde_emporte_sa_sauvegarde_et_rien_d_autre()
     {
         var a = Make("A"); var b = Make("B"); var main = new World(_g, null); Save(a, 1); Save(b, 2); Save(main, 3); File.WriteAllText(Path.Combine(AppState.RunDir(_g, a.Run!), "defi.json"), "tableau"); a.Run!.Party.Add(new(1, 25, 25, "Pikachu", "Pika", 12, 30, 30, "", 0, false, false, false, false, 0, ["Électrik"]));

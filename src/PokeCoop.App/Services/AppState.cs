@@ -110,6 +110,8 @@ public sealed class RunEntry
     public RandomizerPlan Plan { get; set; } = RandomizerPlan.Off;
     public SpeedRule Speed { get; set; }
     public int TopSpeed { get; set; } = 4;
+    /// <summary>Part d'XP fixée par l'hôte pour tous ; -1 : chacun règle la sienne.</summary>
+    public int MultiXp { get; set; } = -1;
     public DateTime Created { get; set; } = DateTime.Now;
     public DateTime LastPlayed { get; set; }
     public string LastPlace { get; set; } = "";

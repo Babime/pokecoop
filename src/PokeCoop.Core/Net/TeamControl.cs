@@ -53,6 +53,12 @@ public sealed class TeamControl : IDisposable
         lock (_gate) { if (rule is SpeedRule.Off or SpeedRule.Free) _speed = 1; if (_ballot is { Kind: BallotKind.Speed }) _ballot = null; }
         Publish(rule switch { SpeedRule.Off => "L'accéléré est coupé : retour à la vitesse normale.", SpeedRule.Vote => $"L'accéléré se vote à présent, jusqu'à ×{top}.", SpeedRule.Direct => $"Tout le monde peut changer la vitesse, jusqu'à ×{top}.", _ => "Chacun règle sa vitesse." });
     }
+    /// <summary>Hôte : fixe la part d'XP des équipiers en réserve pour tout le salon, ou la rend à chacun (-1).</summary>
+    public void SetMultiXp(int share)
+    {
+        if (!_room.IsHost) return; _room.UpdateInfo(_room.Info with { MultiXp = share });
+        Publish(share switch { < 0 => "Chacun règle son MultiXP.", 0 => "Le MultiXP est désactivé pour tout le salon.", _ => $"Le MultiXP passe à {share} % pour tout le salon." });
+    }
     void Ask(Message m) { if (_room.IsHost) Decide(_room.Me, m); else _room.SendJson(Channel.Team, m, _room.Host); }
 
     // ---- Réseau -------------------------------------------------------------------------------

@@ -67,7 +67,7 @@ En Monde partagé, l'icône aux épées sur la ligne d'un joueur propose de fair
 
 ## MultiXP et limite de niveau
 
-Dans le menu de jeu (**Échap**), **MultiXP** propose **Off** ou une part de 50 à 100 %. Le réglage est personnel et enregistré pour ce jeu. Les Pokémon ayant participé au K.O. gardent leur gain normal. Les équipiers valides en réserve reçoivent la part choisie, avec un seul gain par adversaire K.O.
+Dans le menu de jeu (**Échap**), **MultiXP** propose **Off** ou une part de 50 à 100 %. Le réglage est personnel et enregistré pour ce jeu. En monde partagé, l'hôte peut aussi le fixer pour tout le salon, à la création (**À plusieurs → MultiXP**) ou en cours de partie. Les Pokémon ayant participé au K.O. gardent leur gain normal. Les équipiers valides en réserve reçoivent la part choisie, avec un seul gain par adversaire K.O.
 
 Sur **Pokémon Émeraude (USA/Europe, BPEE v0)** et **Pokémon Noir 2 (USA/Europe, IREO v0)**, randomisé ou non, la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
 
@@ -116,7 +116,7 @@ Pour une version portable, crée un fichier vide `portable.txt` à côté de `Po
 - Radical Red : les échanges par câble marchent. Un combat entre joueurs se joue jusqu'au dernier K.O., mais se bloque ensuite : il faut redémarrer le jeu (la sauvegarde d'avant le combat reste bonne). Son « Minimal Grinding Mode » cache les hôtesses du club, donc empêche échanges et combats.
 - Câble GBA : une coupure réseau de 3 secondes fait échouer l'échange en cours. Avec un ping de 250 ms, l'échange passe mais les joueurs peuvent rester bloqués dans la salle.
 - Sans fil DS (combats et salle Union) : expérimental. Il faut choisir le moteur melonDS DS dans la fiche du jeu. Les deux consoles se trouvent, mais la liaison est très lente (5 à 15 images/s mesurées sur un même PC) et ne convient pas à distance.
-- Les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
+- Hors de Noir 2 en anglais et d'Émeraude d'origine (anglaise ou française), les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
 
 ## Pour les développeurs
 
