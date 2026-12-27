@@ -14,6 +14,8 @@ using PokeCoop.Core.Net;
 static class Program
 {
     static MainWindow W => MainWindow.Current;
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLong(IntPtr window, int index, int value);
     [STAThread]
     static int Main(string[] a)
     {
@@ -21,7 +23,9 @@ static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.Resources.MergedDictionaries.Add(new() { Source = new("pack://application:,,,/PokeCoop;component/Theme.xaml") });
         app.DispatcherUnhandledException += (_, e) => { Console.WriteLine("ERREUR " + e.Exception); code = 1; e.Handled = true; };
         string? clip = null; AppState.Copy = t => clip = t; AppState.Paste = () => clip; AppState.Load(); CoopSession.FallbackAvatars = PixelArt.Avatar; if (Environment.GetEnvironmentVariable("UILAB_WELCOME") != "1") AppState.Settings.Welcomed = true; AppState.Settings.MenuSounds = false;
-        var w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = 0, ShowActivated = false, ShowInTaskbar = false }; w.Show();
+        var w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = 0, ShowActivated = false, ShowInTaskbar = false };
+        // Ni la manette ni le clavier du joueur ne doivent arriver ici : la fenêtre ne devient jamais active.
+        Gamepad.Ignored = true; w.SourceInitialized += (_, _) => { var h = new System.Windows.Interop.WindowInteropHelper(w).Handle; SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x08000000); }; w.PreviewKeyDown += (_, e) => e.Handled = true; w.Show();
         app.Dispatcher.BeginInvoke(async () => { try { foreach (var s in a[1].Split(';', StringSplitOptions.RemoveEmptyEntries)) await Step(s.Trim(), a[0]); if (w.InGame) await w.StopPlay(); } catch (Exception e) { Console.WriteLine("ERREUR " + e); code = 1; } app.Shutdown(); }, DispatcherPriority.ApplicationIdle);
         // Signale tout blocage de la fenêtre de plus d'une seconde et demie.
         new Thread(() => { while (true) { Thread.Sleep(300); var t = System.Diagnostics.Stopwatch.StartNew(); try { app.Dispatcher.Invoke(() => { }, DispatcherPriority.Input); } catch { return; } if (t.ElapsedMilliseconds > 1500) Console.WriteLine($"BLOCAGE {t.ElapsedMilliseconds} ms"); } }) { IsBackground = true }.Start();
@@ -60,6 +64,7 @@ static class Program
             case "wait": await Task.Delay(int.Parse(v)); break;
             case "menu": W.Play!.ToggleMenu(); break;
             case "invite": var t = 0; while (W.Play?.Session.Invite == null && t++ < 600) await Task.Delay(100); File.WriteAllText(v, W.Play!.Session.Invite!); break;
+            case "touch": File.WriteAllText(v, ""); break;
             case "waitfile": while (!File.Exists(v)) await Task.Delay(100); break;
             case "join": _ = Guard(CoopPage.Join(File.ReadAllText(v))); break;
             case "ingame": var u = 0; while (!W.InGame && u++ < 300) await Task.Delay(100); if (!W.InGame) { Shot(Path.Combine(dir, "echec.png")); throw new("pas en jeu"); }; break;
@@ -98,6 +103,8 @@ static class Program
             case "speed": W.Play!.Session.Host.Speed = double.Parse(v, System.Globalization.CultureInfo.InvariantCulture); break;
             case "monkey": await Monkey(v); break;
             case "click": Click(v); break;
+            case "slide": Find<Slider>(W).Last(x => x.IsVisible).Value = double.Parse(v, System.Globalization.CultureInfo.InvariantCulture); break;
+            case "xp": var xs = W.Play!.Session; for (int z = 0; z < 200 && !xs.ExperienceSupported; z++) await Task.Delay(100); Console.WriteLine($"[{AppState.Settings.PlayerName}] {v} MultiXP {xs.MultiXp}, commun {xs.CommonMultiXp?.ToString() ?? "non"}, perso {xs.Game.MultiXp}, actif {xs.ExperienceSupported}, en mémoire {await xs.Host.Do(c => c.U32(0x023D8004).ToString("X"))}"); break;
             case "type": var f = Find<TextBox>(W).Last(b => b.IsVisible); f.Text = v; break;
             case "shot": await Task.Delay(250); Shot(Path.Combine(dir, v + ".png")); break;
             default: throw new("étape inconnue : " + k);

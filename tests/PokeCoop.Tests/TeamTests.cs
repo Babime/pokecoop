@@ -22,6 +22,18 @@ public sealed class TeamTests : IAsyncDisposable
     {
         var a = await Add("Ava"); var b = await Add("Ben", a); Assert.Equal(("0123456789abcdef", true, SpeedRule.Vote, 3), (b.Room.Info.RunId, b.Room.Info.OwnSave, b.Room.Info.Speed, b.Room.Info.TopSpeed));
     }
+    [Fact] public async Task L_hote_fixe_le_MultiXP_de_tout_le_salon()
+    {
+        var a = await Add("Ava"); var b = await Add("Ben", a); Assert.Equal(-1, b.Room.Info.MultiXp); // par défaut, chacun le sien
+        a.Team.SetMultiXp(75); await Until(() => a.Room.Info.MultiXp == 75 && b.Room.Info.MultiXp == 75 && Heard(b, "75 %"));
+        b.Team.SetMultiXp(0); await Task.Delay(100); Assert.Equal(75, a.Room.Info.MultiXp); // un invité ne change rien
+        var c = await Add("Cleo", a); Assert.Equal(75, c.Room.Info.MultiXp); Assert.Equal(SpeedRule.Vote, c.Room.Info.Speed);
+        a.Team.SetMultiXp(-1); await Until(() => b.Room.Info.MultiXp == -1 && c.Room.Info.MultiXp == -1);
+    }
+    [Fact] public void Un_salon_d_une_ancienne_version_laisse_chacun_regler_son_MultiXP()
+    {
+        var info = Wire.Unpack<RoomInfo>("{\"name\":\"Salon\",\"mode\":\"SharedWorld\",\"speed\":\"Vote\"}"u8); Assert.Equal((-1, "0.1.0"), (info!.MultiXp, info.AppVersion));
+    }
     [Fact] public async Task Accelerer_demande_l_accord_de_tous_et_ralentir_jamais()
     {
         var a = await Add("Ava"); var b = await Add("Ben", a); var c = await Add("Cleo", a); await Until(() => c.Room.Members.Count == 3 && b.Room.Members.Count == 3);

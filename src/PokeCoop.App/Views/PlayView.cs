@@ -461,18 +461,27 @@ public sealed class PlayView : Grid
             return;
         }
 
-        var slider = new Slider
+        const string rule = "Les combattants gardent leur gain habituel. Les Pokémon valides restés en réserve reçoivent la part choisie.";
+        var room = Session.Room; var team = Session.Coop.Team; int? common = Session.CommonMultiXp;
+        bool forAll = room is { IsHost: true } && team != null;
+        if (common is { } fixedShare && !forAll)
         {
-            Minimum = 50, Maximum = 100, Value = Math.Max(50, Session.MultiXp),
-            IsSnapToTickEnabled = true, TickFrequency = 1, SmallChange = 1, LargeChange = 5
-        };
-        var value = Ui.T($"{slider.Value:0} %", 22);
-        slider.ValueChanged += (_, e) => value.Text = $"{e.NewValue:0} %";
-        await window.Sheet("MultiXP", close => Ui.V(12,
-            Ui.T("Les combattants gardent leur gain habituel. Les Pokémon valides restés en réserve reçoivent la part choisie.", 19, wrap: true),
-            value, slider,
-            Ui.H(8, Ui.Btn("Appliquer", () => { Session.SetMultiXp((int)slider.Value); close(); }, null, "Main"),
-                Ui.Btn("Désactiver", () => { Session.SetMultiXp(0); close(); }))), 540);
+            var who = Session.Online ? "L'hôte a réglé le MultiXP pour tout le salon" : "Le MultiXP est réglé pour ce monde";
+            var how = Session.Online ? "Seul l'hôte peut le changer." : "L'hôte peut le changer quand le salon est ouvert.";
+            await window.Ask("MultiXP", $"{who} : {(fixedShare == 0 ? "désactivé" : $"{fixedShare} %")}. {how}\n\n{rule}", "Fermer");
+            return;
+        }
+        if (forAll && common == null)
+        {
+            int target = await window.Pick("MultiXP", ["Pour tout le salon", "Seulement pour moi"], -1, "Pour l'instant, chacun règle le sien.");
+            if (target < 0) return;
+            forAll = target == 0;
+        }
+        if (await MultiXpSheet.Edit(forAll ? "MultiXP du salon" : "MultiXP", forAll ? rule + " Le réglage vaut pour tous les joueurs." : rule, Session.MultiXp, forAll) is { } share)
+        {
+            if (forAll) { team!.SetMultiXp(share); await Task.Delay(250); }   // le relais renvoie les règles à tous, hôte compris
+            else Session.SetMultiXp(share);
+        }
         if (!_closed && WantsPad)
             FillMenu();
     }
