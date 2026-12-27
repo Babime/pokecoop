@@ -29,6 +29,7 @@ public sealed class ChallengeEngine : IChallengeEngine
     internal ChallengeEngine(Func<long> now) => _now = now;
 
     public ChallengeRules Rules { get; private set; } = new();
+    public bool SharedLevelCap { get; init; } = true;
     public string LocalPlayerId { get; private set; } = "";
     public bool Running { get; private set; }
     public IReadOnlyCollection<EncounterEntry> Entries => _entries.Values.OrderBy(e => e.SlotKey, StringComparer.Ordinal).ThenBy(e => e.PlayerId, StringComparer.Ordinal).ToArray();
@@ -136,8 +137,13 @@ public sealed class ChallengeEngine : IChallengeEngine
             if (_known.TryGetValue(m.Key, out var at))
             {
                 // Surnom et évolution : on garde le tableau à jour.
-                if (at != "" && _entries.TryGetValue((LocalPlayerId, at), out var cur) && cur.MonKey == m.Key && !m.Egg && (cur.Species != Id(m) || cur.Nickname != m.Nickname || cur.SpeciesName != m.SpeciesName))
-                    Put(cur with { Species = Id(m), SpeciesName = m.SpeciesName, Nickname = m.Nickname, Types = m.Types }, changed);
+                if (at != "" && _entries.TryGetValue((LocalPlayerId, at), out var cur) && cur.MonKey == m.Key && !m.Egg)
+                {
+                    bool linked = Partners(at).Any(p => p.Outcome is EncounterOutcome.Caught or EncounterOutcome.Boxed or EncounterOutcome.Dead);
+                    string nickname = linked ? cur.Nickname : m.Nickname;
+                    if (cur.Species != Id(m) || cur.SpeciesName != m.SpeciesName || cur.Nickname != nickname)
+                        Put(cur with { Species = Id(m), SpeciesName = m.SpeciesName, Nickname = nickname, Types = m.Types }, changed);
+                }
                 continue;
             }
             if (Mine.FirstOrDefault(e => e.MonKey == m.Key) is { } e)
@@ -211,7 +217,21 @@ public sealed class ChallengeEngine : IChallengeEngine
     IEnumerable<int> FriendBadges => _friends.Values.Where(f => f.Badges >= 0 && _now() - f.Seen < AwayMs).Select(f => f.Badges);
 
     /// <summary>La limite suit le joueur le moins avancé : personne ne prend d'avance sur le groupe.</summary>
-    int Cap => _badges < 0 || Rules.LevelCaps is not { Length: > 0 } r ? 0 : LevelCaps.For(r, _game, FriendBadges.Append(_badges).Min());
+    int Cap => LevelCapFor(_game, _badges);
+
+    public int LevelCapFor(string game, int badges)
+    {
+        if (badges < 0 || Rules.LevelCaps is not { Length: > 0 } rule)
+            return 0;
+        if (SharedLevelCap)
+        {
+            long now = _now();
+            foreach (var friend in _friends.Values)
+                if (friend.Badges >= 0 && now - friend.Seen < AwayMs)
+                    badges = Math.Min(badges, friend.Badges);
+        }
+        return LevelCaps.For(rule, game, badges);
+    }
 
     void Caps(TrackerSnapshot s, List<ChallengeNotice> notices)
     {

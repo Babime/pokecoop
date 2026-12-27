@@ -152,7 +152,7 @@ public static class Ui
         return Row(label, () => "◄ " + items[Index()].Label + " ►", async () =>
         {
             if (items.Count <= 3) { set(items[(Index() + 1) % items.Count].Value); return; }
-            var k = await Views.MainWindow.Current.Pick(label, items.Select(i => i.Label).ToList(), Index()); if (k >= 0) set(items[k].Value);
+            var k = await Views.MainWindow.Current.Pick(label, items.Select(i => i.Label).ToList(), Index(), help); if (k >= 0) set(items[k].Value);
         }, help);
     }
     public static TextBox Field(string text, Action<string>? changed = null, string? help = null, int max = 200)

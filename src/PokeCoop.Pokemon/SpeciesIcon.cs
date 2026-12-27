@@ -1,0 +1,83 @@
+using System.Buffers.Binary;
+using PKHeX.Core;
+using PokeCoop.Core.Emulation;
+using PokeCoop.Core.Pokemon;
+
+namespace PokeCoop.Pokemon;
+
+/// <summary>Lit l'icône d'équipe depuis la cartouche du joueur, via les tables de l'en-tête GBA.</summary>
+public static class SpeciesIcon
+{
+    public static SpriteImage? ReadGba(string romPath, ushort nationalDex)
+    {
+        if (nationalDex is 0 or > 386) return null;
+        using var rom = new RomImage(romPath);
+        var code = rom.At(0xAC, 3);
+        if (!code.SequenceEqual("BPE"u8) && !code.SequenceEqual("BPR"u8) && !code.SequenceEqual("BPG"u8)) return null;
+
+        uint icons = rom.U32(0x138), indexes = rom.U32(0x13C), palettes = rom.U32(0x140);
+        if (!rom.IsGba(icons, 412 * 4) || !rom.IsGba(indexes, 412) || !rom.IsGba(palettes, 3 * 8)) return null;
+        uint species = nationalDex <= 251 ? nationalDex : FindInternalSpecies(nationalDex);
+        if (species == 0 || new Gen3Species(rom, true).Get((ushort)species).Dex != nationalDex) return null;
+
+        var tiles = rom.Gba(rom.Gba32(icons + species * 4), 512);
+        byte paletteId = rom.Gba(indexes + species, 1)[0];
+        if (paletteId >= 6) return null;
+        var palette = rom.Gba(rom.Gba32(palettes + paletteId * 8u), 32);
+        if (tiles.IsEmpty || palette.IsEmpty) return null;
+        return Decode(tiles, palette);
+    }
+
+    // Noir 2 en anglais (IREO, révision 0). La table est dans l'ARM9 chargé par le jeu.
+    public static byte[]? ReadBlack2PaletteIds(IGameMemory memory)
+    {
+        var ids = memory.Bytes(0x0209054C, 650);
+        return ids is { Length: 650 } && ids[1] == 0x11 && ids[4] == 0 && ids[8] == 0x22 ? ids : null;
+    }
+
+    public static Func<ushort, SpriteImage?>? ReadBlack2(string romPath, byte[] paletteIds)
+    {
+        using var rom = new RomImage(romPath);
+        if (!rom.At(0x0C, 4).SequenceEqual("IREO"u8) || rom.At(0x1E, 1) is not [0]) return null;
+        if (rom.NdsFile("a/0/0/7") is not { } archive) return null;
+        var files = RomImage.Narc(archive);
+        if (files.Count <= 8 + 649 * 2) return null;
+        var palette = files[0].AsSpan();
+        if (palette.Length < 136 || !palette[..4].SequenceEqual("RLCN"u8) || !palette.Slice(16, 4).SequenceEqual("TTLP"u8)) return null;
+
+        return dex =>
+        {
+            if (dex is 0 or > 649 || dex >= paletteIds.Length) return null;
+            int bank = paletteIds[dex] & 15;
+            if (bank >= 3) return null;
+            var icon = files[8 + 2 * dex].AsSpan();
+            if (icon.Length < 560 || !icon[..4].SequenceEqual("RGCN"u8) || !icon.Slice(16, 4).SequenceEqual("RAHC"u8)) return null;
+            return Decode(icon.Slice(48, 512), files[0].AsSpan().Slice(40 + bank * 32, 32));
+        };
+    }
+
+    static SpriteImage Decode(ReadOnlySpan<byte> tiles, ReadOnlySpan<byte> palette)
+    {
+        const int size = 32;
+        var pixels = new int[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            int tile = (y / 8) * 4 + x / 8;
+            int packed = tiles[tile * 32 + (y % 8) * 4 + (x % 8) / 2];
+            int index = (packed >> ((x % 2) * 4)) & 15;
+            if (index == 0) continue;
+            int color = BinaryPrimitives.ReadUInt16LittleEndian(palette[(2 * index)..]);
+            int r = (color & 31) * 255 / 31, g = (color >> 5 & 31) * 255 / 31, b = (color >> 10 & 31) * 255 / 31;
+            pixels[y * size + x] = unchecked((int)0xFF000000) | r << 16 | g << 8 | b;
+        }
+        return new(size, size, pixels);
+    }
+
+    static uint FindInternalSpecies(ushort dex)
+    {
+        for (ushort species = 277; species <= 411; species++)
+            if (SpeciesConverter.GetNational3(species) == dex) return species;
+        return 0;
+    }
+}

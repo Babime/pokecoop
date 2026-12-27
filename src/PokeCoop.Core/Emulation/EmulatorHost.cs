@@ -15,7 +15,8 @@ public interface IAudioSink
 public sealed record EmulatorOptions(
     CoreInfo Core, string CorePath, string RomPath, GameSystem System, SaveStore Saves, string WorkDir,
     bool Resume = true, IReadOnlyDictionary<string, string>? CoreOptions = null, IReadOnlyList<string>? Cheats = null,
-    Func<byte[], byte[]?>? Prepare = null, Func<LibretroCore, bool>? Resumable = null);
+    Func<byte[], byte[]?>? Prepare = null, Func<LibretroCore, bool>? Resumable = null,
+    Action<LibretroCore>? BeforeFrame = null, bool StartPaused = false);
 
 /// <summary>Prend la main sur l'avancée des images (partie partagée). Renvoie faux si l'image doit attendre les autres joueurs.</summary>
 public interface IFrameDriver { bool TryGetInput(LibretroCore core, InputState local, out InputState merged); void AfterFrame(LibretroCore core); double? ForcedSpeed { get; } bool AllowsStateLoad { get; } }
@@ -58,7 +59,7 @@ public sealed class EmulatorHost : IDisposable
 
     public EmulatorHost(EmulatorOptions o, IAudioSink? audio)
     {
-        _o = o; _audio = audio; _coreSaveDir = Path.Combine(o.WorkDir, "moteur");
+        _o = o; _audio = audio; _paused = o.StartPaused; _coreSaveDir = Path.Combine(o.WorkDir, "moteur");
         _thread = new Thread(Main) { IsBackground = true, Name = "Émulation", Priority = ThreadPriority.AboveNormal };
         _thread.Start(); _ready.Wait();
         if (_failure != null) { _thread.Join(); throw _failure; }
@@ -138,6 +139,7 @@ public sealed class EmulatorHost : IDisposable
             var input = Input();
             if (driver != null && !driver.TryGetInput(core, input, out input)) { timer.Wait(0.001); if (clock.Elapsed.TotalSeconds > next + 0.1) next = clock.Elapsed.TotalSeconds; continue; }
             var t0 = clock.Elapsed.TotalSeconds;
+            _o.BeforeFrame?.Invoke(core);
             core.Run(input); driver?.AfterFrame(core);
             var speed = driver?.ForcedSpeed ?? (Held ? 1 : Speed);
             if (!Muted && _audio != null && core.Audio.Length > 0) _audio.Push(core.Audio, speed <= 0 ? 8 : speed);

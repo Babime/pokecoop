@@ -25,8 +25,10 @@ public sealed class PlayView : Grid
     readonly Border _ask = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(12), Visibility = Visibility.Collapsed };
     readonly DispatcherTimer _second = new() { Interval = TimeSpan.FromSeconds(1) }, _dirtyTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly List<ChatLine> _chat = []; readonly StackPanel _chatLines = new(); readonly ScrollViewer _chatScroll; readonly TextBox _say; readonly ContentControl _tabBody = new() { Focusable = false, VerticalContentAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    string _tab; bool _dirty = true, _closed, _fast; int _partyOf = -1; long _version; int[] _buffer = []; int _fh; double _speed = 1; long _hudUntil;
+    string _tab; bool _dirty = true, _closed, _keyFast, _padFast; int _partyOf = -1; long _version; int[] _buffer = []; int _fh; double _speed = 1; long _hudUntil;
     readonly Dictionary<Key, PadButtons> _keys = []; volatile int _down; volatile int _touch = -1;
+    int _heldButton;
+    volatile int _heldAtDisconnectCount;
     static readonly double[] Speeds = [.5, 1, 1.5, 2, 3, 4, 5];
     public bool WantsPad => _menu.Visibility == Visibility.Visible;
     bool Shared => Session.Coop.Shared != null; bool Leads => Session.Room?.IsHost != false;
@@ -44,9 +46,9 @@ public sealed class PlayView : Grid
         _side.Visibility = s.Online && AppState.Settings.ShowPanel ? Visibility.Visible : Visibility.Collapsed;
         LoadKeys(); s.Host.Input = Input; s.Host.Crashed += OnCrash; s.Coop.Chat += OnChat; s.Coop.Notice += OnNotice; s.Coop.Changed += Dirty; s.Coop.ChallengeChanged += Dirty; s.Coop.WatchUpdated += OnWatch;
         if (s.Coop.Duo != null) s.Coop.Duo.Changed += OnDuo; if (s.Coop.Team is { } team) { team.Changed += OnTeam; OnTeam(); }
-        if (s.Room != null) { s.Room.Changed += Dirty; s.Room.Closed += OnRoomClosed; } if (s.Coop.Link != null) { s.Coop.Link.Invited += OnCable; s.Coop.Link.Changed += Dirty; } if (s.Coop.Shared != null) s.Coop.Shared.Changed += Dirty;
+        if (s.Room != null) { s.Room.Changed += Dirty; s.Room.Closed += OnRoomClosed; s.Room.ConnectionChanged += OnConnectionChanged; } if (s.Coop.Link != null) { s.Coop.Link.Invited += OnCable; s.Coop.Link.Changed += Dirty; } if (s.Coop.Shared != null) s.Coop.Shared.Changed += Dirty;
         CompositionTarget.Rendering += OnRender; _second.Tick += (_, _) => Second(); _second.Start(); _dirtyTimer.Tick += (_, _) => { if (_dirty) { _dirty = false; RefreshSide(); } }; _dirtyTimer.Start();
-        LostKeyboardFocus += (_, _) => _down = 0; MouseDown += OnMouseDown; MouseMove += OnMouseMove; MouseUp += (_, _) => { _touch = -1; ReleaseMouseCapture(); };
+        LostKeyboardFocus += (_, _) => { _down = 0; SetTemporaryFast(false, _padFast); }; MouseDown += OnMouseDown; MouseMove += OnMouseMove; MouseUp += (_, _) => { _touch = -1; ReleaseMouseCapture(); };
         RefreshSide(); Second();
     }
     public void Rescale(double s) { _scale.ScaleX = _scale.ScaleY = s; _tags.Scale = s; }
@@ -81,24 +83,80 @@ public sealed class PlayView : Grid
     void LoadKeys() { _keys.Clear(); foreach (var (b, _) in SettingsPage.Pads) if (Enum.TryParse<Key>(AppState.Settings.KeyFor(b), out var k)) _keys[k] = b; }
     InputState Input()
     {
-        if (_inputOn == 0) return default; int t = _touch; var b = ((PadButtons)_down | (MainWindow.Accepts ? Gamepad.Read(AppState.Settings.Pad) : 0)) & GameButtons; return t < 0 ? new(b) : new(b, true, (byte)t, (byte)(t >> 8));
+        if (_inputOn == 0) return default;
+        int t = _touch;
+        var b = (PadButtons)_down;
+        if (MainWindow.Accepts)
+        {
+            b |= Gamepad.Read(AppState.Settings.Pad);
+            if (!MainWindow.TypingInGame && _heldAtDisconnectCount == Gamepad.DisconnectCount && Session.Room is not { Connected: false })
+                b |= (PadButtons)Volatile.Read(ref _heldButton);
+        }
+        b &= GameButtons;
+        return t < 0 ? new(b) : new(b, true, (byte)t, (byte)(t >> 8));
     }
     volatile int _inputOn = 1;
     /// <summary>L2, R2, L3 et R3 servent à PokeCoop : certains moteurs y mettent des actions gênantes (fermer la DS, par exemple).</summary>
     const PadButtons GameButtons = (PadButtons)0x0FFF;
     PadButtons _hot;
     /// <summary>Raccourcis manette pendant le jeu : L3 ou R3 menu, R2 accéléré, L2 panneau.</summary>
-    public void PadHotkeys(PadButtons raw)
+    public void PadHotkeys(PadButtons raw, bool active)
     {
-        var fresh = raw & ~_hot; var gone = _hot & ~raw; _hot = raw; if ((fresh & (PadButtons.L3 | PadButtons.R3)) != 0) ToggleMenu(); if ((fresh & PadButtons.L2) != 0 && !Reply(false)) TogglePanel();
+        if (_heldAtDisconnectCount != Gamepad.DisconnectCount) ReleaseHeldButton();
+        var fresh = raw & ~_hot;
+        _hot = raw;
+        if (!active) { SetTemporaryFast(false, false); return; }
+        if ((raw & PadButtons.R2) == 0) SetTemporaryFast(_keyFast, false);
+        if ((fresh & (PadButtons.L3 | PadButtons.R3)) != 0) { ToggleMenu(); return; }
+        if ((fresh & PadButtons.L2) != 0 && !Reply(false)) TogglePanel();
         if (Asked) { if ((fresh & PadButtons.R2) != 0) Reply(true); return; }
-        if (Common is { } c) { if ((fresh & PadButtons.R2) != 0) AskFast(c); return; }
-        if ((fresh & PadButtons.R2) != 0) { _fast = true; SetSpeed(Math.Max(AppState.Settings.FastSpeed, _speed), false); } if ((gone & PadButtons.R2) != 0 && _fast) { _fast = false; SetSpeed(_speed, false); }
+        if ((fresh & PadButtons.R2) == 0) return;
+        if (Common != null) StartFast(); else SetTemporaryFast(_keyFast, true);
+    }
+
+    public void DeactivateInput()
+    {
+        _down = 0;
+        _touch = -1;
+        SetTemporaryFast(false, false);
+        ReleaseHeldButton();
+    }
+
+    async Task PickHeldButton()
+    {
+        var choices = SettingsPage.Pads.Where(p => p.B switch
+        {
+            PadButtons.X or PadButtons.Y => Session.Game.System == GameSystem.NintendoDS,
+            PadButtons.L or PadButtons.R => Session.Game.System is GameSystem.GameBoyAdvance or GameSystem.NintendoDS,
+            _ => true
+        }).ToArray();
+        var held = (PadButtons)Volatile.Read(ref _heldButton);
+        int current = Array.FindIndex(choices, p => p.B == held) + 1;
+        int choice = await MainWindow.Current.Pick("Commande maintenue", ["Relâcher (F3)", .. choices.Select(p => p.Name)], current,
+            "Choisis un bouton à garder enfoncé en jeu. Le maintien est suspendu dans les menus.");
+        if (choice == 0) ReleaseHeldButton();
+        if (choice <= 0 || _closed || !MainWindow.Current.IsActive || Session.Room is { Connected: false }) return;
+        var (button, name) = choices[choice - 1];
+        _heldAtDisconnectCount = Gamepad.DisconnectCount;
+        Volatile.Write(ref _heldButton, (int)button);
+        Hud($"{name} maintenu · F3 pour relâcher", 2400);
+    }
+
+    void ReleaseHeldButton()
+    {
+        if (Interlocked.Exchange(ref _heldButton, 0) != 0) Hud("Commande relâchée");
+    }
+
+    void OnConnectionChanged(bool connected)
+    {
+        if (connected) return;
+        if (Interlocked.Exchange(ref _heldButton, 0) != 0) OnUi(() => Hud("Commande relâchée"));
+        OnUi(() => SetTemporaryFast(false, false));
     }
     void TogglePanel() { _side.Visibility = _side.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; AppState.Settings.ShowPanel = _side.Visibility == Visibility.Visible; AppState.SaveSettings(); RefreshSide(); }
     void OnMouseDown(object s, MouseButtonEventArgs e) { if (e.OriginalSource != this && e.OriginalSource != _screen) return; Focus(); if (e.ChangedButton == MouseButton.Left && _screen.Touch(e.GetPosition(_screen), false) is { } p) { _touch = p.X | p.Y << 8; CaptureMouse(); } }
     void OnMouseMove(object s, MouseEventArgs e) { if (_touch >= 0 && _screen.Touch(e.GetPosition(_screen), true) is { } p) _touch = p.X | p.Y << 8; }
-    protected override void OnPreviewKeyUp(KeyEventArgs e) { var k = e.Key == Key.System ? e.SystemKey : e.Key; if (_keys.TryGetValue(k, out var b)) _down &= ~(int)b; if (k == Key.Space && _fast) { _fast = false; SetSpeed(_speed, false); } base.OnPreviewKeyUp(e); }
+    protected override void OnPreviewKeyUp(KeyEventArgs e) { var k = e.Key == Key.System ? e.SystemKey : e.Key; if (_keys.TryGetValue(k, out var b)) _down &= ~(int)b; if (k == Key.Space) SetTemporaryFast(false, _padFast); base.OnPreviewKeyUp(e); }
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e); if (Keyboard.FocusedElement is TextBox) return; var k = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -110,22 +168,47 @@ public sealed class PlayView : Grid
         {
             case >= Key.D1 and <= Key.D9: Session.Coop.Emote(k - Key.D1); break; case Key.D0: Session.Coop.Emote(9); break;
             case Key.OemComma: Step(-1); break; case Key.OemPeriod: Step(1); break;
+            case Key.F2: _ = PickHeldButton(); break; case Key.F3: ReleaseHeldButton(); break;
             case Key.F4: Rally(); break;
             case Key.F6: Reply(true); break; case Key.F7: Reply(false); break;
-            case Key.Space when Common is { } c: AskFast(c); break;
-            case Key.Space: _fast = true; SetSpeed(Math.Max(AppState.Settings.FastSpeed, _speed), false); break;
+            case Key.F9: StartFast(); break;
+            case Key.F10: StopFast(); break;
+            case Key.Space when Common != null: StartFast(); break;
+            case Key.Space: SetTemporaryFast(true, _padFast); break;
             case Key.T: if (Session.Online) { _side.Visibility = Visibility.Visible; _tab = "coop"; RefreshSide(); Dispatcher.BeginInvoke(() => _say.Focus(), DispatcherPriority.Loaded); } break;
             case Key.Tab: TogglePanel(); break;
             case Key.M: Session.Host.Muted = !Session.Host.Muted; Hud(Session.Host.Muted ? "Son coupé" : "Son rétabli"); break;
             case Key.F5: _ = Slot(0, true); break; case Key.F8: _ = Slot(0, false); break; case Key.F12: Shot(); break; default: e.Handled = false; break;
         }
     }
-    /// <summary>Vitesse commune : un appui demande la plus haute, le suivant revient à la normale.</summary>
-    void AskFast(TeamControl c) => AskSpeed(c, c.Speed > 1 ? 1 : c.Top);
+    void StartFast()
+    {
+        if (Common is { } c) { AskSpeed(c, c.Top); return; }
+        double target = Math.Max(AppState.Settings.FastSpeed, _speed);
+        if (target != _speed) SetSpeed(target, true);
+    }
+
+    void StopFast()
+    {
+        if (Common is { } c) { AskSpeed(c, 1); return; }
+        bool changed = _keyFast || _padFast || _speed != 1;
+        _keyFast = _padFast = false;
+        if (changed) SetSpeed(1, true);
+    }
+
+    void SetTemporaryFast(bool key, bool pad)
+    {
+        bool wasFast = _keyFast || _padFast;
+        _keyFast = key;
+        _padFast = pad;
+        bool fast = key || pad;
+        if (fast != wasFast && Common == null) SetSpeed(_speed, false);
+    }
+
     void AskSpeed(TeamControl c, double v)
     {
-        if (c.Rule == SpeedRule.Off) { Hud("L'accéléré est coupé dans ce salon"); return; } if (Math.Abs(v - c.Speed) < .01) return;
-        c.AskSpeed(v); if (v > 1 && c.Rule == SpeedRule.Vote && Session.Room!.Members.Count > 1) Hud($"Vitesse ×{v:0.#} : demande envoyée");
+        if (c.Rule == SpeedRule.Off) { if (v > 1) Hud("L'accéléré est coupé dans ce salon"); return; }
+        c.AskSpeed(v);
     }
     void Rally() { if (Session.Coop.Team is not { Current: null } t) return; t.AskRally(Session.Coop.Snapshot?.Position?.ZoneName ?? ""); }
     bool Asked => Session.Coop.Team is { Asked: true } || Session.Coop.Duo is { Question.Kind: not PartnerQuestion.None };
@@ -158,9 +241,20 @@ public sealed class PlayView : Grid
         }, 420); if (WantsPad) FillMenu();
     }
     double _shownSpeed = 1;
+    bool _usesCommonSpeed;
     void OnTeam() => OnUi(() =>
     {
-        var t = Session.Coop.Team!; if (Common != null && t.Speed != _shownSpeed) { _shownSpeed = t.Speed; Hud($"Vitesse ×{t.Speed:0.#}"); }
+        var t = Session.Coop.Team!;
+        bool common = Common != null;
+        if (common != _usesCommonSpeed)
+        {
+            _usesCommonSpeed = common;
+            _keyFast = _padFast = false;
+            _speed = 1;
+            _shownSpeed = 1;
+            if (!common && (!Shared || Leads)) SetSpeed(1, true);
+        }
+        if (common && t.Speed != _shownSpeed) { _shownSpeed = t.Speed; Hud($"Vitesse ×{t.Speed:0.#}"); }
         var old = _ask.Tag as int?; if (t.Current is not { } b) { ShowDuo(); return; } _duoShown = null;
         int me = Session.Room!.Me; string Name(int id) => id == me ? "Moi" : Session.Room.Members.FirstOrDefault(m => m.Id == id)?.Name ?? "?"; bool rally = b.Kind == BallotKind.Rally, mine = b.From == me;
         var who = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
@@ -180,7 +274,11 @@ public sealed class PlayView : Grid
     }
     void SetSpeed(double v, bool keep)
     {
-        if (keep) _speed = v; if (Shared) { if (!Leads) { Hud("L'hôte règle la vitesse"); return; } Session.Coop.Shared!.RequestedSpeed = v; } else Session.Host.Speed = v; Hud($"Vitesse ×{v:0.#}");
+        if (Shared && !Leads) { Hud("L'hôte règle la vitesse"); return; }
+        if (keep) _speed = v;
+        if (_keyFast || _padFast) v = Math.Max(AppState.Settings.FastSpeed, v);
+        if (Shared) Session.Coop.Shared!.RequestedSpeed = v; else Session.Host.Speed = v;
+        Hud($"Vitesse ×{v:0.#}");
     }
     async Task Slot(int slot, bool save)
     {
@@ -274,14 +372,24 @@ public sealed class PlayView : Grid
     async Task<FrameworkElement> BoardTab()
     {
         var e = Session.Coop.Challenge!; var o = new StackPanel(); var me = AppState.Settings.PlayerId; var here = Session.Coop.Peers.Select(p => p.Member.PlayerId).ToArray();
-        var (rules, all, names, state) = await Session.Host.Do(_ =>
+        bool needDsIcons = !_dsIconsChecked && Session.Game.System == GameSystem.NintendoDS && Session.Game.GameCode == "IREO" && Session.Game.Revision == 0;
+        var (rules, all, names, state, paletteIds) = await Session.Host.Do(core =>
         {
             var l = e.Entries.ToArray(); var ids = l.Select(a => a.PlayerId).Concat(here).Append(me).Distinct().ToArray();
-            return (e.Rules, l.Where(a => a.SlotKey != EncounterEntry.Run).ToArray(), ids.ToDictionary(i => i, e.NameOf), ids.OrderBy(i => i != me).Select(i => (Id: i, S: e.Status(i))).ToArray());
+            return (e.Rules, l.Where(a => a.SlotKey != EncounterEntry.Run).ToArray(), ids.ToDictionary(i => i, e.NameOf), ids.OrderBy(i => i != me).Select(i => (Id: i, S: e.Status(i))).ToArray(),
+                needDsIcons ? PokeCoop.Pokemon.SpeciesIcon.ReadBlack2PaletteIds(core) : null);
         });
+        if (paletteIds != null)
+        {
+            _dsIconsChecked = true;
+            _boardIcons.Clear();
+            try { _readDsIcon = PokeCoop.Pokemon.SpeciesIcon.ReadBlack2(Session.Game.RomPath, paletteIds); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
         string Who(string id) => id == me ? "Moi" : Session.Coop.Peers.FirstOrDefault(p => p.Member.PlayerId == id)?.Member.Name ?? names.GetValueOrDefault(id) ?? "Absent"; int Count(EncounterOutcome x) => all.Count(a => a.PlayerId == me && a.Outcome == x);
         o.Children.Add(Ui.T(ChallengeEditor.Describe(rules), 22).M(4, 4)); o.Children.Add(Ui.T($"Vivants {Count(EncounterOutcome.Caught) + Count(EncounterOutcome.Boxed)} · Tombés {Count(EncounterOutcome.Dead)} · Ratés {Count(EncounterOutcome.Missed)}", 17, Ui.Yellow).M(4, 0, 0, 6));
         var mineState = state[0].S; if (mineState.LevelCap > 0) o.Children.Add(Ui.T($"Limite actuelle : niveau {mineState.LevelCap}", 17).M(4, 0, 0, 4));
+        if (Session.LevelCapNotice is { } notice) o.Children.Add(Ui.T(notice, 17, Ui.Muted, true));
         if (rules.Lives > 0 && rules.LivesFor == LivesScope.WholeTeam) o.Children.Add(Ui.T($"Vies de l'équipe : {mineState.LivesLeft} sur {rules.Lives}", 18, mineState.LivesLeft == 0 ? Ui.Red : Ui.Good).M(4, 0, 0, 4));
         if (state.Length > 1 || rules.Lives > 0 && rules.LivesFor == LivesScope.EachPlayer || mineState.Out) foreach (var (id, s) in state)
             o.Children.Add(Ui.G("", "*,Auto", Ui.T(Who(id), 17).At(0, 0), Ui.T(s.Out ? "Éliminé" : rules.Lives > 0 && rules.LivesFor == LivesScope.EachPlayer ? $"{s.LivesLeft} vie{(s.LivesLeft > 1 ? "s" : "")}" : $"{s.Falls} perte{(s.Falls > 1 ? "s" : "")}", 17, s.Out ? Ui.Red : s.LivesLeft == 1 ? Ui.Yellow : Ui.Muted).At(0, 1)).M(6, 1, 8, 1));
@@ -293,11 +401,40 @@ public sealed class PlayView : Grid
             {
                 var (t, col) = a.Outcome switch { EncounterOutcome.Caught => ("Capturé", Ui.Good), EncounterOutcome.Boxed => ("En boîte", Ui.Good), EncounterOutcome.Dead => ("Tombé", Ui.Red), EncounterOutcome.Missed => ("Raté", Ui.Muted), _ => ("En cours", Ui.Yellow) };
                 if (a.InTeam == false && a.Outcome == EncounterOutcome.Caught) t = "Au PC";
-                var b = Ui.Btn(Ui.G("", "*,Auto", Ui.T($"{Who(a.PlayerId)} : {(a.Nickname is { Length: > 0 } nn ? nn : a.SpeciesName is { Length: > 0 } sn ? sn : "—")}", 17).At(0, 0), Ui.T(t, 16, col).At(0, 1)), () => EditEntry(a), "Corriger cette ligne.", "Line"); b.Focusable = false; lines.Children.Add(b);
+                var name = Ui.T($"{Who(a.PlayerId)} : {(a.Nickname is { Length: > 0 } nn ? nn : a.SpeciesName is { Length: > 0 } sn ? sn : "—")}", 17);
+                var b = Ui.Btn(Ui.G("", "Auto,*,Auto", BoardIcon(a).At(0, 0), name.At(0, 1), Ui.T(t, 16, col).At(0, 2)), () => EditEntry(a), "Corriger cette ligne.", "Line");
+                b.Focusable = false; lines.Children.Add(b);
             }
             o.Children.Add(new Border { Background = Ui.NavyDark, Margin = new(2, 3, 2, 3), Padding = new(6, 4, 2, 4), Child = lines });
         }
         if (all.Length == 0) o.Children.Add(Ui.T("Le tableau se remplit tout seul à la première rencontre.", 18, Ui.Muted, true).M(4)); return Ui.Scroll(o);
+    }
+
+    readonly Dictionary<ushort, BitmapSource?> _boardIcons = [];
+    Func<ushort, SpriteImage?>? _readDsIcon;
+    bool _dsIconsChecked;
+
+    FrameworkElement BoardIcon(EncounterEntry entry)
+    {
+        if (entry.Species == 0) return new Border();
+        if (!_boardIcons.TryGetValue(entry.Species, out var bitmap))
+        {
+            try
+            {
+                var icon = Session.Game.System == GameSystem.GameBoyAdvance ? PokeCoop.Pokemon.SpeciesIcon.ReadGba(Session.Game.RomPath, entry.Species) : _readDsIcon?.Invoke(entry.Species);
+                if (icon != null) bitmap = PixelArt.ToBitmap(icon);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            _boardIcons[entry.Species] = bitmap;
+        }
+
+        FrameworkElement element = bitmap != null
+            ? new Image { Source = bitmap, Width = 32, Height = 32 }
+            : Ui.T($"#{entry.Species:000}", 15, Ui.Muted);
+        RenderOptions.SetBitmapScalingMode(element, BitmapScalingMode.NearestNeighbor);
+        element.VerticalAlignment = VerticalAlignment.Center;
+        element.ToolTip = entry.SpeciesName;
+        return element.M(0, 0, 6, 0);
     }
     async Task EditEntry(EncounterEntry a)
     {
@@ -309,14 +446,51 @@ public sealed class PlayView : Grid
     public void ToggleMenu()
     {
         if (WantsPad) { _menu.Visibility = Visibility.Collapsed; _menu.Children.Clear(); _inputOn = 1; LoadKeys(); Session.ApplySharing(); if (!Session.Online) Session.Host.Paused = false; Focus(); return; }
-        _down = 0; _inputOn = 0; if (!Session.Online) Session.Host.Paused = true; _menu.Visibility = Visibility.Visible; FillMenu();
+        _down = 0; _touch = -1; _inputOn = 0; SetTemporaryFast(false, false); if (!Session.Online) Session.Host.Paused = true; _menu.Visibility = Visibility.Visible; FillMenu();
     }
+
+    async Task ExperienceMenu()
+    {
+        var window = MainWindow.Current;
+        if (!Session.ExperienceSupported)
+        {
+            string text = Session.ExperienceUnavailable;
+            if (Session.LevelCapNotice is { } notice)
+                text += "\n\n" + notice;
+            await window.Ask("MultiXP et limite de niveau", text, "Fermer");
+            return;
+        }
+
+        var slider = new Slider
+        {
+            Minimum = 50, Maximum = 100, Value = Math.Max(50, Session.MultiXp),
+            IsSnapToTickEnabled = true, TickFrequency = 1, SmallChange = 1, LargeChange = 5
+        };
+        var value = Ui.T($"{slider.Value:0} %", 22);
+        slider.ValueChanged += (_, e) => value.Text = $"{e.NewValue:0} %";
+        await window.Sheet("MultiXP", close => Ui.V(12,
+            Ui.T("Les combattants gardent leur gain habituel. Les Pokémon valides restés en réserve reçoivent la part choisie.", 19, wrap: true),
+            value, slider,
+            Ui.H(8, Ui.Btn("Appliquer", () => { Session.SetMultiXp((int)slider.Value); close(); }, null, "Main"),
+                Ui.Btn("Désactiver", () => { Session.SetMultiXp(0); close(); }))), 540);
+        if (!_closed && WantsPad)
+            FillMenu();
+    }
+
     void FillMenu()
     {
         var o = new StackPanel { Width = 330 }; var w = MainWindow.Current; var help = Ui.T(Session.Online ? "La partie continue pendant ce menu." : "Partie en pause.", 18, Ui.Muted, true); var host = Session.Host;
         void Item(string icon, string text, Func<Task> a, string h) { var b = Ui.Btn(Ui.H(14, Ui.Icon(icon, 2.2), Ui.T(text, 23)), a, null, "Menu").Name(text); b.Height = 45; b.MouseEnter += (_, _) => help.Text = h; b.GotKeyboardFocus += (_, _) => help.Text = h; o.Children.Add(b); }
         Task Now(Action a) { a(); return Task.CompletedTask; }
         Item("jouer", "CONTINUER", () => Now(ToggleMenu), "Retourne au jeu (Échap).");
+        Item("manette", "COMMANDE MAINTENUE", PickHeldButton, "Choisit un bouton à garder enfoncé (F2), ou le relâche (F3).");
+        if (Common is { Rule: not SpeedRule.Off } || Common == null && Leads)
+            Item("jouer", "ACCÉLÉRÉ", async () =>
+            {
+                var action = await w.Pick("Accéléré", ["Accélérer (F9)", "Revenir à ×1 (F10)"], -1);
+                if (action == 0) StartFast();
+                if (action == 1) StopFast();
+            }, "Accélère jusqu'à la vitesse prévue ou reviens à ×1.");
         if (Session.Online) { Item("bulle", "INVITER", () => Now(ShowInvite), "Affiche et copie le code du salon."); if (Session.Room!.IsHost) Item("cadenas", Session.Room.Locked ? "ROUVRIR LE SALON" : "FERMER L'ENTRÉE", async () => { Session.Room.SetLocked(!Session.Room.Locked); await Task.Delay(250); FillMenu(); }, "Entrée fermée : plus personne ne peut arriver, mais un joueur déconnecté peut revenir."); }
         if (Session.Coop.Duo is { Partner: >= 0 }) Item("duo", "PARTENAIRE", DuoMenu, "");
         if (Session.Coop.Team is { } tc)
@@ -330,6 +504,8 @@ public sealed class PlayView : Grid
             }, "Au vote, libre, décidée par chacun ou coupée. Change pour tout le monde.");
         }
         Item("coeur", "ÉQUIPE", () => Now(() => { _side.Visibility = Visibility.Visible; _tab = "equipe"; _partyOf = -1; ToggleMenu(); RefreshSide(); }), "Montre ton équipe dans le panneau de droite.");
+        var xpLabel = !Session.ExperienceSupported ? "INDISPONIBLE" : Session.MultiXp == 0 ? "OFF" : $"{Session.MultiXp} %";
+        Item("etoile", $"MULTIXP · {xpLabel}", ExperienceMenu, Session.LevelCapNotice ?? "Règle la part d'expérience des équipiers en réserve.");
         if (Session.Repel is { } repel)
             Item("etoile", repel.Enabled ? "REPOUSSE : OUI" : "REPOUSSE : NON",
                 () => Now(() => { repel.Enabled = !repel.Enabled; FillMenu(); }),
@@ -367,15 +543,27 @@ public sealed class PlayView : Grid
     }
     public async void ShowInvite()
     {
-        var code = Session.Invite ?? ""; bool copied = false; try { AppState.Copy(code); copied = true; } catch (System.Runtime.InteropServices.COMException) { }
+        if (Session.Invite is not { Length: > 0 } code) return;
+        var w = MainWindow.Current;
+        bool copied = await AppState.TryCopy(code);
+        if (_closed) return;
         var f = Ui.Field(code); f.IsReadOnly = true; f.FontSize = 22; f.TextAlignment = TextAlignment.Center;
-        await MainWindow.Current.Sheet("Code du salon", _ => Ui.V(12, Ui.T((copied ? "Le code est copié. " : "") + "Envoie-le à tes amis : dans PokeCoop, ils ouvrent Multijoueur puis le collent dans « Rejoindre un ami ».", 20, wrap: true), f, Ui.Btn("Copier le code", () => { AppState.Copy(code); MainWindow.Current.Toast("Code copié.", NoticeKind.Good); }, null, "Main"), Ui.T($"Jeu : {Session.Room?.Info.GameTitle}. Chacun a besoin de sa propre ROM.", 17, Ui.Muted, true)), 700);
+        var status = Ui.T(copied ? "Le code est copié." : "Tu peux sélectionner le code pour le copier manuellement.", 17, Ui.Muted, true);
+        var button = Ui.Btn("Copier le code", async () =>
+        {
+            bool ok = await AppState.TryCopy(code);
+            status.Text = ok ? "Le code est copié." : "Le presse-papiers est indisponible. Réessaie ou sélectionne le code pour le copier.";
+            if (!ok) { f.Focus(); f.SelectAll(); }
+        }, null, "Main");
+        await w.Sheet("Code du salon", _ => Ui.V(12, Ui.T("Envoie ce code à tes amis. Dans PokeCoop, ils ouvrent Multijoueur puis le collent dans « Rejoindre un ami ».", 20, wrap: true), f, button, status, Ui.T($"Jeu : {Session.Room?.Info.GameTitle}. Chacun a besoin de sa propre ROM.", 17, Ui.Muted, true)), 700);
     }
 
     public void Close()
     {
         if (_closed) return; _closed = true; CompositionTarget.Rendering -= OnRender; _second.Stop(); _dirtyTimer.Stop(); Session.Host.Input = () => default;
-        Session.Host.Crashed -= OnCrash; Session.Coop.Chat -= OnChat; Session.Coop.Notice -= OnNotice; if (Session.Coop.Team != null) Session.Coop.Team.Changed -= OnTeam; if (Session.Coop.Duo != null) Session.Coop.Duo.Changed -= OnDuo; if (Session.Room != null) Session.Room.Closed -= OnRoomClosed;
+        Interlocked.Exchange(ref _heldButton, 0);
+        Session.Host.Crashed -= OnCrash; Session.Coop.Chat -= OnChat; Session.Coop.Notice -= OnNotice; if (Session.Coop.Team != null) Session.Coop.Team.Changed -= OnTeam; if (Session.Coop.Duo != null) Session.Coop.Duo.Changed -= OnDuo;
+        if (Session.Room != null) { Session.Room.Closed -= OnRoomClosed; Session.Room.ConnectionChanged -= OnConnectionChanged; }
         try { if (_screen.NativeWidth is > 0 and var w && !Blank()) { int h = Session.Game.System == GameSystem.NintendoDS ? 192 : _fh; AtomicFile.Write(new World(Session.Game, Session.Run).Cover, Png.Encode(_buffer, w, h)); } } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppState.Log("[image] " + e.Message); }
     }
     bool Blank() { int c = _buffer.Length > 0 ? _buffer[0] : 0; int same = 0; for (int i = 0; i < _buffer.Length; i += 37) if (_buffer[i] == c) same++; return same > _buffer.Length / 37 * .97; }

@@ -39,6 +39,25 @@ public class ChallengeTests
     static string Table(Player p) => string.Join("\n", p.E.Entries.Select(e => System.Text.Json.JsonSerializer.Serialize(e)));
 
     [Fact]
+    public void SoulLink_un_renommage_de_pokemon_lie_ne_modifie_pas_le_tableau()
+    {
+        var a = New("a", Soul).Starter(1);
+        var b = New("b", Soul).Starter(2);
+        Sync(a, b);
+        var before = a.Mine("starter")!;
+
+        a.Party[0] = a.Party[0] with { Nickname = "Nouveau" };
+        a.Tick();
+        Assert.Equal(before, a.Mine("starter"));
+        Assert.Empty(a.Out);
+
+        a.Party[0] = Synth.Mon(1, 5) with { Nickname = "Nouveau" };
+        a.Tick();
+        Assert.Equal((ushort)5, a.Mine("starter")!.Species);
+        Assert.Equal(before.Nickname, a.Mine("starter")!.Nickname);
+    }
+
+    [Fact]
     public void Premiere_rencontre_capture_puis_route_utilisee()
     {
         var p = New("a", new(ChallengeMode.Nuzlocke)).Starter(1); Assert.Equal(EncounterOutcome.Caught, p.Outcome("starter"));

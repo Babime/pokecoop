@@ -95,8 +95,11 @@ public sealed class CoopSession : IDisposable
                 if (Wire.Unpack<Presence>(d) is not { } pr) return;
                 if (p.Presence == null) _resendAll = true;   // nouvel arrivant prêt : lui renvoyer mon personnage et mon équipe
                 bool first = p.Presence == null || p.Presence.HasLink != pr.HasLink || p.Presence.InBattle != pr.InBattle || p.Presence.Pos?.ZoneName != pr.Pos?.ZoneName || p.Presence.Badges != pr.Badges;
+                bool newBadges = p.Presence?.Badges != pr.Badges || p.Presence?.Trainer != pr.Trainer;
                 if (p.Presence is { Trainer.Length: > 0 } was && was.Trainer == pr.Trainer && pr.Badges == was.Badges + 1) Notice?.Invoke(new(NoticeLevel.Good, $"{p.Member.Name} a gagné {(pr.Badges == 1 ? "son premier badge" : $"son badge n° {pr.Badges}")} !"));
                 p.Presence = pr;
+                if (newBadges && Challenge is { Running: true } challenge && pr is { Trainer.Length: > 0, Badges: >= 0 and <= 16 })
+                    _host.Post(_ => challenge.Meet(p.Member.PlayerId, p.Member.Name, pr.Badges));
                 if (pr.Pos != null && float.IsFinite(pr.Pos.X) && float.IsFinite(pr.Pos.Y)) lock (p.Path) { p.Path.Add((Environment.TickCount64, pr.Pos)); if (p.Path.Count > 12) p.Path.RemoveAt(0); }
                 if (first) Changed?.Invoke(); break;
             case Channel.Avatar: ReceiveAvatar(p, d); break;

@@ -16,7 +16,12 @@ public sealed record PartyMon(
     ushort Species,        // numéro interne au jeu ; NationalDex = 0 si inconnu (hacks)
     ushort NationalDex, string SpeciesName, string Nickname,
     int Level, int Hp, int MaxHp, string Status, ushort HeldItem, bool Shiny, bool Egg, bool Female, bool Genderless,
-    int MetZoneId, string[] Types);
+    int MetZoneId, string[] Types)
+{
+    public IndividualValues? IVs { get; init; }
+}
+
+public readonly record struct IndividualValues(int Hp, int Attack, int Defense, int SpecialAttack, int SpecialDefense, int Speed, bool UsesDvs = false);
 
 public enum BattleKind : byte { None, Wild, Trainer, Link, Other }
 public enum BattleResult : byte { None, Won, Lost, Ran, Caught, FoeFled }
