@@ -62,7 +62,7 @@ static class MonCodec
         var (dex, name, types) = species.Get(sp); uint iv = R32(s, 0x28); byte ratio = GameData.GenderRatio(3, dex);
         bool egg = (iv >> 30 & 1) != 0;
         return new(pid, sp, dex, name, egg ? "Œuf" : Gen3Text.Decode(m.Slice(8, 10)), level, hp, max, GameData.Status(R32(m, 0x50)), item, IsShiny(pid, ot), egg,
-            ratio == 254 || ratio is > 0 and < 254 && (pid & 0xFF) < ratio, ratio == 255, s[0x25], types);
+            ratio == 254 || ratio is > 0 and < 254 && (pid & 0xFF) < ratio, ratio == 255, s[0x25], types) { IVs = ReadIVs(iv) };
     }
 
     public static bool IsShiny(uint pid, uint ot) { uint x = pid ^ ot; return ((x >> 16) ^ (x & 0xFFFF)) < 8; }
@@ -110,8 +110,12 @@ static class MonCodec
         if (gen == 4 && R16(m, 0x46) is > 0 and < 3000 and var ext) met = ext;
         string nick = gen == 4 ? StringConverter4.GetString(m.Slice(0x48, 22)) : Utf16(m.Slice(0x48, 22));
         return new(R32(m, 0), sp, dex, dex != 0 ? GameData.Species(dex) : nick, egg ? "Œuf" : nick, level, hp, max, GameData.Status(R32(m, 0x88)), R16(m, 0xA),
-            IsShiny(R32(m, 0), R32(m, 0xC)), egg, (g & 2) != 0, (g & 4) != 0, met, GameData.Types(gen, dex, form, alt));
+            IsShiny(R32(m, 0), R32(m, 0xC)), egg, (g & 2) != 0, (g & 4) != 0, met, GameData.Types(gen, dex, form, alt)) { IVs = ReadIVs(iv) };
     }
+
+    static IndividualValues ReadIVs(uint word) => new(
+        (int)(word & 31), (int)(word >> 5 & 31), (int)(word >> 10 & 31),
+        (int)(word >> 20 & 31), (int)(word >> 25 & 31), (int)(word >> 15 & 31));
 
     public static string Utf16(ReadOnlySpan<byte> b)
     {
