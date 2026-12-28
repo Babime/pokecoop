@@ -7,6 +7,7 @@ var opt = new Dictionary<string, string>(); var pos = new List<string>();
 for (int i = 0; i < args.Length; i++) if (args[i].StartsWith("--")) { opt[args[i][2..]] = i + 1 < args.Length ? args[++i] : ""; } else pos.Add(args[i]);
 if (opt.ContainsKey("log")) LibretroCore.Log = Console.WriteLine;
 var cores = opt.GetValueOrDefault("cores") ?? Environment.GetEnvironmentVariable("POKECOOP_CORES") ?? "cores";
+if (pos.Count >= 3 && pos[0] is "rally") return await RallyLab.Start(args);
 if (pos.Count >= 3 && pos[0] is "shared" or "link" or "watch") return await NetLab.Run(pos[0], pos[1], pos[2], opt, Path.GetFullPath(cores));
 if (pos.Count < 3 || pos[0] != "run") { Console.WriteLine("lab run <coeur> <rom> [options]"); return 1; }
 

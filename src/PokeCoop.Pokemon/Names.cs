@@ -10,7 +10,7 @@ public static class Names
     static volatile bool _english;
     public static bool English { get => _english; set => _english = value; }
 
-    static readonly GameStrings Fr = GameInfo.GetStrings("fr"), En = GameInfo.GetStrings("en");
+    static readonly GameStrings Fr = GameData.Strings("fr"), En = GameData.Strings("en");
     static Lazy<Dictionary<string, string>> Map(Func<GameStrings, IEnumerable<string>> list) => new(() =>
     {
         var d = new Dictionary<string, string>(); foreach (var (fr, en) in list(Fr).Zip(list(En))) if (fr.Length > 0 && en.Length > 0) d.TryAdd(fr, en); return d;

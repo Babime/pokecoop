@@ -5,13 +5,15 @@ namespace PokeCoop.Pokemon;
 /// <summary>Noms français, types, lieux et lignées d'évolution (tables de PKHeX).</summary>
 static class GameData
 {
-    static readonly GameStrings Fr = GameInfo.GetStrings("fr");
+    static readonly GameStrings Fr = Strings("fr");
+    /// <summary>PKHeX prépare une langue à la première demande, sans verrou : deux demandes en même temps abîment ses noms. Le verrou est le même que dans la banque (Mons).</summary>
+    internal static GameStrings Strings(string lang) { lock (typeof(GameInfo)) return GameInfo.GetStrings(lang); }
     static readonly Lazy<Dictionary<string, ushort>> ByName = new(() =>
     {
         var d = new Dictionary<string, ushort>();
         foreach (var lang in new[] { "en", "fr", "de", "es", "it" })
         {
-            var l = GameInfo.GetStrings(lang).specieslist;
+            var l = Strings(lang).specieslist;
             for (int i = 1; i < l.Length; i++) { var n = Normalize(l[i]); if (n.Length > 1) { d.TryAdd(n, (ushort)i); if (n.Length > 10) d.TryAdd(n[..10], (ushort)i); } }
         }
         return d;
@@ -51,9 +53,9 @@ static class GameData
 
     public static string Move(int id) => id > 0 && id < Fr.movelist.Length ? Fr.movelist[id] : "";
     /// <summary>Nom d'une attaque dans la langue du jeu, donnée par la dernière lettre de son code : celui que le joueur lit à l'écran.</summary>
-    public static string Move(int id, string gameCode) => id <= 0 || id >= Fr.movelist.Length ? "" : gameCode is { Length: 4 } c && c[3] switch { 'E' or 'O' or 'P' => "en", 'D' => "de", 'S' => "es", 'I' => "it", _ => null } is { } lang ? GameInfo.GetStrings(lang).movelist[id] : Fr.movelist[id];
+    public static string Move(int id, string gameCode) => id <= 0 || id >= Fr.movelist.Length ? "" : gameCode is { Length: 4 } c && c[3] switch { 'E' or 'O' or 'P' => "en", 'D' => "de", 'S' => "es", 'I' => "it", _ => null } is { } lang ? Strings(lang).movelist[id] : Fr.movelist[id];
     /// <summary>Nom d'un objet, dans la langue choisie : les jeux GBA ont leur propre numérotation.</summary>
-    public static string Item(EntityContext context, int id) => (Names.English ? GameInfo.GetStrings("en") : Fr).GetItemStrings(context, GameVersion.Any) is var l && id > 0 && id < l.Length ? l[id] : "";
+    public static string Item(EntityContext context, int id) => (Names.English ? Strings("en") : Fr).GetItemStrings(context, GameVersion.Any) is var l && id > 0 && id < l.Length ? l[id] : "";
     /// <summary>Numéros des types d'après leurs noms.</summary>
     public static int[] TypeIds(IEnumerable<string> names) => [.. names.Select(n => Array.IndexOf(Fr.types, n))];
 

@@ -12,7 +12,9 @@ internal sealed record Entry(string Format, byte[] Raw, string? Origin)
 /// <summary>Sérialisation et description des Pokémon.</summary>
 public static class Mons
 {
-    static readonly GameStrings Fr = GameInfo.GetStrings("fr");
+    static readonly GameStrings Fr = Strings("fr");
+    /// <summary>Même verrou que GameData, dans PokeCoop.Pokemon : PKHeX ne supporte pas deux premières demandes en même temps.</summary>
+    static GameStrings Strings(string lang) { lock (typeof(GameInfo)) return GameInfo.GetStrings(lang); }
 
     // Gen 1/2 : le nom du dresseur et le surnom ne font pas partie des données, on les ajoute à la suite.
     internal static byte[] Encode(PKM pk) => pk is GBPKML g

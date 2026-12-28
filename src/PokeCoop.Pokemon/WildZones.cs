@@ -95,7 +95,7 @@ public static class WildZones
     internal static WildZone? FromLog(IEnumerable<string> lines, int gen, string place)
     {
         // Un nom peut en commencer un autre : « Mt. Moon » et « Mt. Moon Square ». Le plus long qui convient l'emporte.
-        var names = Enumerable.Range(0, 256).Select(i => (Fr: GameData.Location(gen, i), En: GameData.Location(GameInfo.GetStrings("en"), gen, i, true))).Where(n => n.En.Length > 0).OrderByDescending(n => n.En.Length).ToArray();
+        var names = Enumerable.Range(0, 256).Select(i => (Fr: GameData.Location(gen, i), En: GameData.Location(GameData.Strings("en"), gen, i, true))).Where(n => n.En.Length > 0).OrderByDescending(n => n.En.Length).ToArray();
         var l = new List<(string, ushort, int, int)>(); bool wild = false; string? method = null;
         foreach (var line in lines)
         {

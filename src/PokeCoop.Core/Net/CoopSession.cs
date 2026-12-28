@@ -10,7 +10,9 @@ public sealed record ChatLine(DateTime Time, int From, string Name, string Text,
 public sealed record Presence(string Game, string CoreId, bool HasLink, bool InBattle, bool InOverworld, MapPosition? Pos, string Trainer, int Badges, int PlayMinutes,
     uint Avatar, int Look, bool CanWatch, bool CanTrack, bool Ready,
     /// <summary>Combat de dresseur à deux possible avec qui annonce la même chose ; null : jeu ou version qui ne sait pas faire.</summary>
-    string? Duo = null);
+    string? Duo = null,
+    /// <summary>Jeu dans lequel ce joueur peut être déplacé, ou donner sa position ; null : pas ici.</summary>
+    string? Travel = null);
 
 public sealed class Peer(Member member)
 {
@@ -41,6 +43,7 @@ public sealed class CoopSession : IDisposable
     public IChallengeEngine? Challenge { get; }
     public TeamControl? Team { get; }
     public PartnerLink? Duo { get; }
+    public TravelControl Travel { get; }
     public TrackerSnapshot? Snapshot { get; private set; }
     public SharingOptions Sharing { get; set; } = new();
     public IEnumerable<Peer> Peers => _peers.Values.OrderBy(p => p.Member.Id);
@@ -55,7 +58,7 @@ public sealed class CoopSession : IDisposable
     public event Action<ChallengeNotice>? Notice;
     public event Action? Changed, WatchUpdated, ChallengeChanged;
 
-    public CoopSession(EmulatorHost host, RoomClient? room, IGameTracker? tracker, IChallengeEngine? challenge, string romSha1, IDuoGame? duo = null)
+    public CoopSession(EmulatorHost host, RoomClient? room, IGameTracker? tracker, IChallengeEngine? challenge, string romSha1, IDuoGame? duo = null, ITravelGame? travel = null)
     {
         _host = host; Room = room; _tracker = tracker; Challenge = challenge;
         if (room != null)
@@ -67,6 +70,8 @@ public sealed class CoopSession : IDisposable
             else { Link = new LinkCable(room, host); Link.Notice += t => Notice?.Invoke(new(NoticeLevel.Info, t)); }
             if (duo != null && Shared == null) { Duo = new PartnerLink(room, duo, id => _peers.TryGetValue(id, out var p) ? p.Presence?.Duo : null); Duo.FirstFight += host.Backup; }
         }
+        // Partie partagée : une seule console pour tous, il n'y a personne à déplacer.
+        Travel = new TravelControl(room, Team, Shared == null ? travel : null, id => _peers.TryGetValue(id, out var p) ? p.Presence?.Travel : null, host.Backup); Travel.Notice += n => Notice?.Invoke(n);
         host.FrameDone += OnFrame; room?.Begin();
     }
 
@@ -134,6 +139,7 @@ public sealed class CoopSession : IDisposable
     public (float Dx, float Dy)? DirectionTo(Peer p) => Snapshot?.Position is { } me && p.Presence is { CanTrack: true, Pos: { } o } && me.World == o.World && me.MapId == o.MapId && me.MapGroup == o.MapGroup ? (o.X - me.X, o.Y - me.Y) : null;
 
     // ---- À chaque image, sur le fil d'émulation --------------------------------------------
+    public void BeforeFrame(LibretroCore core) => Travel.BeforeFrame(core, Snapshot?.Battle is { Result: BattleResult.None });
     void OnFrame(LibretroCore core, int[] pixels)
     {
         _frame++; var now = Environment.TickCount64;
@@ -196,7 +202,7 @@ public sealed class CoopSession : IDisposable
     {
         if (now - _lastPresenceAt < 66) return;
         var p = new Presence(GameTitle, _host.Options.Core.Id, core.HasNetpacket, s?.Battle is { Kind: not BattleKind.None }, s?.InOverworld ?? false, Shared == null && (Sharing.Track || s?.InOverworld == true) ? s?.Position : null,
-            s?.TrainerName ?? "", s?.Badges ?? 0, s?.PlayMinutes ?? 0, _avatarHash, Sharing.Look, Sharing.Watch && Shared == null, Sharing.Track && Shared == null, true, Duo?.GameId);
+            s?.TrainerName ?? "", s?.Badges ?? 0, s?.PlayMinutes ?? 0, _avatarHash, Sharing.Look, Sharing.Watch && Shared == null, Sharing.Track && Shared == null, true, Duo?.GameId, Travel.GameId);
         if (p == _lastPresence && now - _lastPresenceAt < 1000) return;
         _lastPresence = p; _lastPresenceAt = now; Room!.SendJson(Channel.Presence, p);
     }
@@ -268,7 +274,7 @@ public sealed class CoopSession : IDisposable
 
     public void Dispose()
     {
-        _host.FrameDone -= OnFrame; _host.Held = false; Duo?.Dispose(); Team?.Dispose(); Link?.Dispose(); Shared?.Dispose();
+        _host.FrameDone -= OnFrame; _host.Held = false; Travel.Dispose(); Duo?.Dispose(); Team?.Dispose(); Link?.Dispose(); Shared?.Dispose();
         if (Room != null) { Room.Received -= OnReceived; Room.Joined -= OnJoined; Room.Left -= OnLeft; Room.ConnectionChanged -= OnConnection; }
     }
 }

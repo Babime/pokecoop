@@ -247,6 +247,13 @@ public sealed class PlayView : Grid
         c.AskSpeed(v);
     }
     void Rally() { if (Session.Coop.Team is not { Current: null } t) return; t.AskRally(Session.Coop.Snapshot?.Position?.ZoneName ?? ""); }
+    /// <summary>Retour au dernier Centre Pokémon. La réponse du jeu (parti, occupé, en combat) arrive par les messages habituels.</summary>
+    async Task Unstuck()
+    {
+        if (Session.Coop.Snapshot?.Battle is { Result: BattleResult.None }) { await MainWindow.Current.Ask("Unstuck", "Impossible pendant un combat. Termine-le d'abord.", "Fermer"); return; }
+        if (await MainWindow.Current.Ask("Revenir au dernier Centre Pokémon ?", "Tu seras déplacé dans le dernier Centre Pokémon, sans soin et sans perdre d'argent. Une copie de secours de ta sauvegarde est faite avant.", "Rester ici", "Revenir") != 1 || _closed) return;
+        if (_menu.Visibility == Visibility.Visible) ToggleMenu(); Session.Coop.Travel.Unstuck();
+    }
     bool Asked => Session.Coop.Team is { Asked: true } || Session.Coop.Duo is { Question.Kind: not PartnerQuestion.None };
     /// <summary>Répond à la question affichée : celle du salon d'abord, puis celle du partenaire.</summary>
     bool Reply(bool yes)
@@ -300,7 +307,7 @@ public sealed class PlayView : Grid
         if (b.Voters.Contains(me) && !b.Yes.Contains(me)) acts.Children.Add(Say(rally ? "Je suis prêt (F6)" : "Oui (F6)", () => t.Answer(true), "Main"));
         if (t.Asked) acts.Children.Add(Say(rally ? "Pas encore (F7)" : "Non (F7)", () => t.Answer(false), "Card")); if (mine) acts.Children.Add(Say("Annuler", t.Cancel, "Card"));
         var title = rally ? $"{(mine ? "Tu proposes" : Name(b.From) + " propose")} de se retrouver{(b.Place != "" ? " : " + Names.Place(b.Place) : "")}" : $"{(mine ? "Tu proposes" : Name(b.From) + " propose")} la vitesse ×{b.Speed:0.#}";
-        _ask.Child = Ui.Frame(Ui.V(7, Ui.T(title, 21, align: TextAlignment.Center), Ui.T(rally ? "On part quand tout le monde est prêt." : "Il faut l'accord de tout le monde.", 16, Ui.Muted, align: TextAlignment.Center), who, acts), t.Asked ? Ui.Yellow : Ui.Blue, pad: new(16, 8, 16, 10));
+        _ask.Child = Ui.Frame(Ui.V(7, Ui.T(title, 21, align: TextAlignment.Center), Ui.T(rally ? Session.Coop.Travel.Supported ? mine ? "Quand tout le monde est prêt, les autres arrivent sur ta case." : $"Quand tout le monde est prêt, tu arrives à côté de {Name(b.From)}, où que ce soit." : "On part quand tout le monde est prêt." : "Il faut l'accord de tout le monde.", 16, Ui.Muted, align: TextAlignment.Center), who, acts), t.Asked ? Ui.Yellow : Ui.Blue, pad: new(16, 8, 16, 10));
         _ask.Tag = b.Id; _ask.Visibility = Visibility.Visible; if (old != b.Id && t.Asked) Sounds.Alert();
     });
     void Step(int d)
@@ -610,7 +617,7 @@ public sealed class PlayView : Grid
         if (Session.Coop.Duo is { Partner: >= 0 }) Item("duo", "PARTENAIRE", DuoMenu, "");
         if (Session.Coop.Team is { } tc)
         {
-            Item("etoile", "RASSEMBLEMENT", () => Now(() => { ToggleMenu(); Rally(); }), "Propose de se retrouver ici avant une étape importante : on part quand tout le monde est prêt (F4).");
+            Item("etoile", "RASSEMBLEMENT", () => Now(() => { ToggleMenu(); Rally(); }), Session.Coop.Travel.Supported ? "Propose de se retrouver ici : quand tout le monde est prêt, les autres arrivent sur ta case (F4)." : "Propose de se retrouver ici avant une étape importante : on part quand tout le monde est prêt (F4). Ici, le jeu ne déplace personne.");
             if (Session.Room!.IsHost) Item("jouer", "VITESSE DU SALON", async () =>
             {
                 var k = await w.Pick("Accéléré du salon", CoopPage.Speeds.Select(x => x.Item2).ToList(), Array.FindIndex(CoopPage.Speeds, x => x.Item1 == tc.Rule)); if (k < 0) return; var rule = CoopPage.Speeds[k].Item1; int top = tc.Top;
@@ -618,6 +625,8 @@ public sealed class PlayView : Grid
                 tc.SetRule(rule, top); if (rule is SpeedRule.Free or SpeedRule.Off) { _speed = 1; Session.Host.Speed = 1; }
             }, "Au vote, libre, décidée par chacun ou coupée. Change pour tout le monde.");
         }
+        if (Session.TravelReason is { } fixedHere) { Item("retour", "UNSTUCK : INDISPONIBLE", () => Now(() => help.Text = fixedHere), fixedHere); ((Button)o.Children[^1]).Opacity = 0.65; }
+        else Item("retour", "UNSTUCK", Unstuck, "Bloqué ? Ramène au dernier Centre Pokémon, comme après un K.O., mais sans soin ni argent perdu.");
         Item("coeur", "ÉQUIPE", () => Now(() => { _side.Visibility = Visibility.Visible; _tab = "equipe"; _partyOf = -1; ToggleMenu(); RefreshSide(); }), "Montre ton équipe dans le panneau de droite.");
         var xpLabel = !Session.ExperienceSupported ? "INDISPONIBLE" : Session.MultiXp == 0 ? "OFF" : $"{Session.MultiXp} %";
         Item("etoile", $"MULTIXP · {xpLabel}", ExperienceMenu, Session.LevelCapNotice ?? "Règle la part d'expérience des équipiers en réserve.");
@@ -638,7 +647,7 @@ public sealed class PlayView : Grid
         Item("ecran", "CAPTURE D'ÉCRAN", () => Now(() => { Shot(); ToggleMenu(); }), "Enregistre l'image du jeu (F12).");
         Item("reglages", "RÉGLAGES", async () => { var p = new SettingsPage(); await w.Sheet("Réglages", _ => { p.Height = 480; p.Refresh(); return p; }, 960); LoadKeys(); Session.ApplySharing(); }, "Commandes, image, son et partage.");
         Item("quitter", "ÉCRAN TITRE", async () => { if (!Session.Online || await w.Ask("Quitter le salon ?", Session.Room!.IsHost && Session.Room.Members.Count > 1 ? "Tu es l'hôte. Si le salon est hébergé sur ton PC, il se ferme pour tout le monde. Chacun garde sa progression." : "Ta progression est enregistrée.", "Quitter", "Rester") == 0) await w.StopPlay(); }, "Quitte ce monde. Ta progression est enregistrée automatiquement.");
-        if (o.Children.Count > 11) foreach (Button b in o.Children) b.Height = 38;
+        if (o.Children.Count > 11) foreach (Button b in o.Children) b.Height = Math.Min(38, 612.0 / o.Children.Count);
         var foot = Ui.T($"{host.CoreVersion} · {host.MeasuredFps:0} images/s · {host.FrameMs:0.0} ms par image{(Session.Room is { } r ? $" · {r.LatencyMs} ms" : "")}", 14, Ui.Muted, true);
         _menu.Children.Clear(); _menu.Children.Add(new Border { Background = Ui.Hex("#A0080C1A") }); var p2 = Ui.Panel(Session.Run?.Name ?? new World(Session.Game, null).Name, "globe", Ui.V(8, o, new Border { Background = Ui.NavyDark, Padding = new(12, 8, 12, 8), MinHeight = 62, Child = help }, foot.M(6, 0, 6, 4)), pad: new(0, 8, 0, 4)); p2.Width = 350; p2.HorizontalAlignment = HorizontalAlignment.Left; p2.VerticalAlignment = VerticalAlignment.Center; p2.Margin = new(40, 0, 0, 0); _menu.Children.Add(p2);
         Dispatcher.BeginInvoke(() => o.Children[0].Focus(), DispatcherPriority.Loaded);
