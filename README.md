@@ -124,6 +124,7 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 
 ## Limites connues
 
+- **Musique à vitesse normale** (**Réglages → Son**, activé au départ) : marche sur DS avec DeSmuME et sur les jeux GBA qui utilisent le lecteur de musique habituel de Pokémon. Avec melonDS, sur Game Boy et en partie partagée, le son suit la vitesse du jeu. Sur DS, un passage qui attend la fin d'un jingle est moins accéléré. Sur GBA, le son est un peu moins net et les bruitages restent rapides.
 - L'efficacité des attaques n'existe pas sur Game Boy et Game Boy Color.
 - Hors de la couverture décrite ci-dessus, la limite de niveau reste indicative. Les règles sur les objets en combat et les duels donnent des indications. Pour afficher une limite sur un hack, écris la liste des niveaux.
 - Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune et le MultiXP choisi par l'hôte.
