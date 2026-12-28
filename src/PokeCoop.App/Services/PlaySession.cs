@@ -13,7 +13,7 @@ namespace PokeCoop.App.Services;
 
 public sealed record HostRequest(string Name, RoomMode Mode, RoomAccess Listing, HostAccess Access, RandomizerPlan Plan, ChallengeRules Challenge,
     /// <summary>Course nouvelle ou reprise ; null : rien à retrouver la prochaine fois.</summary>
-    RunEntry? Run = null, SpeedRule Speed = SpeedRule.Free, int TopSpeed = 4, int MultiXp = PlaySession.OwnShare);
+    RunEntry? Run = null, SpeedRule Speed = SpeedRule.Free, int TopSpeed = 4, int MultiXp = PlaySession.OwnShare, bool SameSpeed = false);
 
 /// <summary>Une partie en cours, seule ou en salon : le jeu, le réseau et le suivi, avec une seule fermeture pour tout.</summary>
 public sealed class PlaySession : IAsyncDisposable
@@ -90,7 +90,7 @@ public sealed class PlaySession : IAsyncDisposable
             }
             await Mixes.Ready(g, status, progress, ct); status.Report("Démarrage du jeu…");
             await s.Boot(true, r.Mode, true, false);
-            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current, Seats: Seats.Open(set.PlayerId, r.Run?.Seats));
+            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current, Seats: Seats.Open(set.PlayerId, r.Run?.Seats), SameSpeed: r.SameSpeed);
             status.Report("Ouverture du salon…");
             s.Room = await RoomClient.CreateAsync(local, info, set.PlayerId, set.PlayerName, ct);
             s.Invite = new Invite(shared, s.Room.Room).ToString(); s.Attach(s.Room, r.Challenge); s.KeepRun(); return s;
@@ -127,8 +127,8 @@ public sealed class PlaySession : IAsyncDisposable
     {
         if (info.Mode != RoomMode.SharedWorld || !RunEntry.ValidId(info.RunId)) return null;
         // Une course ne change pas de sauvegarde en route, même si l'hôte annonce autre chose.
-        if (g.Runs.FirstOrDefault(r => r.Id == info.RunId) is { } known) { known.Rules = info.Challenge; known.Speed = info.Speed; known.TopSpeed = info.TopSpeed; known.MultiXp = info.MultiXp; return known; }
-        return new() { Id = info.RunId, Name = Wire.CleanName(info.Name, 40, "Course"), Rules = info.Challenge, OwnSave = info.OwnSave, Plan = info.Randomizer, Speed = info.Speed, TopSpeed = info.TopSpeed, MultiXp = info.MultiXp };
+        if (g.Runs.FirstOrDefault(r => r.Id == info.RunId) is { } known) { known.Rules = info.Challenge; known.Speed = info.Speed; known.TopSpeed = info.TopSpeed; known.MultiXp = info.MultiXp; known.SameSpeed = info.SameSpeed; return known; }
+        return new() { Id = info.RunId, Name = Wire.CleanName(info.Name, 40, "Course"), Rules = info.Challenge, OwnSave = info.OwnSave, Plan = info.Randomizer, Speed = info.Speed, TopSpeed = info.TopSpeed, MultiXp = info.MultiXp, SameSpeed = info.SameSpeed };
     }
     void KeepRun()
     {
@@ -219,6 +219,7 @@ public sealed class PlaySession : IAsyncDisposable
     public void Tick()
     {
         Audio.Volume = AppState.Settings.Volume; Host.SteadyMusic = AppState.Settings.SteadyMusic; Coop?.Team?.Tick(); KeepSeats();
+        Coop?.Balance();
         if (_challenge != null && DateTime.Now.Second % 5 == 0) SaveChallenge();
         if (Coop?.Link is not { Supported: true } link || Room == null) { CableNote = null; return; }
         var same = Coop.Peers.Where(p => p.Presence is { HasLink: true } pr && pr.CoreId == Host.Options.Core.Id).Select(p => p.Member.Id).ToArray();
@@ -238,7 +239,7 @@ public sealed class PlaySession : IAsyncDisposable
     {
         if (Run != null && Host != null)
         {
-            Run.LastPlayed = DateTime.Now; Run.PlaySeconds += (DateTime.Now - _started).TotalSeconds; if (Room is { } room) Run.MultiXp = room.Info.MultiXp; if (Room is { IsHost: true } h) { Run.Speed = h.Info.Speed; Run.TopSpeed = h.Info.TopSpeed; }
+            Run.LastPlayed = DateTime.Now; Run.PlaySeconds += (DateTime.Now - _started).TotalSeconds; if (Room is { } room) Run.MultiXp = room.Info.MultiXp; if (Room is { IsHost: true } h) { Run.Speed = h.Info.Speed; Run.TopSpeed = h.Info.TopSpeed; Run.SameSpeed = h.Info.SameSpeed; }
             if (Coop?.Snapshot is { SaveLoaded: true } rs) { Run.LastPlace = rs.Position?.ZoneName ?? Run.LastPlace; Run.Badges = rs.Badges; Run.Party = [.. rs.Party]; }
             try { if (_challenge?.Status(AppState.Settings.PlayerId) is { } st) { Run.Falls = st.Falls; Run.Over = st.Over; } } catch (InvalidOperationException e) { AppState.Log("[défi] " + e.Message); }
         }

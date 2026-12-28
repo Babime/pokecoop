@@ -22,6 +22,7 @@ public sealed class PlayView : Grid
     readonly Border _side = new() { Width = 344, Margin = new(0, 8, 8, 8) }; readonly Grid _menu = new() { Visibility = Visibility.Collapsed }; readonly StackPanel _feed = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(12), IsHitTestVisible = false, MaxWidth = 460 };
     readonly Border _status = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed }; readonly PixelText _statusText = Ui.T("", 24); readonly Border _hud = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(10), Visibility = Visibility.Collapsed, IsHitTestVisible = false }; readonly PixelText _hudText = Ui.T("", 20, Ui.Yellow);
     readonly Border _timer = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(10), Visibility = Visibility.Collapsed, IsHitTestVisible = false }; readonly PixelText _timerText = Ui.T("", 20);
+    readonly Border _pace = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(10), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     readonly Border _watch = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(10), Visibility = Visibility.Collapsed }; readonly Image _watchImage = new() { Width = 340, Stretch = Stretch.Uniform }; WriteableBitmap? _watchBitmap;
     readonly Border _ask = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(12), Visibility = Visibility.Collapsed };
     readonly Border _effects = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false }; readonly MoveLayer _moves; (Matchup? M, bool Side, FoeSheet Show, bool English, bool Icons) _shown; int _moveButtons; bool _moveMenuSeen, _nativeDs, _iconsAsked;
@@ -42,9 +43,9 @@ public sealed class PlayView : Grid
         Session = s; _tags = new(_screen, s) { IsHitTestVisible = false }; _moves = new(_screen) { IsHitTestVisible = false }; _moveMenuSeen = MoveMenu.Known(s.Game.GameCode); Focusable = true; FocusVisualStyle = null; Background = Brushes.Black; _tab = s.Online ? "coop" : "equipe";
         ColumnDefinitions.Add(new()); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         RenderOptions.SetBitmapScalingMode(_watchImage, BitmapScalingMode.NearestNeighbor); _watch.Child = Ui.Frame(_watchImage, Ui.Green); _status.Child = Ui.Frame(_statusText, pad: new(24, 12, 24, 12)); _hud.Child = new Border { Background = Ui.Hex("#B00B1226"), Padding = new(10, 4, 10, 4), Child = _hudText }; _timer.Child = new Border { Background = Ui.Hex("#B00B1226"), Padding = new(10, 4, 10, 4), Child = _timerText };
-        foreach (var e in new FrameworkElement[] { _side, _menu, _feed, _status, _hud, _timer, _watch, _ask, _effects }) e.LayoutTransform = _scale;
+        foreach (var e in new FrameworkElement[] { _side, _menu, _feed, _status, _hud, _timer, _pace, _watch, _ask, _effects }) e.LayoutTransform = _scale;
         _chatScroll = Ui.Scroll(_chatLines); _say = Ui.Field("", null, "Écris un message, puis Entrée.", 300); _say.FontSize = 17; _say.Name("Message"); _say.PreviewKeyDown += (_, e) => { if (e.Key == Key.Return) { Session.Coop.Say(_say.Text); _say.Clear(); Focus(); e.Handled = true; } else if (e.Key is Key.Escape or Key.Tab) { Focus(); e.Handled = true; } };
-        foreach (var e in new UIElement[] { _screen, _tags, _moves, _effects, _feed, _watch, _hud, _timer, _ask, _status }) Children.Add(e); Children.Add(_side.At(0, 1)); Children.Add(_menu.At(0, 0, 1, 2));
+        foreach (var e in new UIElement[] { _screen, _tags, _moves, _effects, _feed, _watch, _hud, _timer, _pace, _ask, _status }) Children.Add(e); Children.Add(_side.At(0, 1)); Children.Add(_menu.At(0, 0, 1, 2));
         _side.Visibility = s.Online && AppState.Settings.ShowPanel ? Visibility.Visible : Visibility.Collapsed;
         LoadKeys(); s.Host.Input = Input; s.Host.FrameDone += OnFrame; s.Host.Crashed += OnCrash; s.Coop.Chat += OnChat; s.Coop.Notice += OnNotice; s.Coop.Changed += Dirty; s.Coop.ChallengeChanged += Dirty; s.Coop.WatchUpdated += OnWatch;
         if (s.Coop.Duo != null) s.Coop.Duo.Changed += OnDuo; if (s.Coop.Team is { } team) { team.Changed += OnTeam; OnTeam(); }
@@ -95,9 +96,25 @@ public sealed class PlayView : Grid
         catch (Exception e) when (e is OperationCanceledException or InvalidOperationException) { }
     }
     void Hud(string t, int ms = 1400) { _hudText.Text = t; _hud.Visibility = Visibility.Visible; _hudUntil = Environment.TickCount64 + ms; }
+    /// <summary>En accéléré : la vitesse demandée, celle que ce PC tient vraiment et, si le salon attend quelqu'un, qui.</summary>
+    void ShowPace()
+    {
+        var limit = Session.Coop.Team?.Limit ?? default; var slowest = limit.Player == Session.Room?.Me ? "" : Session.Coop.Peers.FirstOrDefault(p => p.Member.Id == limit.Player)?.Member.Name;
+        var text = PaceText(Session.Host.Reading, slowest); _pace.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible; if (text == null || Equals(_pace.Tag, text)) return;
+        _pace.Tag = text; _pace.Child = new Border { Background = Ui.Hex("#B00B1226"), Padding = new(10, 4, 10, 4), Child = Ui.T(text, 20, Session.Host.Reading.Late ? Ui.Yellow : null) };
+    }
+    /// <param name="slowest">Le joueur qui donne le rythme ; vide : celui qui regarde l'écran.</param>
+    /// <returns>Null à vitesse normale.</returns>
+    internal static string? PaceText(SpeedReading r, string? slowest)
+    {
+        if (!r.Fast) return null; var text = r.Aimed <= 0 ? "Sans limite" : $"×{r.Aimed:0.##}";
+        if (r.Late || r.Aimed <= 0 && r.Real > 0) text += $" · réel ×{r.Real:0.0}";
+        return r.Aimed != r.Wanted ? text + (slowest == "" ? " · à ton rythme" : $" · au rythme de {slowest ?? "chacun"}") : text;
+    }
     void Second()
     {
         Session.Tick(); _timer.Visibility = AppState.Settings.ShowTimer && _watch.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed; if (AppState.Settings.ShowTimer) { var pt = Session.PlayTime; _timerText.Text = $"{(int)pt.TotalHours}:{pt.Minutes:00}:{pt.Seconds:00}"; }
+        ShowPace();
         var st = Session.Coop.Shared?.Status ?? (Session.Room is { Connected: false } ? "Connexion perdue, nouvelle tentative…" : null);
         _status.Visibility = st == null ? Visibility.Collapsed : Visibility.Visible; if (st != null) _statusText.Text = st;
         foreach (var f in _feed.Children.OfType<FrameworkElement>().Where(f => f.Tag is long t && t < Environment.TickCount64).ToList()) _feed.Children.Remove(f);
@@ -381,8 +398,9 @@ public sealed class PlayView : Grid
     FrameworkElement PlayersTab()
     {
         var list = _playersHost ?? new StackPanel(); list.Children.Clear(); var room = Session.Room!; var c = Session.Coop; var sh = c.Shared;
-        list.Children.Add(PlayerCard(room.Me, AppState.Settings.PlayerName + " (moi)", AppState.Settings.Look, Names.Place(c.Snapshot?.Position?.ZoneName), null));
-        foreach (var p in c.Peers) list.Children.Add(PlayerCard(p.Member.Id, p.Member.Name, p.Presence?.Look ?? 0, p.Presence is not { } pr ? "Se prépare…" : c.Shared != null ? "Joue avec toi" : pr.InBattle ? "En combat" : pr.Pos?.ZoneName is { Length: > 0 } z ? Names.Place(z) : pr.Game, p));
+        static string At(string place, double speed) => speed <= 0 ? place : place == "" ? $"×{speed:0.0}" : $"×{speed:0.0} · {place}";
+        list.Children.Add(PlayerCard(room.Me, AppState.Settings.PlayerName + " (moi)", AppState.Settings.Look, At(Names.Place(c.Snapshot?.Position?.ZoneName), Session.Host.Reading.Fast ? Session.Host.Reading.Real : 0), null));
+        foreach (var p in c.Peers) list.Children.Add(PlayerCard(p.Member.Id, p.Member.Name, p.Presence?.Look ?? 0, p.Presence is not { } pr ? "Se prépare…" : c.Shared != null ? "Joue avec toi" : At(pr.InBattle ? "En combat" : pr.Pos?.ZoneName is { Length: > 0 } z ? Names.Place(z) : pr.Game, pr.Speed), p));
         if (Session.CableNote is { } n) list.Children.Add(Ui.H(8, Ui.Icon("cable", 1.6), Ui.T(n, 16, Ui.Muted)).M(6, 6, 0, 2));
         if (sh != null) list.Children.Add(Ui.T($"Partie partagée · {(sh.Hand < 0 ? "tout le monde joue" : (room.Members.FirstOrDefault(m => m.Id == sh.Hand)?.Name ?? "?") + " a la manette")} · délai {sh.Delay * 16.7:0} ms", 15, Ui.Muted, true).M(6, 6, 0, 2));
         if (_playersHost != null && _tab == "coop" && _tabBody.Content is Grid old && old.Children.Contains(list)) return old;
@@ -620,9 +638,10 @@ public sealed class PlayView : Grid
             Item("etoile", "RASSEMBLEMENT", () => Now(() => { ToggleMenu(); Rally(); }), Session.Coop.Travel.Supported ? "Propose de se retrouver ici : quand tout le monde est prêt, les autres arrivent sur ta case (F4)." : "Propose de se retrouver ici avant une étape importante : on part quand tout le monde est prêt (F4). Ici, le jeu ne déplace personne.");
             if (Session.Room!.IsHost) Item("jouer", "VITESSE DU SALON", async () =>
             {
-                var k = await w.Pick("Accéléré du salon", CoopPage.Speeds.Select(x => x.Item2).ToList(), Array.FindIndex(CoopPage.Speeds, x => x.Item1 == tc.Rule)); if (k < 0) return; var rule = CoopPage.Speeds[k].Item1; int top = tc.Top;
+                var k = await w.Pick("Accéléré du salon", CoopPage.Speeds.Select(x => x.Item2).ToList(), Array.FindIndex(CoopPage.Speeds, x => x.Item1 == tc.Rule)); if (k < 0) return; var rule = CoopPage.Speeds[k].Item1; int top = tc.Top; bool same = tc.Same;
                 if (rule is SpeedRule.Vote or SpeedRule.Direct) { var n = await w.Pick("Vitesse la plus haute", ["×2", "×3", "×4"], top - 2); if (n < 0) return; top = n + 2; }
-                tc.SetRule(rule, top); if (rule is SpeedRule.Free or SpeedRule.Off) { _speed = 1; Session.Host.Speed = 1; }
+                if (rule is SpeedRule.Vote or SpeedRule.Direct && !Shared) { var m = await w.Pick("Même vitesse pour tous ?", ["Non : chacun va aussi vite que son PC le permet", "Oui : au rythme du PC le plus lent"], same ? 1 : 0, CoopPage.SameSpeedHelp); if (m < 0) return; same = m == 1; }
+                tc.SetRule(rule, top, same); if (rule is SpeedRule.Free or SpeedRule.Off) { _speed = 1; Session.Host.Speed = 1; }
             }, "Au vote, libre, décidée par chacun ou coupée. Change pour tout le monde.");
         }
         if (Session.TravelReason is { } fixedHere) { Item("retour", "UNSTUCK : INDISPONIBLE", () => Now(() => help.Text = fixedHere), fixedHere); ((Button)o.Children[^1]).Opacity = 0.65; }

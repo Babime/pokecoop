@@ -62,6 +62,8 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
     public ReadOnlySpan<short> Audio => _audio.AsSpan(0, AudioCount);
     int AudioCount;
     public long FrameCount { get; private set; }
+    /// <summary>Le dernier appel à <see cref="Run"/> a dessiné une image. Sinon, <see cref="Frame"/> montre encore la précédente.</summary>
+    public bool Drew { get; private set; }
     VirtualClock? _clock; double _clockStart; long _clockFrames;
     /// <summary>Heure locale vue par le jeu, en secondes depuis 1970. L'affecter fait passer le moteur sur une horloge qui avance avec les images.</summary>
     public double Clock
@@ -160,7 +162,7 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
     public void Run(InputState input)
     {
         if (!_loaded) return;
-        _input = input; AudioCount = 0;
+        _input = input; AudioCount = 0; Drew = false;
         if (NetActive && _netPoll != 0) ((delegate* unmanaged[Cdecl]<void>)_netPoll)();
         ((delegate* unmanaged[Cdecl]<void>)Sym("retro_run"))();
         FrameCount++; _clockFrames++;
@@ -336,7 +338,7 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
                 }
             }
         }
-        Width = width; Height = height;
+        Width = width; Height = height; Drew = true;
     }
 
     void OnAudio(short l, short r) { Ensure(2); _audio[AudioCount++] = l; _audio[AudioCount++] = r; }

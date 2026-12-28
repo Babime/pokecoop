@@ -65,6 +65,8 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 ## Décider ensemble
 
 - **Accéléré** : au vote (réglage de départ), décidé par n'importe qui, chacun la sienne, ou coupé. Au vote, un seul « non », un silence de 20 secondes ou un départ garde la vitesse ; revenir à ×1 ne demande l'avis de personne. L'hôte peut changer la règle en jeu. Avec une vitesse commune, le câble link se joue toujours à ×1.
+- **Même vitesse pour tous** : avec une vitesse commune, le salon peut se caler sur le PC le plus lent, pour que personne ne prenne d'avance. Coupé au départ : chacun va alors aussi vite que son PC le permet.
+- **Vitesse réelle** : en accéléré, le bas de l'écran montre la vitesse visée et, si ton PC ne suit pas, celle qu'il tient vraiment (« ×3 · réel ×2,4 »). L'onglet **Joueurs** montre celle de chacun.
 - **Rassemblement** (F4) : propose de se retrouver là où tu es. Quand tout le monde est prêt, les autres arrivent sur ta case, où qu'elle soit : ville, route, grotte, intérieur, sur l'eau.
 
 ### Rassemblement et Unstuck
@@ -148,7 +150,7 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 - Hors de la couverture décrite ci-dessus, la limite de niveau reste indicative. Les règles sur les objets en combat et les duels donnent des indications. Pour afficher une limite sur un hack, écris la liste des niveaux.
 - Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune, le MultiXP choisi par l'hôte et les déplacements du Rassemblement, et compte autrement les pertes et les ratés.
 - Unstuck ne peut pas interrompre une scène bloquée : si le jeu ne rend plus la main, recharge un état ou ta dernière sauvegarde.
-- Combats à deux : Pokémon Émeraude en français seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
+- Combats à deux : Pokémon Émeraude en français et Pokémon Noir 2 en anglais seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
 - Les hacks qui déplacent beaucoup de données peuvent n'être reconnus qu'en partie. Le jeu et la partie partagée marchent quand même.
 - Le randomizer (Universal Pokémon Randomizer FVX) lit surtout les ROM d'origine ; beaucoup de hacks, dont Radical Red, sont refusés.
 - Radical Red : les échanges par câble marchent. Un combat entre joueurs se joue jusqu'au dernier K.O., mais se bloque ensuite : il faut redémarrer le jeu (la sauvegarde d'avant le combat reste bonne). Son « Minimal Grinding Mode » cache les hôtesses du club, donc empêche échanges et combats.

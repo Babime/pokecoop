@@ -13,7 +13,7 @@ public sealed class CoopPage : Page
     public override string Menu => "coop";
     public override string Hint => "Crée un salon et envoie le code, ou colle celui d'un ami. Jusqu'à 8 joueurs.";
     GameEntry? _game; string _name; RoomMode _mode = RoomMode.SharedWorld; HostAccess _access; RoomAccess _listing = RoomAccess.Invite; ChallengeRules _rules = new(); string _code = "";
-    bool _mix, _same = true, _own; RunEntry? _run; SpeedRule _speed = SpeedRule.Vote; int _top = 3, _multiXp = PlaySession.OwnShare; RandomizerEditor _ed = new(AppState.Settings.LastRandomizer); string _seed = Seeds.New().ToString();
+    bool _mix, _same = true, _own, _sameSpeed; RunEntry? _run; SpeedRule _speed = SpeedRule.Vote; int _top = 3, _multiXp = PlaySession.OwnShare; RandomizerEditor _ed = new(AppState.Settings.LastRandomizer); string _seed = Seeds.New().ToString();
 
     public CoopPage(GameEntry? g = null, RunEntry? run = null)
     {
@@ -21,7 +21,7 @@ public sealed class CoopPage : Page
         try { if (Invite.TryParse(AppState.Paste(), out var i)) _code = i.ToString(); } catch (System.Runtime.InteropServices.COMException) { }
     }
     /// <summary>Reprend une course : ses règles et sa sauvegarde ne changent plus.</summary>
-    void Take(RunEntry? r) { _run = r; if (r == null) return; _mode = RoomMode.SharedWorld; _name = r.Name; _rules = r.Rules; _own = r.OwnSave; _speed = r.Speed; _top = r.TopSpeed; _multiXp = r.MultiXp; }
+    void Take(RunEntry? r) { _run = r; if (r == null) return; _mode = RoomMode.SharedWorld; _name = r.Name; _rules = r.Rules; _own = r.OwnSave; _speed = r.Speed; _top = r.TopSpeed; _sameSpeed = r.SameSpeed; _multiXp = r.MultiXp; }
     async Task PickRun()
     {
         var l = Family().OrderByDescending(x => x.Run.LastPlayed).ToList(); var k = await MainWindow.Current.Pick("Quel monde ?", ["Nouveau", .. l.Select(x => $"{x.Run.Name} — {ChallengeEditor.Describe(x.Run.Rules)}{(x.Game.Randomized ? ", mélangé" : "")}{(x.Run.LastPlayed == default ? "" : $", {x.Run.LastPlayed:d MMMM}")}")], _run == null ? 0 : l.FindIndex(x => x.Run == _run) + 1, "Un monde repris garde son tableau, ses règles et sa sauvegarde.");
@@ -37,7 +37,7 @@ public sealed class CoopPage : Page
     async Task PickPreset()
     {
         List<GamePreset> l = [.. AppState.Presets.List().Select(p => p.Preset), .. GameModels.All.Where(m => m.Name != GameModels.Mono)]; var k = await MainWindow.Current.Pick("Quel preset ?", [.. l.Select(p => $"{p.Name} — {(p.Text != "" ? p.Text : NewWorldPage.Brief(p))}")], -1, "Remplace le défi, le mélange et la vitesse ci-dessous."); if (k < 0) return;
-        var x = l[k]; _preset = x.Name; _rules = x.Rules; _speed = x.Speed; _top = x.TopSpeed; _mix = x.Mix != null; _same = x.SameMixForAll; if (x.Mix != null) _ed = new(x.Mix.ToJson()); _seed = (x.Seed ?? Seeds.New()).ToString(); Refresh();
+        var x = l[k]; _preset = x.Name; _rules = x.Rules; _speed = x.Speed; _top = x.TopSpeed; _sameSpeed = x.SameSpeed; _mix = x.Mix != null; _same = x.SameMixForAll; if (x.Mix != null) _ed = new(x.Mix.ToJson()); _seed = (x.Seed ?? Seeds.New()).ToString(); Refresh();
         if (_mix && _game is { Randomized: true }) MainWindow.Current.Toast("Ce jeu est déjà mélangé : son mélange est gardé. Choisis le jeu d'origine pour utiliser celui du preset.", NoticeKind.Warn);
     }
     public override void Refresh()
@@ -66,6 +66,7 @@ public sealed class CoopPage : Page
         }
         o.Children.Add(Ui.Choice("Accéléré", Speeds, () => _speed, v => { _speed = v; Dispatcher.BeginInvoke(Refresh); }, _speed switch { SpeedRule.Vote => "Accélérer demande l'accord de tous. Revenir à la normale, jamais.", SpeedRule.Direct => "N'importe qui change la vitesse de tout le monde.", SpeedRule.Off => "Toujours à vitesse normale.", _ => _mode == RoomMode.SharedGame ? "L'hôte règle la vitesse." : "Chacun règle la sienne." }));
         if (_speed is SpeedRule.Vote or SpeedRule.Direct) o.Children.Add(Ui.Choice("Vitesse la plus haute", [(2, "×2"), (3, "×3"), (4, "×4")], () => _top, v => _top = v));
+        if (_speed is SpeedRule.Vote or SpeedRule.Direct && _mode == RoomMode.SharedWorld) o.Children.Add(Ui.Toggle("Même vitesse pour tous", () => _sameSpeed, v => _sameSpeed = v, SameSpeedHelp));
         if (_run != null) { }
         else if (_game is { Randomized: true }) o.Children.Add(Ui.Row("Randomizer", () => $"Graine {_game.Seed:X}", () => { w.Toast("Ce jeu est déjà mélangé : chaque ami recevra les mêmes réglages et la même graine, et fabriquera la même version chez lui."); return Task.CompletedTask; }));
         else
@@ -78,12 +79,13 @@ public sealed class CoopPage : Page
                 o.Children.Add(Ui.Row("Graine", () => _seed, async () => { var t = await w.Prompt("Graine", "Un nombre ou un mot. La même graine redonne le même mélange.", _seed, max: 24); if (!string.IsNullOrWhiteSpace(t)) _seed = t.Trim(); }));
             }
         }
-        if (_run == null && _mode == RoomMode.SharedWorld) o.Children.Add(Ui.Row("Garder ces réglages comme preset", () => "", () => PresetsPage.SaveAs(new() { Name = _name, Rules = _rules, Mix = _mix ? _ed.Settings.Clone() : null, SameMixForAll = _same, Speed = _speed, TopSpeed = _top }), "Pour rouvrir plus tard un salon pareil sans tout refaire."));
+        if (_run == null && _mode == RoomMode.SharedWorld) o.Children.Add(Ui.Row("Garder ces réglages comme preset", () => "", () => PresetsPage.SaveAs(new() { Name = _name, Rules = _rules, Mix = _mix ? _ed.Settings.Clone() : null, SameMixForAll = _same, Speed = _speed, TopSpeed = _top, SameSpeed = _sameSpeed }), "Pour rouvrir plus tard un salon pareil sans tout refaire."));
         var host = Ui.Panel("Créer un salon", "coop", Ui.G("*,Auto", "", Ui.Scroll(o).At(0), Ui.Btn("Ouvrir le salon", Host, "Lance le jeu et te donne le code à envoyer.", "Main", "coop", 25).At(1)));
         Content = Ui.G("Auto,*", "", join.At(0), host.M(0, 12).At(1));
     }
 
     public static readonly (SpeedRule, string)[] Speeds = [(SpeedRule.Vote, "Au vote"), (SpeedRule.Direct, "Tout le monde décide"), (SpeedRule.Free, "Chacun la sienne"), (SpeedRule.Off, "Coupé")];
+    public const string SameSpeedHelp = "En accéléré, le salon se cale sur le PC le plus lent : personne ne prend d'avance. Sinon, un PC qui ne tient pas la vitesse reste derrière.";
     static Task Locked() { MainWindow.Current.Toast("Un monde repris garde ses règles. Choisis un nouveau monde pour en changer."); return Task.CompletedTask; }
     static async Task<bool> NeedTools(bool tunnel, bool mix)
     {
@@ -110,8 +112,8 @@ public sealed class CoopPage : Page
         if (!await NeedTools(_access == HostAccess.Internet, plan.Enabled && (ready == null || Mixes.Absent(ready)))) return;
         var rules = _mode == RoomMode.SharedWorld ? _rules : new(); var run = _mode != RoomMode.SharedWorld ? null : _run ?? (_own || rules.Mode != ChallengeMode.None ? new RunEntry { Id = Guid.NewGuid().ToString("N"), Name = _name, Rules = rules, OwnSave = _own, Plan = plan } : null);
         int multiXp = _mode == RoomMode.SharedWorld ? _multiXp : PlaySession.OwnShare;
-        if (run != null) { run.Speed = _speed; run.TopSpeed = _top; run.MultiXp = multiXp; }
-        var req = new HostRequest(_name, _mode, _access == HostAccess.Relay ? _listing : RoomAccess.Invite, _access, plan, rules, run, _speed, _top, multiXp);
+        if (run != null) { run.Speed = _speed; run.TopSpeed = _top; run.SameSpeed = _sameSpeed; run.MultiXp = multiXp; }
+        var req = new HostRequest(_name, _mode, _access == HostAccess.Relay ? _listing : RoomAccess.Invite, _access, plan, rules, run, _speed, _top, multiXp, _sameSpeed);
         try
         {
             var ses = await w.Busy("Ouverture du salon", async (s, p, ct) => await PlaySession.Hosted(ready ?? (plan.Enabled ? await PlaySession.Randomized(original, Mine(plan), null, s, p, ct) : original), original, req, s, p, ct));
