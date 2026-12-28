@@ -42,6 +42,13 @@ public sealed class AppSettings
     public bool ShowTimer { get; set; }
     /// <summary>Effet des attaques en combat, d'après la table des types.</summary>
     public bool ShowMatchup { get; set; } = true;
+    /// <summary>Fiche de l'adversaire : chaque information se choisit à part.</summary>
+    public bool FoeTypes { get; set; } = true;
+    public bool FoeWeaknesses { get; set; } = true;
+    public bool FoeStats { get; set; }
+    public bool FoeEvolutions { get; set; }
+    /// <summary>Noms des Pokémon, des types et des lieux en anglais plutôt qu'en français.</summary>
+    public bool EnglishNames { get; set; }
     /// <summary>Tableau du défi : ne montre que les liens encore jouables.</summary>
     public bool HideBrokenLinks { get; set; }
     public bool TunnelConsent { get; set; }
@@ -216,7 +223,7 @@ public static class AppState
         LibretroCore.Log = Log;
         Settings = Read<AppSettings>("reglages.json") ?? new(); Library = Read<List<GameEntry>>("bibliotheque.json") ?? [];
         if (Settings.PlayerName == "") Settings.PlayerName = "Dresseur" + Random.Shared.Next(100, 999);
-        SaveSettings(); LibretroCore.Username = Settings.PlayerId[..Math.Min(10, Settings.PlayerId.Length)];
+        PokeCoop.Pokemon.Names.English = Settings.EnglishNames; SaveSettings(); LibretroCore.Username = Settings.PlayerId[..Math.Min(10, Settings.PlayerId.Length)];
     }
     static T? Read<T>(string name) where T : class
     {

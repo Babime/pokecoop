@@ -25,7 +25,7 @@ public sealed class HomePage : Page
         var land = Ui.Pic(PixelArt.Landscape(288, 60, DateTime.Now.DayOfYear + 7, DateTime.Now.TimeOfDay.TotalHours), 1); land.Width = land.Height = double.NaN; land.Stretch = Stretch.UniformToFill; scene.Children.Add(land);
         var team = Ui.H(10, Ui.Avatar(s.Look, 4)); team.HorizontalAlignment = HorizontalAlignment.Right; team.VerticalAlignment = VerticalAlignment.Bottom; team.Margin = new(0, 0, 90, 8); scene.Children.Add(team);
         var go = last == null ? null : Ui.Btn(last.Started ? "Continuer" : "Commencer", w.Continue, $"Lance « {last.Name} ».", "Main", "jouer", 26).M(-4, 10); if (go != null) { go.HorizontalAlignment = HorizontalAlignment.Left; go.Width = 230; }
-        scene.Children.Add(Ui.V(2, Ui.T(last == null ? s.PlayerName : last.LastPlace != "" ? last.LastPlace : last.Game.Title, 34), Ui.T(last == null ? (AppState.Library.Count == 0 ? "Ajoute un jeu pour commencer l'aventure." : "Crée ton premier monde.") : last.Party.Count > 0 ? $"Équipe : {string.Join(", ", last.Party.Take(3).Select(p => p.Nickname))}{(last.Party.Count > 3 ? "…" : "")}" : last.Started ? "Prêt pour la suite ?" : "Une nouvelle aventure t'attend.", 24, Ui.Yellow), go).M(16, 10));
+        scene.Children.Add(Ui.V(2, Ui.T(last == null ? s.PlayerName : last.LastPlace != "" ? Names.Place(last.LastPlace) : last.Game.Title, 34), Ui.T(last == null ? (AppState.Library.Count == 0 ? "Ajoute un jeu pour commencer l'aventure." : "Crée ton premier monde.") : last.Party.Count > 0 ? $"Équipe : {string.Join(", ", last.Party.Take(3).Select(p => Names.Mon(p.Nickname, p.SpeciesName, p.NationalDex)))}{(last.Party.Count > 3 ? "…" : "")}" : last.Started ? "Prêt pour la suite ?" : "Une nouvelle aventure t'attend.", 24, Ui.Yellow), go).M(16, 10));
         var right = last == null ? null : Ui.H(20, Ui.T("TEMPS", 16, Ui.Muted), Ui.T(last.PlayTimeText, 23).M(-12), last.Badges < 0 ? null : Ui.T("BADGES", 16, Ui.Muted), last.Badges < 0 ? null : Ui.T(last.Badges.ToString(), 23).M(-12));
         var banner = Ui.Panel(last?.Name ?? "BIENVENUE", "coeur", scene, right, green: true, pad: new(0));
 
@@ -61,7 +61,7 @@ public sealed class Library : Page
         RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.NearestNeighbor); pic.VerticalAlignment = VerticalAlignment.Center;
         var tags = Ui.H(8, Ui.T(g.SystemName, 16, Ui.Muted), g.Randomized ? Ui.T("RANDOMISÉ", 15, Ui.Hex("#C9A0FF")) : null, g.Challenge is { Mode: not ChallengeMode.None } ? Ui.T("NUZLOCKE", 15, Ui.Red) : null, g.Missing ? Ui.T("FICHIER ABSENT", 15, Ui.Red) : null);
         var b = Ui.Btn(Ui.G("", "Auto,*", new Border { BorderBrush = Ui.Outline, BorderThickness = new(2), Child = pic, VerticalAlignment = VerticalAlignment.Center }.At(0, 0), Ui.V(1, Ui.T(g.Title, 23), tags, Ui.T(g.PlayTimeText, 16, Ui.Muted)).M(12).At(0, 1)),
-            () => MainWindow.Current.Go(new GamePage(g)), $"{g.Title} — {g.SystemName}, {g.PlayTimeText.ToLower()}.{(g.LastPlace != "" ? " Dernier lieu : " + g.LastPlace + "." : "")}"); b.Name(g.Title); b.MinHeight = 98; return b;
+            () => MainWindow.Current.Go(new GamePage(g)), $"{g.Title} — {g.SystemName}, {g.PlayTimeText.ToLower()}.{(g.LastPlace != "" ? " Dernier lieu : " + Names.Place(g.LastPlace) + "." : "")}"); b.Name(g.Title); b.MinHeight = 98; return b;
     }
 
     public static Task Browse()
@@ -148,7 +148,7 @@ public sealed class GamePage(GameEntry g) : Page
         Add(Ui.Choice("Moteur d'émulation", [((string?)null, "Automatique (conseillé)"), .. CoreCatalog.For(g.System).Select(c => ((string?)c.Id, c.DisplayName))], () => g.CoreId, v => { g.CoreId = v; AppState.SaveLibrary(); }, "Automatique choisit le plus fidèle en solo, et celui qui gère le câble link en salon."));
         Title("MONDES DE CE JEU");
         Add(Ui.Row("Nouveau monde", () => "", () => { w.Go(new NewWorldPage(null, g)); return Task.CompletedTask; }, "Une aventure neuve sur ce jeu, avec sa propre sauvegarde. Celle d'ici ne bouge pas."));
-        foreach (var r in g.Runs.OrderByDescending(r => r.LastPlayed)) Add(Ui.Row(r.Name, () => $"{(r.Rules.Mode == ChallengeMode.None ? "Sans défi" : ChallengeEditor.Describe(r.Rules))}{(r.Badges > 0 ? $" · {r.Badges} badge{(r.Badges > 1 ? "s" : "")}" : "")}", () => { w.Go(new WorldsPage(new World(g, r).Key)); return Task.CompletedTask; }, $"{(r.OwnSave ? "Partie à part" : "Sur ta partie habituelle")}. {(r.LastPlayed == default ? "Pas encore commencé" : $"Dernière séance : {r.LastPlayed:d MMMM}")}{(r.LastPlace != "" ? ", " + r.LastPlace : "")}."));
+        foreach (var r in g.Runs.OrderByDescending(r => r.LastPlayed)) Add(Ui.Row(r.Name, () => $"{(r.Rules.Mode == ChallengeMode.None ? "Sans défi" : ChallengeEditor.Describe(r.Rules))}{(r.Badges > 0 ? $" · {r.Badges} badge{(r.Badges > 1 ? "s" : "")}" : "")}", () => { w.Go(new WorldsPage(new World(g, r).Key)); return Task.CompletedTask; }, $"{(r.OwnSave ? "Partie à part" : "Sur ta partie habituelle")}. {(r.LastPlayed == default ? "Pas encore commencé" : $"Dernière séance : {r.LastPlayed:d MMMM}")}{(r.LastPlace != "" ? ", " + Names.Place(r.LastPlace) : "")}."));
         Title("SAUVEGARDE");
         Add(Ui.Row("Importer une sauvegarde", () => ".sav, .dsv", async () => { await Library.ImportSave(g); Refresh(); }, "Continue une partie commencée ailleurs. L'ancienne est gardée en secours."));
         if (File.Exists(saves.SavPath))
@@ -171,7 +171,7 @@ public sealed class GamePage(GameEntry g) : Page
         var card = new Border { Background = Ui.Navy, BorderBrush = Ui.BlueDeep, BorderThickness = new(2), Padding = new(9, 4, 9, 5), Margin = new(0, 0, 0, 4) };
         if (p.Egg) { card.Child = Ui.T("Œuf", 18); return card; }
 
-        var name = Ui.T((p.Shiny ? "★ " : "") + (p.Nickname != "" ? p.Nickname : p.SpeciesName), 19, p.Hp == 0 ? Ui.Red : null);
+        var name = Ui.T((p.Shiny ? "★ " : "") + Names.Mon(p.Nickname, p.SpeciesName, p.NationalDex), 19, p.Hp == 0 ? Ui.Red : null);
         var level = Ui.T($"N.{p.Level}  {p.Hp}/{p.MaxHp}", 16, Ui.Muted);
         string values = p.IVs switch
         {
@@ -222,7 +222,7 @@ public static class ChallengeEditor
         if (r.Mode == ChallengeMode.None) return "Pas de défi : partie libre.";
         var l = new List<string> { r.Mode == ChallengeMode.SoulLink ? "Soul Link : une capture par zone, et vos captures sont liées. Si l'une tombe, l'autre aussi." : "Nuzlocke : une capture par zone, un Pokémon K.O. est perdu." };
         if (r.Lives > 0) l.Add(r.LivesFor == LivesScope.WholeTeam ? $"{r.Lives} vie{S(r.Lives)} pour toute l'équipe." : $"{r.Lives} vie{S(r.Lives)} chacun."); if (r.LevelCaps != "") l.Add("Limite de niveau jusqu'au prochain badge.");
-        if (r.OnlyType != "") l.Add($"Type {r.OnlyType} seulement."); if (r.NoLegendaries) l.Add("Pas de légendaire."); if (r.NoBattleItems) l.Add("Pas d'objet en combat (sur l'honneur)."); if (r.GymDuels) l.Add("Un duel entre vous après chaque arène."); if (r.EnforceDeaths) l.Add("Un Pokémon perdu ne se relève pas.");
+        if (r.OnlyType != "") l.Add($"Type {Names.Type(r.OnlyType)} seulement."); if (r.NoLegendaries) l.Add("Pas de légendaire."); if (r.NoBattleItems) l.Add("Pas d'objet en combat (sur l'honneur)."); if (r.GymDuels) l.Add("Un duel entre vous après chaque arène."); if (r.EnforceDeaths) l.Add("Un Pokémon perdu ne se relève pas.");
         return "• " + string.Join("\n• ", l);
     }
     public static async Task<ChallengeRules?> Edit(ChallengeRules r, bool room)
@@ -252,7 +252,7 @@ public static class ChallengeEditor
             o.Children.Add(Ui.Toggle("Doublons ignorés", () => r.DupesClause, v => r = r with { DupesClause = v }, "Croiser une espèce déjà capturée n'utilise pas la zone."));
             o.Children.Add(Ui.Toggle("Chromatiques libres", () => r.ShinyClause, v => r = r with { ShinyClause = v }, "Un chromatique peut toujours être capturé."));
             o.Children.Add(Ui.Toggle("Pas de légendaire", () => r.NoLegendaries, v => r = r with { NoLegendaries = v }, "Un légendaire croisé ne compte pas et n'utilise pas la zone."));
-            o.Children.Add(Ui.Row("Un seul type", () => r.OnlyType == "" ? "Non" : r.OnlyType, async () => { var k = await w.Pick("Type autorisé", ["Tous les types", .. ChallengeEngine.TypeNames], r.OnlyType == "" ? 0 : ChallengeEngine.TypeNames.ToList().IndexOf(r.OnlyType) + 1); if (k >= 0) r = r with { OnlyType = k == 0 ? "" : ChallengeEngine.TypeNames[k - 1] }; }, "Un Pokémon sauvage d'un autre type n'utilise pas la zone."));
+            o.Children.Add(Ui.Row("Un seul type", () => r.OnlyType == "" ? "Non" : Names.Type(r.OnlyType), async () => { var k = await w.Pick("Type autorisé", ["Tous les types", .. ChallengeEngine.TypeNames.Select(Names.Type)], r.OnlyType == "" ? 0 : ChallengeEngine.TypeNames.ToList().IndexOf(r.OnlyType) + 1); if (k >= 0) r = r with { OnlyType = k == 0 ? "" : ChallengeEngine.TypeNames[k - 1] }; }, "Un Pokémon sauvage d'un autre type n'utilise pas la zone."));
             Title("PERTES");
             o.Children.Add(Ui.Row("Vies", () => LivesText(r), async () => { var t = await w.Prompt("Vies", "Chaque Pokémon perdu coûte une vie. De 1 à 99, ou 0 pour jouer sans vies : le défi s'arrête alors quand toute l'équipe est tombée.", r.Lives.ToString(), max: 2); if (t == null) return; if (int.TryParse(t.Trim(), out var n) && n is >= 0 and <= 99) { r = r with { Lives = n }; Again(); } else w.Toast("Écris un nombre de 0 à 99.", NoticeKind.Warn); }));
             if (room && r.Lives > 0) o.Children.Add(Ui.Choice("Compteur de vies", [(LivesScope.EachPlayer, "Un par joueur"), (LivesScope.WholeTeam, "Commun")], () => r.LivesFor, v => { r = r with { LivesFor = v }; Again(); }, r.Mode == ChallengeMode.SoulLink ? "Commun : chaque Pokémon perdu compte, donc une paire liée coûte une vie par joueur." : "Commun : les pertes de tout le monde se cumulent."));

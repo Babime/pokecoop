@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using PokeCoop.App.Controls;
 using PokeCoop.App.Services;
+using PokeCoop.Pokemon;
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Net;
 using PokeCoop.Core.Pokemon;
@@ -41,12 +42,12 @@ public sealed class WorldsPage(string? selected = null) : Page
     /// <summary>Carte d'un monde, pour la liste et l'accueil.</summary>
     public static Button Line(World x)
     {
-        var b = Ui.Btn(Ui.G("", "Auto,*", Picture(x, 72, 54).At(0, 0), Ui.V(0, Ui.T(x.Name, 20), Ui.T(x.Name == x.Game.Title ? Day(x.LastPlayed) : $"{x.Game.Title} · {Day(x.LastPlayed)}", 15, Ui.Muted), Tags(x)).M(10).At(0, 1)), () => { }, $"{x.Name} — {x.Game.Title}, {x.PlayTimeText.ToLower()}.{(x.LastPlace != "" ? " Dernier lieu : " + x.LastPlace + "." : "")}"); b.Name(x.Name); b.MinHeight = 80; b.Padding = new(8, 5, 8, 5); return b;
+        var b = Ui.Btn(Ui.G("", "Auto,*", Picture(x, 72, 54).At(0, 0), Ui.V(0, Ui.T(x.Name, 20), Ui.T(x.Name == x.Game.Title ? Day(x.LastPlayed) : $"{x.Game.Title} · {Day(x.LastPlayed)}", 15, Ui.Muted), Tags(x)).M(10).At(0, 1)), () => { }, $"{x.Name} — {x.Game.Title}, {x.PlayTimeText.ToLower()}.{(x.LastPlace != "" ? " Dernier lieu : " + Names.Place(x.LastPlace) + "." : "")}"); b.Name(x.Name); b.MinHeight = 80; b.Padding = new(8, 5, 8, 5); return b;
     }
 
     UIElement Detail(World x)
     {
-        var w = MainWindow.Current; var g = x.Game; var facts = Ui.V(3, Ui.T(g.Title + "  ·  " + g.SystemName, 18, Ui.Muted), Tags(x), Ui.T(x.LastPlace != "" ? x.LastPlace : x.Started ? "Début de l'aventure" : "Aventure à commencer", 23, Ui.Yellow),
+        var w = MainWindow.Current; var g = x.Game; var facts = Ui.V(3, Ui.T(g.Title + "  ·  " + g.SystemName, 18, Ui.Muted), Tags(x), Ui.T(x.LastPlace != "" ? Names.Place(x.LastPlace) : x.Started ? "Début de l'aventure" : "Aventure à commencer", 23, Ui.Yellow),
             Ui.H(16, x.Badges < 0 ? null : Ui.T($"{x.Badges} badge{S(x.Badges)}", 19), Ui.T(x.PlayTimeText, 19), Ui.T(Day(x.LastPlayed), 19, Ui.Muted)), x.Run is { Falls: > 0 } r ? Ui.T($"{r.Falls} Pokémon perdu{S(r.Falls)}{(r.Over ? " · défi terminé" : "")}", 18, Ui.Red) : null);
         var acts = new StackPanel(); void Act(string text, string icon, Func<Task> a, string help, string style = "Line") { var b = Ui.Btn(Ui.H(12, Ui.Icon(icon, 1.8), Ui.T(text, 20)), a, help, style).Name(text); acts.Children.Add(b); }
         Task Now(Action a) { a(); return Task.CompletedTask; }
@@ -184,7 +185,7 @@ public sealed class NewWorldPage : Page
             {
                 if (m.Name == GameModels.Mono)
                 {
-                    var types = ChallengeTypes; var k = await w.Pick("Quel type ?", ["Au hasard", .. types], 0, "Tu ne pourras capturer que des Pokémon de ce type."); if (k < 0) return; if (k == 0) { k = 1 + Random.Shared.Next(types.Count); w.Toast($"Le sort a choisi : type {types[k - 1]} !", NoticeKind.Good); }
+                    var types = ChallengeTypes; var k = await w.Pick("Quel type ?", ["Au hasard", .. types.Select(Names.Type)], 0, "Tu ne pourras capturer que des Pokémon de ce type."); if (k < 0) return; if (k == 0) { k = 1 + Random.Shared.Next(types.Count); w.Toast($"Le sort a choisi : type {Names.Type(types[k - 1])} !", NoticeKind.Good); }
                     await Take(m with { Rules = m.Rules with { OnlyType = types[k - 1] } }, $"{m.Name} {types[k - 1]}", true); return;
                 }
                 await Take(m, m.Name, true);

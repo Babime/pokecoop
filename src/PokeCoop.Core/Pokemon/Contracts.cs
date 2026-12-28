@@ -29,7 +29,20 @@ public sealed record BattleState(BattleKind Kind, bool IsDouble, IReadOnlyList<P
 
 /// <summary>Attaques de mes Pokémon sur le terrain contre ceux d'en face, d'après la table des types. Les talents et les objets ne sont pas comptés.</summary>
 public sealed record Matchup(IReadOnlyList<MatchupFoe> Foes, IReadOnlyList<MatchupMon> Mine);
-public sealed record MatchupFoe(string SpeciesName, string[] Types);
+public sealed record MatchupFoe(string SpeciesName, string[] Types)
+{
+    /// <summary>Numéro national ; 0 si inconnu.</summary>
+    public ushort Dex { get; init; }
+    /// <summary>Faiblesses et résistances de ses types, de la plus forte à la plus faible ; les effets normaux n'y sont pas.</summary>
+    public IReadOnlyList<TypeEffect> Taken { get; init; } = [];
+    /// <summary>Stats de base de l'espèce : PV, Attaque, Défense, Attaque Spéciale, Défense Spéciale, Vitesse. Null si inconnues ou changées par le jeu.</summary>
+    public int[]? BaseStats { get; init; }
+    /// <summary>Vide si l'espèce n'évolue pas ; null si le jeu a changé ses évolutions.</summary>
+    public IReadOnlyList<FoeEvolution>? Evolutions { get; init; }
+}
+public sealed record TypeEffect(string Type, double Times);
+/// <param name="How">Condition, en clair : « niveau 16 ».</param>
+public sealed record FoeEvolution(string SpeciesName, string How);
 public sealed record MatchupMon(string SpeciesName, IReadOnlyList<MatchupMove> Moves);
 /// <param name="Against">Multiplicateur contre chaque adversaire, dans l'ordre ; null pour une attaque de statut ou de type variable.</param>
 public sealed record MatchupMove(string Name, string Type, double[]? Against);

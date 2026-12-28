@@ -60,12 +60,12 @@ sealed class Gen3Tracker : IGameTracker
         };
         if (fam == null) return null;
         if (rom.Size > 16 << 20) name += " (modifié)";
-        return new(m, fam, name, rom.Path, rom.Sha1, false) { _fieldControls = NativeFieldOverlay.EmeraldLock(rom) };
+        return new(m, fam, name, rom.Path, rom.Sha1, false, rom.GameCode) { _fieldControls = NativeFieldOverlay.EmeraldLock(rom) };
     }
 
-    internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly)
+    internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly, string code = "")
     {
-        _m = m; _fam = fam; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers); _matchups = new(_rom, 3, "", false); _a = searchOnly ? new() : fam.Known; _ = GameData.Species(1);
+        _m = m; _fam = fam; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers); _matchups = new(_rom, 3, code, false); _a = searchOnly ? new() : fam.Known; _ = GameData.Species(1);
     }
     internal Gen3Map Addresses => _a;
 
@@ -166,7 +166,7 @@ sealed class Gen3Tracker : IGameTracker
         if (!_inBattle || _battle is not { Result: BattleResult.None } battle || _a.Active == 0) { _matchups.Reset(); return _matchup = null; }
         if (_n % 6 != 0) return _matchup;
         _mine.Clear(); _others.Clear(); int n = battle.IsDouble ? 4 : 2;
-        if (_m.Bytes(_a.Active, n * ActiveSheet.Gen3.Stride) is { } b) ActiveSheet.Gen3.Read(b, n, _party, battle.Foes, s => _species.Get(s).Name, _mine, _others);
+        if (_m.Bytes(_a.Active, n * ActiveSheet.Gen3.Stride) is { } b) ActiveSheet.Gen3.Read(b, n, _party, battle.Foes, s => _species.Get(s) is var (dex, name, _) ? (dex, name) : default, _mine, _others);
         return _matchup = _matchups.Build(_mine, _others);
     }
 

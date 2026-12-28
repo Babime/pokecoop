@@ -15,7 +15,7 @@ sealed record ActiveSheet(int Stride, int Types, int Hp, int Max, int Pid)
     public uint Key(ReadOnlySpan<byte> s) => BinaryPrimitives.ReadUInt32LittleEndian(s[Pid..]);
     public bool Is(ReadOnlySpan<byte> s, PartyMon p) => Key(s) == p.Key && H(s, Max) == p.MaxHp && H(s, Hp) <= H(s, Max) && H(s, 0) != 0;
     /// <summary>Faux si plus aucune fiche ne correspond au combat.</summary>
-    public bool Read(ReadOnlySpan<byte> all, int count, IReadOnlyList<PartyMon> party, IReadOnlyList<PartyMon> others, Func<ushort, string> name, List<Active> mine, List<Active> foes)
+    public bool Read(ReadOnlySpan<byte> all, int count, IReadOnlyList<PartyMon> party, IReadOnlyList<PartyMon> others, Func<ushort, (ushort Dex, string Name)> species, List<Active> mine, List<Active> foes)
     {
         bool known = false;
         for (int i = 0; i < count; i++)
@@ -24,7 +24,7 @@ sealed record ActiveSheet(int Stride, int Types, int Hp, int Max, int Pid)
             var own = party.FirstOrDefault(p => p.Key == key); var foe = own == null ? others.FirstOrDefault(p => p.Key == key) : null; if ((own ?? foe) is not { } p) continue;
             known = true; if (H(s, Hp) == 0) continue;
             int a = GameData.TypeFromGen3(s[Types]), b = GameData.TypeFromGen3(s[Types + 1]);
-            (own != null ? mine : foes).Add(new(name(H(s, 0)), a == b ? [a] : [a, b], [H(s, 0xC), H(s, 0xE), H(s, 0x10), H(s, 0x12)], p.IVs));
+            var (dex, name) = species(H(s, 0)); (own != null ? mine : foes).Add(new(name, a == b ? [a] : [a, b], [H(s, 0xC), H(s, 0xE), H(s, 0x10), H(s, 0x12)], p.IVs, dex));
         }
         return known;
     }
@@ -89,11 +89,19 @@ sealed class DsActive(IGameMemory m, int gen)
         return b[0x18];
     }
 
+    const byte Illusion = 149;
+    /// <summary>L'allure prise par Illusion : le dernier Pokémon encore debout de l'équipe. Null s'il n'y en a pas d'autre.</summary>
+    PartyMon? Disguise(uint side, int count, int self, IReadOnlyList<PartyMon> team)
+    {
+        for (int i = count - 1; i > self; i--) { uint s = m.U32(side + (uint)i * 4), key = m.U32(m.U32(s)); if (m.U16(s + 0x10) != 0 && team.FirstOrDefault(p => p.Key == key) is { } p) return p; }
+        return null;
+    }
+
     /// <param name="front">Pokémon de chaque camp sur le terrain (génération 5).</param>
     public (IReadOnlyList<Active> Mine, IReadOnlyList<Active> Foes) Read(IReadOnlyList<PartyMon> party, IReadOnlyList<PartyMon> others, IReadOnlyList<uint> teams, int front)
     {
         _mine.Clear(); _foes.Clear(); if (Searching) return (_mine, _foes);
-        if (gen == 4) { if (m.Bytes(_at, 4 * 0xC0) is not { } b || !ActiveSheet.Gen4.Read(b, 4, party, others, s => GameData.Species(s), _mine, _foes)) Reset(); return (_mine, _foes); }
+        if (gen == 4) { if (m.Bytes(_at, 4 * 0xC0) is not { } b || !ActiveSheet.Gen4.Read(b, 4, party, others, s => (s, GameData.Species(s)), _mine, _foes)) Reset(); return (_mine, _foes); }
         if (Side(_at, teams) == 0) { Reset(); return (_mine, _foes); }
         for (int k = -3; k <= 3; k++)
         {
@@ -102,8 +110,13 @@ sealed class DsActive(IGameMemory m, int gen)
             {
                 uint s = m.U32(a + (uint)i * 4), mon = m.U32(s), key = m.U32(mon); if (m.U16(s + 0x10) == 0) continue;
                 var own = party.FirstOrDefault(p => p.Key == key); if ((own ?? others.FirstOrDefault(p => p.Key == key)) is not { } p || m.U16(s + 0xC) != p.Species) continue; // transformé : ses attaques ne sont plus celles de l'équipe
-                if (m.Bytes(mon, MonSize) is not { } raw || MonCodec.Moves(raw) is not { } moves) continue;
-                (own != null ? _mine : _foes).Add(new(p.SpeciesName, GameData.TypeIds(p.Types), moves, p.IVs));
+                if (m.Bytes(mon, MonSize) is not { } raw || MonCodec.Moves(raw, out var ability) is not { } moves) continue;
+                if (own == null && ability == Illusion && Disguise(a, count, i, others) is { } seen)
+                {
+                    // Le premier coup reçu lève l'illusion, mais pas une perte de PV due au poison : dans le doute, on ne dit rien.
+                    if (m.U16(s + 0x10) != m.U16(s + 0xE)) continue; p = seen;
+                }
+                (own != null ? _mine : _foes).Add(new(p.SpeciesName, GameData.TypeIds(p.Types), moves, p.IVs, p.NationalDex));
             }
         }
         return (_mine, _foes);

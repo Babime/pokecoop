@@ -6,6 +6,7 @@ using System.Windows.Media;
 using PokeCoop.App.Controls;
 using PokeCoop.App.Services;
 using PokeCoop.Bank;
+using PokeCoop.Pokemon;
 namespace PokeCoop.App.Views;
 
 /// <summary>Banque : à gauche une sauvegarde, à droite les boîtes communes. On prend un Pokémon d'un clic, on le pose d'un autre.</summary>
@@ -15,12 +16,6 @@ public sealed class BankPage : Page
     public override string Hint => "Clique sur un Pokémon pour le prendre, puis sur une case pour le poser. Rien n'est écrit avant « Enregistrer ».";
     PokemonBank? _bank; BankTransaction? _tx; SaveSession? _save; World? _world; int _bankBox, _saveBox = -1; SlotRef? _held; string? _error;
 
-    static readonly Dictionary<string, string> TypeColors = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Normal"] = "#8A8A78", ["Feu"] = "#D8632E", ["Fire"] = "#D8632E", ["Eau"] = "#3F7FDB", ["Water"] = "#3F7FDB", ["Plante"] = "#4FA046", ["Grass"] = "#4FA046", ["Électrik"] = "#C9A21A", ["Electric"] = "#C9A21A", ["Glace"] = "#55AFAF", ["Ice"] = "#55AFAF",
-        ["Combat"] = "#A53A2C", ["Fighting"] = "#A53A2C", ["Poison"] = "#8A3F96", ["Sol"] = "#A98540", ["Ground"] = "#A98540", ["Vol"] = "#7A7FD0", ["Flying"] = "#7A7FD0", ["Psy"] = "#CC4A78", ["Psychic"] = "#CC4A78", ["Insecte"] = "#7F9220", ["Bug"] = "#7F9220",
-        ["Roche"] = "#8F7F35", ["Rock"] = "#8F7F35", ["Spectre"] = "#5E4A84", ["Ghost"] = "#5E4A84", ["Dragon"] = "#5A34C4", ["Ténèbres"] = "#4F4038", ["Dark"] = "#4F4038", ["Acier"] = "#7D7D98", ["Steel"] = "#7D7D98",
-    };
     void Open()
     {
         if (_bank != null || _error != null) return;
@@ -51,7 +46,7 @@ public sealed class BankPage : Page
         Content = Ui.G("*,Auto", "*,1.25*", Ui.Panel(_save == null ? "Partie" : _save.Game, "jeux", left, _save?.IsReadOnly == true ? Ui.T("LECTURE SEULE", 15, Ui.Red) : null).At(0, 0), Ui.Panel("Banque", "boite", right, held == null ? null : Ui.T("EN MAIN : " + Label(held), 16, Ui.Yellow)).M(12).At(0, 1), Ui.Frame(bar, pad: new(4)).M(0, 10).At(1, 0, 1, 2));
     }
     static FrameworkElement Nav(string t, Action prev, Action next, Func<Task>? rename) => Ui.G("", "Auto,*,Auto", Ui.Btn("◄", prev, "Boîte précédente.", size: 17).Name("Boîte précédente").At(0, 0), (rename == null ? (UIElement)Ui.T(t, 20, align: TextAlignment.Center) : Ui.Btn(t, rename, "Renommer cette boîte.", "Line")).At(0, 1), Ui.Btn("►", next, "Boîte suivante.", size: 17).Name("Boîte suivante").At(0, 2));
-    static string Label(BankMon m) => m.IsEgg ? "Œuf" : m.Nickname != "" ? m.Nickname : m.SpeciesName;
+    static string Label(BankMon m) => m.IsEgg ? "Œuf" : PokeCoop.Pokemon.Names.Mon(m.Nickname, m.SpeciesName, (ushort)m.Species);
 
     UIElement Cells(int count, int cols, Func<int, SlotRef> at)
     {
@@ -60,7 +55,7 @@ public sealed class BankPage : Page
         {
             var r = at(i); var m = _tx!.Get(r); Button b;
             if (m == null) b = Ui.Btn(new Border(), () => Click(r), _held == null ? "Case vide." : "Poser ici.");
-            else { var c = Ui.Hex(m.Types.Count > 0 && TypeColors.TryGetValue(m.Types[0], out var hex) ? hex : "#4A5878"); b = Ui.Btn(Ui.V(0, Ui.T((m.Shiny ? "★" : "") + Label(m), 15, align: TextAlignment.Center), Ui.T(m.IsEgg ? "" : "N." + m.Level, 12, Ui.Muted, align: TextAlignment.Center)), () => Click(r), $"{Label(m)} — {m.SpeciesName}, niveau {m.Level}, {string.Join(" / ", m.Types)}. {m.Nature}, {m.Ability}.{(m.HeldItem > 0 ? " Tient : " + m.HeldItemName + "." : "")} Vient de {m.OriginGame}."); b.Background = c; }
+            else { var c = TypeTag.Color(m.Types.FirstOrDefault()); b = Ui.Btn(Ui.V(0, Ui.T((m.Shiny ? "★" : "") + Label(m), 15, align: TextAlignment.Center), Ui.T(m.IsEgg ? "" : "N." + m.Level, 12, Ui.Muted, align: TextAlignment.Center)), () => Click(r), $"{Label(m)} — {Names.Species(m.SpeciesName)}, niveau {m.Level}, {Names.Types(m.Types)}. {Names.Nature(m.Nature)}, {Names.Ability(m.Ability)}.{(m.HeldItem > 0 ? " Tient : " + Names.Item(m.HeldItemName) + "." : "")} Vient de {m.OriginGame}."); b.Background = c; }
             b.Margin = new(3); b.Padding = new(2, 1, 2, 1); b.Height = 46; b.HorizontalContentAlignment = HorizontalAlignment.Stretch; if (_held == r) b.Tag = "on"; g.Children.Add(b.Name(m == null ? $"Case vide {i + 1}" : $"{Label(m)}, niveau {m.Level}"));
         }
         return Ui.Scroll(g);
@@ -118,6 +113,6 @@ public sealed class BankPage : Page
     static Task Details(BankMon m)
     {
         string[] n = ["PV", "Attaque", "Défense", "Att. Spé.", "Déf. Spé.", "Vitesse"]; var stats = new UniformGrid { Columns = 3 }; foreach (var t in new[] { "STAT", "IV", "EV" }) stats.Children.Add(Ui.T(t, 15, Ui.Muted)); for (int i = 0; i < 6 && i < m.IVs.Count; i++) { stats.Children.Add(Ui.T(n[i], 18)); stats.Children.Add(Ui.T(m.IVs[i].ToString(), 18)); stats.Children.Add(Ui.T(m.EVs[i].ToString(), 18)); }
-        return MainWindow.Current.Sheet(Label(m), _ => Ui.V(10, Ui.T($"{m.SpeciesName} · niveau {m.Level} · {string.Join(" / ", m.Types)}{(m.Shiny ? " · ★ chromatique" : "")}", 20), Ui.T($"Nature {m.Nature} · Talent {m.Ability} · {(m.HeldItem > 0 ? "Tient " + m.HeldItemName : "Sans objet")}", 18, Ui.Muted), stats, Ui.T("Attaques : " + string.Join(", ", m.Moves.Where(x => x != "")), 18, wrap: true), Ui.Btn("Copier au format Showdown", () => { try { AppState.Copy(Mons.ExportShowdown(m)); MainWindow.Current.Toast("Copié.", NoticeKind.Good); } catch (BankException e) { MainWindow.Current.Toast(e.Message, NoticeKind.Bad); } })), 640);
+        return MainWindow.Current.Sheet(Label(m), _ => Ui.V(10, Ui.T($"{Names.Species(m.SpeciesName)} · niveau {m.Level} · {Names.Types(m.Types)}{(m.Shiny ? " · ★ chromatique" : "")}", 20), Ui.T($"Nature {Names.Nature(m.Nature)} · Talent {Names.Ability(m.Ability)} · {(m.HeldItem > 0 ? "Tient " + Names.Item(m.HeldItemName) : "Sans objet")}", 18, Ui.Muted), stats, Ui.T("Attaques : " + string.Join(", ", m.Moves.Where(x => x != "").Select(Names.Move)), 18, wrap: true), Ui.Btn("Copier au format Showdown", () => { try { AppState.Copy(Mons.ExportShowdown(m)); MainWindow.Current.Toast("Copié.", NoticeKind.Good); } catch (BankException e) { MainWindow.Current.Toast(e.Message, NoticeKind.Bad); } })), 640);
     }
 }

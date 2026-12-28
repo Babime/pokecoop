@@ -30,9 +30,15 @@ public sealed class SettingsPage : Page
         {
             case "Jeu":
                 Text("Ces réglages valent pour tous tes mondes. Les règles d'un monde, elles, sont fixées à sa création.");
+                Add(Ui.Choice("Noms des Pokémon, types et lieux", [(false, "Français"), (true, "Anglais")], () => s.EnglishNames, v => { s.EnglishNames = PokeCoop.Pokemon.Names.English = v; Save(); }, "Dans PokeCoop seulement : le jeu garde sa langue. En combat, tes attaques portent toujours le nom que leur donne le jeu. Chaque joueur choisit pour lui."));
                 Add(Ui.Choice("Vitesse de l'accéléré", new[] { 2.0, 3, 4, 5 }.Select(v => (v, $"×{v:0}")).ToList(), () => s.FastSpeed, v => { s.FastSpeed = v; Save(); }, "Espace ou R2 pour l'accéléré temporaire. F9 pour le garder, F10 pour revenir à ×1. En vitesse commune, l'hôte fixe la limite."));
                 Add(Ui.Toggle("Chronomètre", () => s.ShowTimer, v => { s.ShowTimer = v; Save(); }, "Affiche le temps de jeu du monde dans un coin de l'écran."));
-                Add(Ui.Toggle("Efficacité des attaques", () => s.ShowMatchup, v => { s.ShowMatchup = v; Save(); }, "En combat, montre l'effet de tes attaques sur l'adversaire. Jeux GBA et DS ; rien ne s'affiche si les types du jeu ont été modifiés."));
+                Add(Ui.Toggle("Efficacité des attaques", () => s.ShowMatchup, v => { s.ShowMatchup = v; Save(); }, "En combat, montre l'effet de tes attaques sur l'adversaire : sur les boutons d'attaque dans Noir 2, à côté de l'image dans les autres jeux GBA et DS."));
+                Text("Fiche de l'adversaire : seulement ce que tout le monde peut savoir de son espèce. Une information changée par le mélange du jeu reste cachée, et rien ne s'affiche si les types ont été modifiés.");
+                Add(Ui.Toggle("Types de l'adversaire", () => s.FoeTypes, v => { s.FoeTypes = v; Save(); }));
+                Add(Ui.Toggle("Ses faiblesses et résistances", () => s.FoeWeaknesses, v => { s.FoeWeaknesses = v; Save(); }, "D'après ses types. Les talents ne sont pas comptés."));
+                Add(Ui.Toggle("Stats de base de son espèce", () => s.FoeStats, v => { s.FoeStats = v; Save(); }));
+                Add(Ui.Toggle("Évolutions de son espèce", () => s.FoeEvolutions, v => { s.FoeEvolutions = v; Save(); }));
                 Add(Ui.Toggle("Pause quand la fenêtre est cachée", () => s.PauseInBackground, v => { s.PauseInBackground = v; Save(); }, "En solo seulement."));
                 Text("Ta progression s'enregistre toute seule : la reprise toutes les 30 secondes, et la sauvegarde du jeu dès que tu sauvegardes, avec 12 copies de secours par monde."); break;
             case "Commandes":
