@@ -7,6 +7,7 @@ using PokeCoop.Core.Storage;
 using PokeCoop.Pokemon;
 using PokeCoop.Pokemon.Duo;
 using PokeCoop.Pokemon.Experience;
+using PokeCoop.Pokemon.Voyage;
 using PokeCoop.Randomizer;
 namespace PokeCoop.App.Services;
 
@@ -22,6 +23,8 @@ public sealed class PlaySession : IAsyncDisposable
     public CoopSession Coop { get; private set; } = null!;
     public PermanentRepel? Repel { get; private set; }
     public string? RepelReason { get; private set; }
+    /// <summary>Pourquoi le joueur ne peut pas être déplacé dans cette partie (Rassemblement, Unstuck) ; null : il peut.</summary>
+    public string? TravelReason { get; private set; }
     public RoomClient? Room { get; private set; }
     public RunEntry? Run { get; private set; }
     public AudioOut Audio { get; } = new();
@@ -153,7 +156,7 @@ public sealed class PlaySession : IAsyncDisposable
         Host = await Task.Run(() => new EmulatorHost(new(core, path, Game.RomPath, Game.System, saves, dir,
             resume && !guestCopy, null, cheats, Prepare,
             shared ? c => !DuoMailbox.Present(c) || DuoMailbox.State(c) == DuoPhase.Free : null,
-            BeforeFrame: ApplyExperience, StartPaused: true), Audio));
+            BeforeFrame: c => { ApplyExperience(c); Coop?.BeforeFrame(c); }, StartPaused: true), Audio));
         Host.Post(c => c.Rumble += s => { if (AppState.Settings.Rumble && Views.MainWindow.Accepts) Gamepad.Rumble(s); });
     }
 
@@ -172,8 +175,14 @@ public sealed class PlaySession : IAsyncDisposable
             _challenge.Continue(AppState.Settings.PlayerId, rules);
         }
         string stateIdentity = Game.Sha1 + (_sharedExperienceOff ? _experience?.StateRevision : "");
+        TravelReason = VoyageGen5.UnavailableReason(Game.Identity(), _sharedExperienceOff); VoyageGen5? travel = null;
+        if (TravelReason == null)
+        {
+            try { travel = VoyageGen5.Create(Game.Identity()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppState.Log("[déplacement] " + e.Message); }
+            if (travel == null) TravelReason = "Indisponible : les cartes de ce jeu ne sont pas lisibles.";
+        }
         Coop = new CoopSession(Host, room, tracker, _challenge, stateIdentity,
-            room?.Info.Mode == RoomMode.SharedWorld ? DuoGame.Create(Game.Identity(), Host.Prepared) : null) { GameTitle = Game.Title };
+            room?.Info.Mode == RoomMode.SharedWorld ? DuoGame.Create(Game.Identity(), Host.Prepared) : null, travel) { GameTitle = Game.Title };
         ApplySharing();
         RepelReason = PermanentRepel.UnavailableReason(Game.Identity(), Host.Options.Core, room?.Info.Mode == RoomMode.SharedGame, Host.Options.Cheats is { Count: > 0 });
         if (RepelReason == null)

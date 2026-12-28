@@ -4,7 +4,7 @@ using PokeCoop.Core.Pokemon;
 namespace PokeCoop.Core.Net;
 
 /// <summary>Canaux applicatifs. Le relais ne lit pas leur contenu, il transmet.</summary>
-public enum Channel : byte { Chat = 1, Presence, Avatar, Link, Stream, Party, Challenge, Emote, SharedInput, SharedState, Request, StreamControl, SharedCheck, Team, Partner, Duo }
+public enum Channel : byte { Chat = 1, Presence, Avatar, Link, Stream, Party, Challenge, Emote, SharedInput, SharedState, Request, StreamControl, SharedCheck, Team, Partner, Duo, Travel }
 
 public enum RoomAccess : byte { Invite, Public }
 

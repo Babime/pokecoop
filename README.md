@@ -62,7 +62,19 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 ## Décider ensemble
 
 - **Accéléré** : au vote (réglage de départ), décidé par n'importe qui, chacun la sienne, ou coupé. Au vote, un seul « non », un silence de 20 secondes ou un départ garde la vitesse ; revenir à ×1 ne demande l'avis de personne. L'hôte peut changer la règle en jeu. Avec une vitesse commune, le câble link se joue toujours à ×1.
-- **Rassemblement** : propose de se retrouver avant une étape importante. On part quand tout le monde est prêt.
+- **Rassemblement** (F4) : propose de se retrouver là où tu es. Quand tout le monde est prêt, les autres arrivent sur ta case, où qu'elle soit : ville, route, grotte, intérieur, sur l'eau.
+
+### Rassemblement et Unstuck
+
+Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0), randomisé ou non, seul ou en monde partagé. Ailleurs, le Rassemblement reste un simple vote et le menu explique pourquoi Unstuck est indisponible.
+
+- **Départ** : ta position est prise au moment du départ, quand tu ne bouges plus. Chacun part dès qu'il est libre : un combat, un dialogue ou un menu en cours se termine d'abord. Après cinq minutes d'attente, le départ est abandonné et PokeCoop le dit.
+- **Accord** : seuls les joueurs qui ont répondu « prêt » sont déplacés.
+- **Histoire** : arriver dans un lieu jamais visité est possible. Un joueur en retard peut donc sauter une partie de l'histoire, ou déclencher une scène plus tôt que prévu.
+- **Unstuck** (**Échap → Unstuck**) : ramène au dernier Centre Pokémon utilisé, comme après un K.O., mais sans soin et sans argent perdu. PokeCoop demande confirmation. Refusé en combat, et tant qu'un dialogue, un menu ou une scène est ouvert.
+- **Tunnel et Corde Sortie** ramènent ensuite à la ville du dernier Centre Pokémon.
+- **Lieux exclus** : ceux qui n'existent que le temps d'une activité (Métro de Combat, Entralink, Salle Union, Ruines Abyssales, Pokéwood, Trouées Cachées, étages de la Tour Noire et de l'Arbre Blanc…). On n'y arrive pas et on n'en part pas de cette façon.
+- La ROM n'est jamais modifiée. Une copie de secours de la dernière sauvegarde faite dans le jeu précède chaque déplacement.
 
 ## Partenaires
 
@@ -103,7 +115,7 @@ Pour donner un Pokémon à un ami, même loin et sur DS : prends-le dans la banq
 | F2 | Choisir le bouton du jeu à maintenir | F3 | Relâcher le bouton maintenu |
 | 1 à 0 | Émotes | Tab | Panneau des joueurs |
 | T | Discuter | M | Couper le son |
-| F4 | Rassemblement | F6 / F7 | Répondre oui / non au salon |
+| F4 | Rassemblement : faire venir les autres ici | F6 / F7 | Répondre oui / non au salon |
 
 À la manette, clique sur un stick pour le menu, maintiens R2 pour accélérer ou appuie sur L2 pour le panneau. En vitesse commune, R2 demande la vitesse maximale du salon. Quand le salon pose une question, R2 répond oui et L2 non. Le menu **Accéléré** donne accès aux mêmes actions que F9 et F10. Dans les menus, A valide et B revient.
 
@@ -126,8 +138,9 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 
 - L'efficacité des attaques n'existe pas sur Game Boy et Game Boy Color.
 - Hors de la couverture décrite ci-dessus, la limite de niveau reste indicative. Les règles sur les objets en combat et les duels donnent des indications. Pour afficher une limite sur un hack, écris la liste des niveaux.
-- Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune et le MultiXP choisi par l'hôte.
+- Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune, le MultiXP choisi par l'hôte et les déplacements du Rassemblement.
 - Supprimer un monde mélangé laisse son jeu mélangé dans **Mes jeux** : retire-le là si tu n'en veux plus.
+- Unstuck ne peut pas interrompre une scène bloquée : si le jeu ne rend plus la main, recharge un état ou ta dernière sauvegarde.
 - Combats à deux : Pokémon Émeraude en français seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
 - Les hacks qui déplacent beaucoup de données peuvent n'être reconnus qu'en partie. Le jeu et la partie partagée marchent quand même.
 - Le randomizer (Universal Pokémon Randomizer FVX) lit surtout les ROM d'origine ; beaucoup de hacks, dont Radical Red, sont refusés.
@@ -151,6 +164,7 @@ Pour sortir une version : change `<Version>` dans `Directory.Build.props`, écri
 | `src/PokeCoop.App` | Interface WPF |
 | `src/PokeCoop.Relay` | Relais dédié |
 | `tools/duo-gba` | Programme GBA du combat à deux (`compiler.ps1`, avec arm-none-eabi-gcc) |
+| `tools/voyage-nds` | Programme DS des déplacements : Rassemblement et Unstuck (`compiler.ps1`) |
 | `tools/PokeCoop.Lab`, `tools/PokeCoop.UiLab` | Bancs d'essai sans écran, et de l'interface |
 
 Licence GPL-3.0. Voir [LICENSE](LICENSE) et [docs/LICENCES-TIERCES.txt](docs/LICENCES-TIERCES.txt).

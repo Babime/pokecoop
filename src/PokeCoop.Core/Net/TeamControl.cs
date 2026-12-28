@@ -24,12 +24,16 @@ public sealed record Ballot(int Id, BallotKind Kind, int From, double Speed, str
 public sealed class TeamControl : IDisposable
 {
     public const int VoteMs = 20_000, RallyMs = 5 * 60_000; public const double MinSpeed = 0.5;
-    sealed record Message(string Do, double Speed = 1, int Id = 0, bool Yes = false, string? Place = null, Ballot? Ballot = null, string? Text = null, NoticeLevel Level = NoticeLevel.Info);
+    sealed record Message(string Do, double Speed = 1, int Id = 0, bool Yes = false, string? Place = null, Ballot? Ballot = null, string? Text = null, NoticeLevel Level = NoticeLevel.Info,
+        /// <summary>Rassemblement que tout le monde vient d'accepter.</summary>
+        Ballot? Go = null);
     readonly RoomClient _room; readonly Func<long> _now; readonly object _gate = new();
-    Ballot? _ballot; long _until; int _lastId; double _speed = 1;
+    Ballot? _ballot; long _until; int _lastId, _agreed; double _speed = 1;
 
     public event Action? Changed;
     public event Action<ChallengeNotice>? Notice;
+    /// <summary>Tout le monde est prêt, moi compris : le rassemblement a lieu.</summary>
+    public event Action<Ballot>? Gathered;
     public double Speed { get { lock (_gate) return Rule is SpeedRule.Free or SpeedRule.Off ? 1 : Math.Min(_speed, Top); } }
     public Ballot? Current { get { lock (_gate) return _ballot; } }
     public SpeedRule Rule => _room.Info.Speed;
@@ -43,7 +47,7 @@ public sealed class TeamControl : IDisposable
     // ---- Demandes de ce joueur ----------------------------------------------------------------
     public void AskSpeed(double speed) => Ask(new("speed", speed));
     public void AskRally(string place) => Ask(new("rally", Place: place));
-    public void Answer(bool yes) { if (Current is { } b) Ask(new("answer", Id: b.Id, Yes: yes)); }
+    public void Answer(bool yes) { if (Current is not { } b) return; lock (_gate) _agreed = yes ? b.Id : 0; Ask(new("answer", Id: b.Id, Yes: yes)); }
     /// <summary>Retire sa propre question.</summary>
     public void Cancel() { if (Current is { } b && (b.From == _room.Me || _room.IsHost)) Ask(new("cancel", Id: b.Id)); }
     /// <summary>Hôte : change la règle pour tout le salon, même en cours de partie.</summary>
@@ -67,12 +71,15 @@ public sealed class TeamControl : IDisposable
         if (ch != Channel.Team || Wire.Unpack<Message>(d) is not { } m) return;
         if (m.Do != "state") { if (_room.IsHost) Decide(from, m); return; }
         if (from != _room.Host || !double.IsFinite(m.Speed) || m.Ballot is { } b && (b.Voters == null || b.Yes == null || b.No == null || b.Voters.Length > Wire.MaxPlayers)) return;
+        // Personne n'est déplacé sans avoir dit oui lui-même.
+        bool go = m.Go is { Kind: BallotKind.Rally, Yes: not null, No: not null, Voters: { Length: <= Wire.MaxPlayers } v } && v.Contains(_room.Me) && _room.Members.Any(x => x.Id == m.Go.From);
         lock (_gate)
         {
+            if (go) { go = m.Go!.From == _room.Me ? _ballot?.Id == m.Go.Id && _ballot.From == _room.Me : _agreed == m.Go.Id; _agreed = 0; }
             _speed = Math.Clamp(m.Speed, MinSpeed, 5); if (m.Ballot != null && m.Ballot.Id != _ballot?.Id) _until = _now() + (m.Ballot.Kind == BallotKind.Rally ? RallyMs : VoteMs);
             _ballot = m.Ballot == null ? null : m.Ballot with { Place = Wire.CleanName(m.Ballot.Place, 40, "") }; _lastId = Math.Max(_lastId, m.Ballot?.Id ?? 0);
         }
-        if (m.Text is { Length: > 0 and < 300 } t) Notice?.Invoke(new(m.Level, t)); Changed?.Invoke();
+        if (m.Text is { Length: > 0 and < 300 } t) Notice?.Invoke(new(m.Level, t)); Changed?.Invoke(); if (go) Gathered?.Invoke(m.Go!);
     }
     void OnJoined(Member m)
     {
@@ -95,10 +102,11 @@ public sealed class TeamControl : IDisposable
 
     // ---- Côté hôte ----------------------------------------------------------------------------
     string Name(int id) => _room.Members.FirstOrDefault(m => m.Id == id)?.Name ?? "Un joueur";
-    Message State(string? text, NoticeLevel level) => new("state", _speed, Ballot: _ballot, Text: text, Level: level);
-    void Publish(string? text = null, NoticeLevel level = NoticeLevel.Info)
+    Message State(string? text, NoticeLevel level, Ballot? go = null) => new("state", _speed, Ballot: _ballot, Text: text, Level: level, Go: go);
+    void Publish(string? text = null, NoticeLevel level = NoticeLevel.Info, Ballot? go = null)
     {
-        lock (_gate) _room.SendJson(Channel.Team, State(text, level)); if (text != null) Notice?.Invoke(new(level, text)); Changed?.Invoke();
+        lock (_gate) _room.SendJson(Channel.Team, State(text, level, go)); if (text != null) Notice?.Invoke(new(level, text)); Changed?.Invoke();
+        if (go != null && go.Voters.Contains(_room.Me)) Gathered?.Invoke(go);
     }
     void Tell(int who, string text) { if (who == _room.Me) Notice?.Invoke(new(NoticeLevel.Info, text)); else lock (_gate) _room.SendJson(Channel.Team, State(text, NoticeLevel.Info), who); }
 
@@ -141,12 +149,12 @@ public sealed class TeamControl : IDisposable
     /// <summary>Tout le monde a dit oui : la question se referme et prend effet.</summary>
     bool Close()
     {
-        string text; lock (_gate)
+        string text; Ballot b; lock (_gate)
         {
-            if (_ballot is not { } b || !b.Voters.All(b.Yes.Contains)) return false; _ballot = null;
+            if (_ballot is not { } now || !now.Voters.All(now.Yes.Contains)) return false; b = now; _ballot = null;
             if (b.Kind == BallotKind.Speed) { _speed = Math.Min(b.Speed, Top); text = $"Tout le monde est d'accord : vitesse ×{_speed:0.##}."; } else text = "Tout le monde est prêt : c'est parti !";
         }
-        Publish(text, NoticeLevel.Good); return true;
+        Publish(text, NoticeLevel.Good, b.Kind == BallotKind.Rally ? b : null); return true;
     }
 
     /// <summary>À appeler chaque seconde : une question sans réponse finit par se refermer.</summary>
