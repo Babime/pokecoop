@@ -37,6 +37,8 @@ public sealed class EmulatorHost : IDisposable
     public Func<InputState> Input { get; set; } = () => default;
     /// <summary>Vitesse demandée : 0,5 à 5 ; 0 = sans limite.</summary>
     public double Speed { get; set; } = 1;
+    /// <summary>Plafond fixé par le salon pour que tout le monde avance pareil ; 0 = aucun.</summary>
+    public double SpeedLimit { get; set; }
     /// <summary>Combat à deux en cours : vitesse normale et pas d'états rapides.</summary>
     public bool Held { get => _held; set { if (value && !_held) KeepBefore(); _held = value; } }
     bool _held; string BeforePath => _o.Saves.ResumePath(_o.Core.Id) + ".avant";
@@ -46,6 +48,8 @@ public sealed class EmulatorHost : IDisposable
     public IFrameDriver? Driver { get; set; }
     public double MeasuredFps { get; private set; }
     public double FrameMs { get; private set; }
+    /// <summary>Vitesse demandée et vitesse tenue, mesurées chaque seconde.</summary>
+    public SpeedReading Reading { get; private set; } = SpeedReading.Normal;
     public bool HasLink { get; private set; }
     /// <summary>Le jeu tourne sur une copie transformée de la ROM (combat à deux).</summary>
     public bool Prepared { get; private set; }
@@ -130,18 +134,21 @@ public sealed class EmulatorHost : IDisposable
     {
         using var timer = new PreciseTimer(); var clock = Stopwatch.StartNew();
         int[] composed = [];
-        double next = 0; long frames = 0, fpsAt = 0; double busy = 0; int sinceSave = 0, sinceResume = 0;
+        double next = 0; long frames = 0, fpsAt = 0; double busy = 0, asked = 1, aimed = 1; int sinceSave = 0, sinceResume = 0, drawn = 0; bool skipping = false;
+        void Measure(double now) { frames = 0; busy = 0; fpsAt = (long)(now * 1000); }
         while (!_stop)
         {
             while (_actions.TryDequeue(out var a)) a(core);
             var driver = Driver;
-            if (_paused && driver == null) { timer.Wait(0.008); next = clock.Elapsed.TotalSeconds; continue; }
+            if (_paused && driver == null) { timer.Wait(0.008); next = clock.Elapsed.TotalSeconds; Measure(next); Reading = SpeedReading.Normal; continue; }
             var input = Input();
             if (driver != null && !driver.TryGetInput(core, input, out input)) { timer.Wait(0.001); if (clock.Elapsed.TotalSeconds > next + 0.1) next = clock.Elapsed.TotalSeconds; continue; }
             var t0 = clock.Elapsed.TotalSeconds;
             _o.BeforeFrame?.Invoke(core);
             core.Run(input); driver?.AfterFrame(core);
-            var speed = driver?.ForcedSpeed ?? (Held ? 1 : Speed);
+            var wanted = driver?.ForcedSpeed ?? (Held ? 1 : Speed); var speed = driver == null ? SpeedReading.Under(wanted, SpeedLimit) : wanted;
+            // Une mesure à cheval sur deux vitesses ne voudrait rien dire.
+            if (wanted != asked || speed != aimed) { asked = wanted; aimed = speed; Measure(t0); Reading = new(wanted, speed, 0, 0); }
             if (!Muted && _audio != null && core.Audio.Length > 0) _audio.Push(core.Audio, speed <= 0 ? 8 : speed);
             int[] frame = core.Frame;
             if (FrameDone is { } frameDone)
@@ -153,12 +160,16 @@ public sealed class EmulatorHost : IDisposable
                 frameDone(core, composed);
                 frame = composed;
             }
-            // En accéléré, inutile de recopier plus de ~60 images par seconde pour l'affichage.
-            if (speed is > 0 and <= 1.01 || core.FrameCount % Math.Max(1, (int)(speed <= 0 ? 8 : speed)) == 0) Publish(core, frame);
+            // En accéléré, inutile de recopier beaucoup plus de 60 images par seconde pour l'affichage.
+            if (skipping) { if (core.Drew && ++drawn % Math.Max(1, (int)(speed <= 0 ? 8 : speed) / 2) == 0) Publish(core, frame); }
+            else if (speed is > 0 and <= 1.01 || core.FrameCount % Math.Max(1, (int)(speed <= 0 ? 8 : speed)) == 0) Publish(core, frame);
+            // Dessiner coûte cher sur DS. Une image sur deux suffit : les jeux n'en montrent une nouvelle que toutes les deux images.
+            // En sauter davantage dessinerait la carte avec un temps de retard, et les autres joueurs trembleraient dessus.
+            if (_o.Core.SkipOption is { } option && skipping != wanted is <= 0 or >= 2) { skipping = !skipping; core.SetOption(option, skipping ? "1" : "0"); }
             if (++sinceSave >= 60) { sinceSave = 0; Persist(core, false); }
             if (++sinceResume >= 1800) { sinceResume = 0; if (driver == null) SaveResume(core); }
             var t1 = clock.Elapsed.TotalSeconds; busy += t1 - t0; frames++;
-            if (t1 * 1000 - fpsAt >= 1000) { MeasuredFps = frames * 1000.0 / (t1 * 1000 - fpsAt); FrameMs = busy * 1000 / frames; frames = 0; busy = 0; fpsAt = (long)(t1 * 1000); }
+            if (t1 * 1000 - fpsAt >= 1000) { MeasuredFps = frames * 1000.0 / (t1 * 1000 - fpsAt); FrameMs = busy * 1000 / frames; Reading = SpeedReading.Of(wanted, speed, MeasuredFps / core.Fps, 1000 / (FrameMs * core.Fps)); Measure(t1); }
             if (speed <= 0) { next = t1; continue; }
             next += 1 / (core.Fps * speed);
             if (t1 > next + 0.1) next = t1;                 // trop de retard : on repart de maintenant
@@ -224,6 +235,21 @@ public sealed class EmulatorHost : IDisposable
     {
         _stop = true; if (Thread.CurrentThread != _thread) _thread.Join(5000);
     }
+}
+
+/// <param name="Wanted">Vitesse demandée ; 0 = sans limite.</param>
+/// <param name="Aimed">Vitesse visée, plafond du salon compris.</param>
+/// <param name="Real">Vitesse tenue pendant la dernière seconde ; 0 : pas encore mesurée.</param>
+/// <param name="Capacity">Vitesse que ce PC pourrait tenir s'il n'attendait jamais ; 0 : pas encore mesurée.</param>
+public sealed record SpeedReading(double Wanted, double Aimed, double Real, double Capacity)
+{
+    public static readonly SpeedReading Normal = new(1, 1, 0, 0);
+    public bool Fast => Wanted is <= 0 or > 1;
+    /// <summary>Le PC ne suit pas.</summary>
+    public bool Late => Real > 0 && Aimed > 0 && Real < Aimed * 0.95;
+    /// <param name="able">Vitesse possible d'après le temps de calcul. Un PC en retard perd aussi du temps ailleurs : seule la vitesse tenue compte alors.</param>
+    internal static SpeedReading Of(double wanted, double aimed, double real, double able) { var r = new SpeedReading(wanted, aimed, real, able); return r.Late ? r with { Capacity = Math.Min(able, real) } : r; }
+    internal static double Under(double speed, double limit) => limit <= 0 ? speed : speed <= 0 ? limit : Math.Min(speed, limit);
 }
 
 /// <summary>Attente précise à moins d'une milliseconde, sans faire tourner le processeur à vide.</summary>

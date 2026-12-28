@@ -10,7 +10,9 @@ public sealed record ChatLine(DateTime Time, int From, string Name, string Text,
 public sealed record Presence(string Game, string CoreId, bool HasLink, bool InBattle, bool InOverworld, MapPosition? Pos, string Trainer, int Badges, int PlayMinutes,
     uint Avatar, int Look, bool CanWatch, bool CanTrack, bool Ready,
     /// <summary>Combat de dresseur à deux possible avec qui annonce la même chose ; null : jeu ou version qui ne sait pas faire.</summary>
-    string? Duo = null);
+    string? Duo = null,
+    /// <summary>En accéléré : vitesse tenue par ce PC et vitesse qu'il pourrait tenir. 0 : vitesse normale, ou pas encore mesurée.</summary>
+    double Speed = 0, double Capacity = 0);
 
 public sealed class Peer(Member member)
 {
@@ -159,7 +161,7 @@ public sealed class CoopSession : IDisposable
             _lastPartyAt = now; var js = global::System.Text.Encoding.UTF8.GetString(Wire.Pack(s.Party));
             if (js != _lastParty) { _lastParty = js; Room.SendJson(Channel.Party, s.Party); }
         }
-        if (!_viewers.IsEmpty && now - _lastStreamAt >= 48)
+        if (core.Drew && !_viewers.IsEmpty && now - _lastStreamAt >= 48)
         {
             _lastStreamAt = now; var f = _encoder.Encode(pixels.AsSpan(0, core.Width * core.Height), core.Width, core.Height, _forceKey); _forceKey = false;
             if (f != null) foreach (var v in _viewers.Keys) Room.Send(Channel.Stream, f, v);
@@ -176,10 +178,19 @@ public sealed class CoopSession : IDisposable
     /// <summary>La vitesse décidée par le salon s'applique à tous ; un échange ou un combat entre joueurs se joue toujours à vitesse normale.</summary>
     void KeepSpeed(TrackerSnapshot? s)
     {
-        if (Team is not { Rule: not SpeedRule.Free } t) return;
+        if (Team is not { Rule: not SpeedRule.Free } t) { _host.SpeedLimit = 0; return; }
+        _host.SpeedLimit = t.Limit.Speed;
         if (Shared != null) { if (Room!.IsHost) Shared.RequestedSpeed = t.Speed; return; }
         var v = Link is { Busy: true } || s?.Battle is { Kind: BattleKind.Link, Result: BattleResult.None } ? 1 : t.Speed; if (_host.Speed != v) _host.Speed = v;
     }
+
+    /// <summary>À appeler chaque seconde : l'hôte cale le salon sur le PC le plus lent, si la règle le demande.</summary>
+    public void Balance()
+    {
+        if (Room is { IsHost: true } r && Shared == null) Team?.Balance([(r.Me, Measured(_host.Reading.Capacity)), .. _peers.Values.Select(p => (p.Member.Id, p.Presence?.Capacity ?? 0))]);
+    }
+    /// <summary>Ce qui se dit aux autres : rien à vitesse normale, et au dixième pour ne pas renvoyer la fiche sans arrêt.</summary>
+    double Measured(double speed) => _host.Reading.Fast ? Math.Round(speed, 1) : 0;
 
     void Observe(TrackerSnapshot s, long now)
     {
@@ -196,7 +207,7 @@ public sealed class CoopSession : IDisposable
     {
         if (now - _lastPresenceAt < 66) return;
         var p = new Presence(GameTitle, _host.Options.Core.Id, core.HasNetpacket, s?.Battle is { Kind: not BattleKind.None }, s?.InOverworld ?? false, Shared == null && (Sharing.Track || s?.InOverworld == true) ? s?.Position : null,
-            s?.TrainerName ?? "", s?.Badges ?? 0, s?.PlayMinutes ?? 0, _avatarHash, Sharing.Look, Sharing.Watch && Shared == null, Sharing.Track && Shared == null, true, Duo?.GameId);
+            s?.TrainerName ?? "", s?.Badges ?? 0, s?.PlayMinutes ?? 0, _avatarHash, Sharing.Look, Sharing.Watch && Shared == null, Sharing.Track && Shared == null, true, Duo?.GameId, Measured(_host.Reading.Real), Measured(_host.Reading.Capacity));
         if (p == _lastPresence && now - _lastPresenceAt < 1000) return;
         _lastPresence = p; _lastPresenceAt = now; Room!.SendJson(Channel.Presence, p);
     }

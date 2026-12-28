@@ -8,10 +8,10 @@ public sealed class TeamTests : IAsyncDisposable
 {
     readonly RelayServer _relay = new(IPAddress.Loopback, 0); readonly List<IAsyncDisposable> _open = []; long _now;
     sealed record Player(RoomClient Room, TeamControl Team, List<string> Said);
-    async Task<Player> Add(string name, Player? host = null, SpeedRule rule = SpeedRule.Vote, int top = 3)
+    async Task<Player> Add(string name, Player? host = null, SpeedRule rule = SpeedRule.Vote, int top = 3, bool same = false)
     {
         var url = new Uri($"ws://127.0.0.1:{_relay.Port}/ws");
-        var r = host == null ? await RoomClient.CreateAsync(url, new("Salon", RoomMode.SharedWorld, RoomAccess.Invite, "Jeu", "BPRE", new string('a', 40), "GameBoyAdvance", RandomizerPlan.Off, new(), RunId: "0123456789abcdef", OwnSave: true, Speed: rule, TopSpeed: top), "joueur-" + name, name) : await RoomClient.JoinAsync(url, host.Room.Room, "joueur-" + name, name);
+        var r = host == null ? await RoomClient.CreateAsync(url, new("Salon", RoomMode.SharedWorld, RoomAccess.Invite, "Jeu", "BPRE", new string('a', 40), "GameBoyAdvance", RandomizerPlan.Off, new(), RunId: "0123456789abcdef", OwnSave: true, Speed: rule, TopSpeed: top, SameSpeed: same), "joueur-" + name, name) : await RoomClient.JoinAsync(url, host.Room.Room, "joueur-" + name, name);
         _open.Add(r); var p = new Player(r, new(r, () => Volatile.Read(ref _now)), []); p.Team.Notice += n => { lock (p.Said) p.Said.Add(n.Text); }; r.Begin(); if (host != null) await Until(() => host.Room.Members.Any(m => m.Id == r.Me)); return p;
     }
     static async Task Until(Func<bool> f) { for (int i = 0; i < 250 && !f(); i++) await Task.Delay(20); Assert.True(f()); }
@@ -49,6 +49,7 @@ public sealed class TeamTests : IAsyncDisposable
     {
         var info = Wire.Unpack<RoomInfo>("{\"name\":\"Salon\",\"mode\":\"SharedWorld\",\"speed\":\"Vote\"}"u8); Assert.Equal((-1, "0.1.0"), (info!.MultiXp, info.AppVersion));
     }
+    [Fact] public void Un_salon_d_une_ancienne_version_ne_cale_pas_la_vitesse() => Assert.False(Wire.Unpack<RoomInfo>("{\"name\":\"Salon\",\"mode\":\"SharedWorld\",\"speed\":\"Vote\"}"u8)!.SameSpeed);
     [Fact] public async Task Accelerer_demande_l_accord_de_tous_et_ralentir_jamais()
     {
         var a = await Add("Ava"); var b = await Add("Ben", a); var c = await Add("Cleo", a); await Until(() => c.Room.Members.Count == 3 && b.Room.Members.Count == 3);
@@ -85,6 +86,17 @@ public sealed class TeamTests : IAsyncDisposable
         a.Team.SetRule(SpeedRule.Off, 2); await Until(() => b.Team.Rule == SpeedRule.Off && b.Team.Speed == 1); b.Team.AskSpeed(2); await Until(() => Heard(b, "coupé dans ce salon")); Assert.Equal(1, a.Team.Speed);
         a.Team.SetRule(SpeedRule.Direct, 2); await Until(() => b.Team.Rule == SpeedRule.Direct && a.Team.Rule == SpeedRule.Direct); Assert.Equal(1, b.Team.Speed); // l'ancienne vitesse ne revient pas toute seule
     }
+    [Fact] public async Task Le_salon_se_cale_sur_le_PC_le_plus_lent_et_un_nouvel_hote_continue()
+    {
+        var a = await Add("Ava", rule: SpeedRule.Direct, same: true); var b = await Add("Ben", a); var c = await Add("Cleo", a); await Until(() => b.Room.Members.Count == 3 && c.Room.Members.Count == 3);
+        void Second(Player host) => host.Team.Balance([(a.Room.Me, 8), (b.Room.Me, 5), (c.Room.Me, 2.2)]);
+        a.Team.AskSpeed(3); await Until(() => c.Team.Speed == 3); b.Team.Balance([(1, 1.2)]); b.Team.Balance([(1, 1.2)]); Assert.Equal(0, b.Team.Limit.Speed); // un invité ne décide pas
+        Second(a); Second(a); await Until(() => b.Team.Limit == (2, c.Room.Me) && c.Team.Limit == (2, c.Room.Me)); Assert.Equal(3, b.Team.Speed); // la vitesse demandée est gardée
+        var d = await Add("Dan", a); await Until(() => d.Team.Limit.Speed == 2);
+        await a.Room.DisposeAsync(); await Until(() => b.Room.IsHost); Assert.Equal(2, b.Team.Limit.Speed); Second(b); Assert.Equal(2, b.Team.Limit.Speed);
+        b.Team.SetRule(SpeedRule.Direct, 3); await Until(() => !c.Team.Same && c.Team.Limit.Speed == 0); Second(b); Second(b); Assert.Equal(0, b.Team.Limit.Speed);
+    }
+    [Fact] public async Task Sans_l_option_personne_n_est_ralenti() { var a = await Add("Ava", rule: SpeedRule.Direct); a.Team.AskSpeed(3); for (int i = 0; i < 5; i++) a.Team.Balance([(1, 1.5)]); Assert.Equal((0, 0), a.Team.Limit); Assert.Equal(3, a.Team.Speed); }
     [Fact] public async Task Un_arrivant_recoit_la_vitesse_et_ne_bloque_pas_la_question_en_cours()
     {
         var a = await Add("Ava", rule: SpeedRule.Direct); a.Team.AskSpeed(3); await Until(() => a.Team.Speed == 3); var b = await Add("Ben", a); await Until(() => b.Team.Speed == 3);

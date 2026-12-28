@@ -79,6 +79,8 @@ static class Program
             case "join": _ = Guard(CoopPage.Join(File.ReadAllText(v))); break;
             case "ingame": var u = 0; while (!W.InGame && u++ < 300) await Task.Delay(100); if (!W.InGame) { Shot(Path.Combine(dir, "echec.png")); throw new("pas en jeu"); }; break;
             case "ask": W.Play!.Session.Coop.Team!.AskSpeed(double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)); break;
+            case "rule": var ru = v.Split(' '); W.Play!.Session.Coop.Team!.SetRule(Enum.Parse<SpeedRule>(ru[0]), int.Parse(ru[1]), ru[2] == "1"); break; // rule:Direct 3 1
+            case "pace": for (int z = 0; z < int.Parse(v); z++) { await Task.Delay(1000); var pc = W.Play!.Session; Console.WriteLine($"[{AppState.Settings.PlayerName}] {pc.Host.Reading} plafond {pc.Coop.Team?.Limit}"); } break;
             case "serve": var sv = v.Split('|'); DuoPlay.Serve(int.Parse(sv[0]), int.Parse(sv[1])); break;
             case "cut": DuoPlay.Cut(v == "1"); break;
             case "host": await DuoPlay.Host(v); break;

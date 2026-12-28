@@ -31,7 +31,9 @@ public sealed record RoomInfo(
     /// <summary>Part d'XP des équipiers en réserve, la même pour tous. -1 : chacun règle la sienne.</summary>
     int MultiXp = -1,
     /// <summary>Joueurs dans l'ordre du tableau des liens (voir <see cref="Seats"/>). Absent dans les salons plus anciens.</summary>
-    string[]? Seats = null);
+    string[]? Seats = null,
+    /// <summary>En vitesse commune, tout le monde avance au rythme du PC le plus lent.</summary>
+    bool SameSpeed = false);
 
 public sealed record Member(int Id, string PlayerId, string Name);
 public sealed record PublicRoom(string Code, RoomInfo Info, int Players, int MaxPlayers);

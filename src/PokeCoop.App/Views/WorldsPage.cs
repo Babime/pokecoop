@@ -92,7 +92,7 @@ public sealed class WorldsPage(string? selected = null) : Page
     }
     public static string MixText(GamePreset p, long? seed) => p.Mix == null ? "Jeu d'origine, sans mélange." : $"Jeu mélangé : {Changed(p.Mix)} réglage{S(Changed(p.Mix))} modifié{S(Changed(p.Mix))}. Graine : {(seed is { } n ? n.ToString() : "nouvelle à chaque monde")}.{(p.SameMixForAll ? "" : " Mélange différent pour chaque joueur.")}";
     public static int Changed(RandomizerSettings s) => RandomizerCatalog.Fields.Count(f => s[f.Key] != f.Default);
-    public static string SpeedText(GamePreset p) => CoopPage.Speeds.First(s => s.Item1 == p.Speed).Item2.ToLower() + (p.Speed is SpeedRule.Vote or SpeedRule.Direct ? $", ×{p.TopSpeed} au plus" : "");
+    public static string SpeedText(GamePreset p) => CoopPage.Speeds.First(s => s.Item1 == p.Speed).Item2.ToLower() + (p.Speed is SpeedRule.Vote or SpeedRule.Direct ? $", ×{p.TopSpeed} au plus{(p.SameSpeed ? ", même vitesse pour tous" : "")}" : "");
 
     async Task SavesOf(World x)
     {
@@ -128,7 +128,11 @@ public sealed class PresetEditor(GamePreset p, bool friends, Action changed)
         if (!Friends) return;
         Title("AVEC DES AMIS");
         Add(Ui.Choice("Accéléré", CoopPage.Speeds, () => P.Speed, v => Set(P with { Speed = v }), "Qui décide de la vitesse quand ce monde est ouvert à des amis."));
-        if (P.Speed is SpeedRule.Vote or SpeedRule.Direct) Add(Ui.Choice("Vitesse la plus haute", [(2, "×2"), (3, "×3"), (4, "×4")], () => P.TopSpeed, v => Set(P with { TopSpeed = v })));
+        if (P.Speed is SpeedRule.Vote or SpeedRule.Direct)
+        {
+            Add(Ui.Choice("Vitesse la plus haute", [(2, "×2"), (3, "×3"), (4, "×4")], () => P.TopSpeed, v => Set(P with { TopSpeed = v })));
+            Add(Ui.Toggle("Même vitesse pour tous", () => P.SameSpeed, v => Set(P with { SameSpeed = v }), CoopPage.SameSpeedHelp));
+        }
     }
     static RandomizerSettings Start() { try { if (AppState.Settings.LastRandomizer != "") return RandomizerSettings.FromJson(AppState.Settings.LastRandomizer); } catch (System.Text.Json.JsonException) { } return Presets.All[0].Settings; }
 }

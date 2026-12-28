@@ -26,6 +26,15 @@ public sealed class PresetTests : IDisposable
     {
         var f = PathOf("a.pokepreset"); File.WriteAllText(f, Full().ToJson()); var notes = new List<string>(); Same(Full(), GamePreset.FromFile(f, notes)); Assert.Empty(notes);
     }
+    [Fact] public void La_vitesse_commune_se_garde_et_ne_gene_pas_les_versions_plus_anciennes()
+    {
+        var p = new GamePreset { Name = "Ensemble", SameSpeed = true }; Assert.True(GamePreset.FromJson(p.ToJson()).SameSpeed); Assert.DoesNotContain("\"same\"", (p with { SameSpeed = false }).ToJson()); Assert.False(GamePreset.FromJson((p with { SameSpeed = false }).ToJson()).SameSpeed);
+    }
+    [Theory, InlineData(1, 1, 0, null), InlineData(3, 2.5, 2.5, "×2,5 · à ton rythme", ""), InlineData(3, 3, 0, "×3"), InlineData(3, 3, 2.98, "×3"), InlineData(3, 3, 2.4, "×3 · réel ×2,4"), InlineData(3, 2.5, 2.5, "×2,5 · au rythme de Ben"), InlineData(3, 2.5, 2, "×2,5 · réel ×2,0 · au rythme de Ben")]
+    public void L_ecran_montre_la_vitesse_vraiment_tenue(double wanted, double aimed, double real, string? text, string slowest = "Ben")
+    {
+        var old = System.Globalization.CultureInfo.CurrentCulture; System.Globalization.CultureInfo.CurrentCulture = new("fr-FR"); try { Assert.Equal(text, PokeCoop.App.Views.PlayView.PaceText(new(wanted, aimed, real, real), slowest)); } finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+    }
     [Fact] public void Un_preset_sans_melange_reste_sans_melange() { var p = new GamePreset { Name = "Simple", Rules = new(ChallengeMode.Nuzlocke) }; Same(p, GamePreset.FromJson(p.ToJson())); }
     [Fact] public void Tous_les_modeles_fournis_se_relisent() { foreach (var m in GameModels.All) Same(m, GamePreset.FromJson(m.ToJson())); }
 
