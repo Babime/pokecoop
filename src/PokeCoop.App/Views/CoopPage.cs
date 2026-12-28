@@ -17,15 +17,21 @@ public sealed class CoopPage : Page
 
     public CoopPage(GameEntry? g = null, RunEntry? run = null)
     {
-        _game = g ?? AppState.Library.Where(x => !x.Missing).OrderByDescending(x => x.LastActivity).FirstOrDefault(); _access = AppState.Settings.Access; _name = "Salon de " + AppState.Settings.PlayerName; Take(run);
+        _game = g ?? (AppState.Library.Where(x => !x.Missing).OrderByDescending(x => x.LastActivity).FirstOrDefault() is { } l ? Mixes.Original(l) ?? l : null); _access = AppState.Settings.Access; _name = "Salon de " + AppState.Settings.PlayerName; Take(run);
         try { if (Invite.TryParse(AppState.Paste(), out var i)) _code = i.ToString(); } catch (System.Runtime.InteropServices.COMException) { }
     }
     /// <summary>Reprend une course : ses règles et sa sauvegarde ne changent plus.</summary>
     void Take(RunEntry? r) { _run = r; if (r == null) return; _mode = RoomMode.SharedWorld; _name = r.Name; _rules = r.Rules; _own = r.OwnSave; _speed = r.Speed; _top = r.TopSpeed; _multiXp = r.MultiXp; }
     async Task PickRun()
     {
-        var l = _game!.Runs.OrderByDescending(r => r.LastPlayed).ToList(); var k = await MainWindow.Current.Pick("Quel monde ?", ["Nouveau", .. l.Select(r => $"{r.Name} — {ChallengeEditor.Describe(r.Rules)}, {r.LastPlayed:d MMMM}")], _run == null ? 0 : l.IndexOf(_run) + 1, "Un monde repris garde son tableau, ses règles et sa sauvegarde.");
-        if (k < 0) return; if (k == 0 && _run != null) { _rules = new(); _own = false; _name = "Salon de " + AppState.Settings.PlayerName; } Take(k == 0 ? null : l[k - 1]); Refresh();
+        var l = Family().OrderByDescending(x => x.Run.LastPlayed).ToList(); var k = await MainWindow.Current.Pick("Quel monde ?", ["Nouveau", .. l.Select(x => $"{x.Run.Name} — {ChallengeEditor.Describe(x.Run.Rules)}{(x.Game.Randomized ? ", mélangé" : "")}{(x.Run.LastPlayed == default ? "" : $", {x.Run.LastPlayed:d MMMM}")}")], _run == null ? 0 : l.FindIndex(x => x.Run == _run) + 1, "Un monde repris garde son tableau, ses règles et sa sauvegarde.");
+        if (k < 0) return; if (k == 0 && _run != null) { _rules = new(); _own = false; _name = "Salon de " + AppState.Settings.PlayerName; }
+        _game = k == 0 ? Mixes.Original(_game!) ?? _game : l[k - 1].Game; Take(k == 0 ? null : l[k - 1].Run); Refresh();
+    }
+    /// <summary>Mondes du jeu choisi et de ses versions mélangées : le joueur ne voit qu'un seul jeu.</summary>
+    IEnumerable<(GameEntry Game, RunEntry Run)> Family()
+    {
+        var root = _game == null ? null : Mixes.Original(_game) ?? _game; return root == null ? [] : AppState.Library.Where(g => g == root || g == _game || g.BaseSha1 == root.Sha1).Where(g => !g.Missing).SelectMany(g => g.Runs.Select(r => (g, r)));
     }
     string? _preset;
     async Task PickPreset()
@@ -52,7 +58,7 @@ public sealed class CoopPage : Page
         if (_run == null && _mode == RoomMode.SharedWorld) o.Children.Add(Ui.Row("Preset", () => _preset ?? "Aucun", PickPreset, "Applique en un clic une configuration enregistrée : défi, mélange et vitesse."));
         if (_mode == RoomMode.SharedWorld)
         {
-            if (_game is { Runs.Count: > 0 }) o.Children.Add(Ui.Row("Monde", () => _run?.Name ?? "Nouveau", PickRun, "Reprends un monde commencé seul ou avec tes amis : le tableau et les règles sont gardés. N'importe lequel d'entre vous peut rouvrir le salon."));
+            if (Family().Any()) o.Children.Add(Ui.Row("Monde", () => _run?.Name ?? "Nouveau", PickRun, "Reprends un monde commencé seul ou avec tes amis : le tableau et les règles sont gardés. N'importe lequel d'entre vous peut rouvrir le salon."));
             if (_run == null) o.Children.Add(Ui.Choice("Sauvegarde", [(false, "Ma partie habituelle"), (true, "Nouvelle partie à part")], () => _own, v => _own = v, "À part : tout le monde commence une partie neuve, réservée à ce monde. Vos sauvegardes habituelles ne bougent pas."));
             else o.Children.Add(Ui.Row("Sauvegarde", () => _own ? "Partie à part" : "Ma partie habituelle", Locked));
             o.Children.Add(Ui.Row("Défi", () => ChallengeEditor.Describe(_rules), async () => { if (_run != null) { await Locked(); return; } if (await ChallengeEditor.Edit(_rules, true) is { } r) _rules = r; }, "Nuzlocke, Soul Link, vies, limite de niveau… avec un tableau partagé par tout le salon."));
@@ -67,7 +73,7 @@ public sealed class CoopPage : Page
             o.Children.Add(Ui.Toggle("Randomizer", () => _mix, v => { _mix = v; Dispatcher.BeginInvoke(Refresh); }, "Mélange le jeu pour tout le salon. Chaque PC fabrique sa version à partir de sa propre ROM."));
             if (_mix)
             {
-                o.Children.Add(Ui.Row("Réglages du mélange", () => "Ouvrir", async () => { _ed.Generation = _game == null ? null : RomGeneration.Detect(_game.RomPath); await w.Sheet("Réglages du mélange", _ => new Border { Height = 460, Child = _ed.Build() }, 980); }, "Rencontres, starters, dresseurs, talents, objets…"));
+                o.Children.Add(Ui.Row("Réglages du mélange", () => "Ouvrir", async () => { _ed.Generation = _game == null ? null : RomGeneration.Detect(Mixes.HeaderPath(_game)); await w.Sheet("Réglages du mélange", _ => new Border { Height = 460, Child = _ed.Build() }, 980); }, "Rencontres, starters, dresseurs, talents, objets…"));
                 if (_mode == RoomMode.SharedWorld) o.Children.Add(Ui.Choice("Mélange", [(true, "Le même pour tous"), (false, "Différent par joueur")], () => _same, v => _same = v, "Le même : tout le monde trouve les mêmes Pokémon aux mêmes endroits."));
                 o.Children.Add(Ui.Row("Graine", () => _seed, async () => { var t = await w.Prompt("Graine", "Un nombre ou un mot. La même graine redonne le même mélange.", _seed, max: 24); if (!string.IsNullOrWhiteSpace(t)) _seed = t.Trim(); }));
             }
@@ -101,7 +107,7 @@ public sealed class CoopPage : Page
             if (_run != null) plan = _run.Plan;   // les amis doivent retrouver leur propre mélange
         }
         else if (_mix) { plan = new(true, _same || _mode == RoomMode.SharedGame, RandomizerPage.ParseSeed(_seed), _ed.Settings.ToJson()); AppState.Settings.LastRandomizer = plan.SettingsJson; AppState.SaveSettings(); }
-        if (!await NeedTools(_access == HostAccess.Internet, plan.Enabled && ready == null)) return;
+        if (!await NeedTools(_access == HostAccess.Internet, plan.Enabled && (ready == null || Mixes.Absent(ready)))) return;
         var rules = _mode == RoomMode.SharedWorld ? _rules : new(); var run = _mode != RoomMode.SharedWorld ? null : _run ?? (_own || rules.Mode != ChallengeMode.None ? new RunEntry { Id = Guid.NewGuid().ToString("N"), Name = _name, Rules = rules, OwnSave = _own, Plan = plan } : null);
         int multiXp = _mode == RoomMode.SharedWorld ? _multiXp : PlaySession.OwnShare;
         if (run != null) { run.Speed = _speed; run.TopSpeed = _top; run.MultiXp = multiXp; }

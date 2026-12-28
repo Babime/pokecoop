@@ -60,10 +60,10 @@ public sealed class PlaySession : IAsyncDisposable
 
     // ---- Solo -----------------------------------------------------------------------------
     /// <summary>Seul, sur la partie du jeu ou dans une course : les règles et le tableau de la course restent les mêmes.</summary>
-    public static async Task<PlaySession> Solo(GameEntry g, bool resume = true, RunEntry? run = null)
+    public static async Task<PlaySession> Solo(GameEntry g, bool resume = true, RunEntry? run = null, IProgress<string>? status = null, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         var s = new PlaySession(g) { Run = run };
-        try { await s.Boot(false, RoomMode.SharedWorld, resume, false); s.Attach(null, run != null ? run.Rules : g.Challenge); return s; }
+        try { await Mixes.Ready(g, status, progress, ct); await s.Boot(false, RoomMode.SharedWorld, resume, false); s.Attach(null, run != null ? run.Rules : g.Challenge); return s; }
         catch { await s.DisposeAsync(); throw; }
     }
 
@@ -85,7 +85,7 @@ public sealed class PlaySession : IAsyncDisposable
                     s._tunnel = await Tunnel.StartAsync(AppState.ComponentsDir, s._relay.Port, status, ct); shared = s._tunnel.PublicUri;
                 }
             }
-            status.Report("Démarrage du jeu…");
+            await Mixes.Ready(g, status, progress, ct); status.Report("Démarrage du jeu…");
             await s.Boot(true, r.Mode, true, false);
             var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current, Seats: Seats.Open(set.PlayerId, r.Run?.Seats));
             status.Report("Ouverture du salon…");
@@ -135,7 +135,7 @@ public sealed class PlaySession : IAsyncDisposable
 
     async Task Boot(bool online, RoomMode mode, bool resume, bool guestCopy)
     {
-        if (Game.Missing) throw new FileNotFoundException($"La ROM de « {Game.Title} » n'est plus à sa place. Ajoute-la de nouveau.");
+        if (Game.Missing) throw new FileNotFoundException(Game.Randomized ? $"Pour refaire « {Game.Title} », il faut la ROM d'origine. Ajoute-la de nouveau." : $"La ROM de « {Game.Title} » n'est plus à sa place. Ajoute-la de nouveau.");
         var core = AppState.CoreFor(Game, online, mode); var path = AppState.CorePath(core);
         if (!File.Exists(path)) throw new FileNotFoundException($"Le moteur {core.DisplayName} manque dans le dossier « moteurs ». Réinstalle PokeCoop.");
         bool shared = online && mode == RoomMode.SharedGame; var dir = AppState.GameDir(Game);
@@ -249,13 +249,13 @@ public sealed class PlaySession : IAsyncDisposable
     public static async Task<GameEntry> Randomized(GameEntry original, RandomizerPlan plan, string? title, IProgress<string> status, IProgress<double> progress, CancellationToken ct)
     {
         var settings = RandomizerSettings.FromJson(plan.SettingsJson); var json = settings.ToJson();
-        var known = AppState.Library.FirstOrDefault(g => g.BaseSha1 == original.Sha1 && g.Seed == plan.Seed && g.RandomizerJson == json && !g.Missing); if (known != null) return known;
+        var known = AppState.Library.FirstOrDefault(g => g.BaseSha1 == original.Sha1 && g.Seed == plan.Seed && g.RandomizerJson == json && !g.Missing); if (known != null) { await Mixes.Ready(known, status, progress, ct); return known; }
         if (original.Missing) throw new FileNotFoundException($"La ROM de « {original.Title} » n'est plus à sa place. Ajoute-la de nouveau.");
         var tool = Randomizer; if (!tool.IsInstalled) { status.Report("Téléchargement du randomizer (41 Mo, une seule fois)…"); await tool.InstallAsync(progress, ct); }
         status.Report("Mélange du jeu…"); Directory.CreateDirectory(AppState.RomsDir);
         var path = Path.Combine(AppState.RomsDir, $"{Safe(original.Title)} - {plan.Seed:X}-{Crc32.Of(System.Text.Encoding.UTF8.GetBytes(json)):x8}{Path.GetExtension(original.RomPath)}");
         var r = await tool.RunAsync(original.RomPath, path, settings, plan.Seed, status, ct);
-        var e = AppState.AddRom(r.OutputPath, title ?? original.Title + " randomisé"); e.BaseSha1 = original.Sha1; e.Seed = plan.Seed; e.RandomizerJson = json; e.System = original.System; if (e.GameCode == "") e.GameCode = original.GameCode;
+        var e = AppState.AddRom(r.OutputPath, title ?? original.Title + " randomisé"); e.BaseSha1 = original.Sha1; e.Seed = plan.Seed; e.RandomizerJson = json; e.MixTool = RandomizerService.ToolVersion; e.System = original.System; if (e.GameCode == "") e.GameCode = original.GameCode;
         AppState.SaveLibrary(); return e;
     }
     public static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();

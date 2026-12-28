@@ -203,7 +203,7 @@ public sealed class NewWorldPage : Page
     static GamePreset? Try(string json) { try { return GamePreset.FromJson(json); } catch (PresetException) { return null; } }
     public static string Brief(GamePreset p) => $"{(p.Rules.Mode == ChallengeMode.None ? "sans défi" : ChallengeEditor.Describe(p.Rules))}, {(p.Mix == null ? "jeu d'origine" : "jeu mélangé")}.";
 
-    UIElement Config() { PresetEditor e = null!; e = new(_p, _friends, () => _p = e.P) { AlreadyMixed = _game is { Randomized: true }, Generation = _game is { } g ? RomGeneration.Detect(g.RomPath) : null }; return e.Build(); }
+    UIElement Config() { PresetEditor e = null!; e = new(_p, _friends, () => _p = e.P) { AlreadyMixed = _game is { Randomized: true }, Generation = _game is { } g ? RomGeneration.Detect(Mixes.HeaderPath(g)) : null }; return e.Build(); }
     bool Mixed => _p.Mix != null && _game is { Randomized: false };
     UIElement Review()
     {

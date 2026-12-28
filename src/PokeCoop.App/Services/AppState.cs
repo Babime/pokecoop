@@ -112,6 +112,8 @@ public sealed class GameEntry
     public string? BaseSha1 { get; set; }
     public long Seed { get; set; }
     public string? RandomizerJson { get; set; }
+    /// <summary>Numéro de l'outil qui a fait le mélange ; vide pour les plus anciens.</summary>
+    public string MixTool { get; set; } = "";
     public string? CoreId { get; set; }
     /// <summary>Défi solo (Nuzlocke). En salon, ce sont les règles de l'hôte.</summary>
     public ChallengeRules? Challenge { get; set; }
@@ -131,7 +133,8 @@ public sealed class GameEntry
     public DateTime Added { get; set; } = DateTime.Now;
     public string? Summary { get; set; }
     [JsonIgnore] public bool Randomized => RandomizerJson != null;
-    [JsonIgnore] public bool Missing => !File.Exists(RomPath);
+    /// <summary>Le jeu ne peut pas être lancé. Une copie mélangée retirée du disque n'en fait pas partie : elle se refait.</summary>
+    [JsonIgnore] public bool Missing => !File.Exists(RomPath) && !Mixes.CanRemake(this);
     [JsonIgnore] public string SystemName => System switch { GameSystem.GameBoy => "Game Boy", GameSystem.GameBoyColor => "Game Boy Color", GameSystem.GameBoyAdvance => "GBA", GameSystem.NintendoDS => "Nintendo DS", _ => "?" };
     [JsonIgnore] public DateTime LastActivity => Runs.Select(r => r.LastPlayed).Append(LastPlayed).Max();
     [JsonIgnore] public string PlayTimeText => Time(PlaySeconds + Runs.Where(r => r.OwnSave).Sum(r => r.PlaySeconds));

@@ -49,10 +49,22 @@ public sealed class Library : Page
     public override void Refresh()
     {
         var grid = new UniformGrid { Columns = 2, VerticalAlignment = VerticalAlignment.Top };
-        foreach (var g in AppState.Library.OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase)) grid.Children.Add(Card(g, false));
+        // Une copie mélangée appartient à son monde : elle se retrouve dans Mondes, pas ici.
+        var games = AppState.Library.Where(g => !g.Randomized).OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); foreach (var g in games) grid.Children.Add(Card(g, false));
         var top = Ui.H(4, Ui.Btn("Ajouter une ROM", Browse, "Ajoute un ou plusieurs jeux : .gba, .gb, .gbc, .nds ou .zip.", "Main", "plus"), Ui.Btn("Appliquer un patch", () => Patch(null, null), "Crée un nouveau jeu à partir d'une ROM et d'un patch de fan.", "Card", "note"));
-        Content = Ui.Panel("Mes jeux", "jeux", Ui.G("Auto,*", "", top.At(0), (AppState.Library.Count == 0 ? (UIElement)Ui.T("Aucun jeu pour l'instant.", 22, Ui.Muted).M(10, 20) : Ui.Scroll(grid)).At(1)), Ui.T(AppState.Library.Count.ToString(), 21));
+        var (mixes, bytes) = Mixes.OnDisk(true); var space = mixes == 0 ? null : Ui.Row("Jeux mélangés de tes mondes", () => $"{mixes} · {Mixes.Size(bytes)}", Free, "PokeCoop garde une copie du jeu par mélange, et retire celles dont plus aucun monde ne se sert. Clique pour libérer toute la place.");
+        Content = Ui.Panel("Mes jeux", "jeux", Ui.G("Auto,*,Auto", "", top.At(0), space?.At(2), (games.Count == 0 ? (UIElement)Ui.T("Aucun jeu pour l'instant.", 22, Ui.Muted).M(10, 20) : Ui.Scroll(grid)).At(1)), Ui.T(games.Count.ToString(), 21));
     }
+    async Task Free()
+    {
+        var w = MainWindow.Current; var (n, bytes) = Mixes.OnDisk(true);
+        if (await w.Ask("Libérer la place ?", $"{(n == 1 ? "La copie mélangée est effacée" : $"Les {n} copies mélangées sont effacées")} : {Mixes.Size(bytes)} en moins sur ton disque.\n\nTes mondes et tes sauvegardes ne bougent pas. PokeCoop refait la même copie quand tu rejoues à un monde : ce lancement-là est un peu plus long.", "Libérer", "Annuler") != 0) return;
+        var done = Mixes.Free(); w.Toast(done.Count == 0 ? "Rien n'a pu être effacé : le jeu est peut-être ouvert." : $"{Mixes.Size(done.Bytes)} libérés.", done.Count == 0 ? NoticeKind.Warn : NoticeKind.Good); Refresh();
+    }
+    /// <summary>Prévient avant de télécharger l'outil, si la copie d'un monde doit être refaite sans lui.</summary>
+    static async Task<bool> CanStart(GameEntry g) => !Mixes.Absent(g) || !Mixes.CanRemake(g) || PlaySession.Randomizer.IsInstalled
+        || await MainWindow.Current.Ask("Module à télécharger", "Le mélange de ce monde doit être refait. PokeCoop va télécharger Universal Pokémon Randomizer FVX, un logiciel libre, depuis GitHub (41 Mo, une seule fois).", "Télécharger", "Annuler") == 0;
+
 
     public static Button Card(GameEntry g, bool play)
     {
@@ -90,7 +102,7 @@ public sealed class Library : Page
     }
     public static async Task<GameEntry?> PickGame(string title, Func<GameEntry, bool>? filter = null, string? text = null)
     {
-        var l = AppState.Library.Where(g => !g.Missing && (filter == null || filter(g))).OrderByDescending(g => g.LastActivity).ToList();
+        var l = AppState.Library.Where(g => !g.Missing && !g.Randomized && (filter == null || filter(g))).OrderByDescending(g => g.LastActivity).ToList();
         if (l.Count == 0) { await MainWindow.Current.Ask(title, "Aucun jeu compatible dans ta bibliothèque. Ajoute d'abord une ROM.", "D'accord"); return null; }
         var i = await MainWindow.Current.Pick(title, l.Select(g => $"{g.Title}  ({g.SystemName})").ToList(), -1, text); return i < 0 ? null : l[i];
     }
@@ -114,17 +126,20 @@ public sealed class Library : Page
         if (file == null) { var d = new OpenFileDialog { Title = "Choisir le patch", Filter = "Patchs|*.ips;*.bps;*.ups;*.xdelta;*.vcdiff|Tous les fichiers|*.*" }; if (d.ShowDialog(w) != true) return; file = d.FileName; }
         g ??= await PickGame("Sur quel jeu appliquer ce patch ?", text: "Prends la ROM indiquée par l'auteur du patch."); if (g == null) return;
         var name = await w.Prompt("Nom du nouveau jeu", "Le jeu d'origine n'est pas modifié.", Path.GetFileNameWithoutExtension(file), "Créer", 60); if (string.IsNullOrWhiteSpace(name)) return;
-        var e = await w.Busy("Application du patch", (s, _, _) => Task.Run(() =>
+        if (!await CanStart(g)) return;
+        var e = await w.Busy("Application du patch", async (s, p, ct) => { await Mixes.Ready(g, s, p, ct); return await Task.Run(() =>
         {
             Directory.CreateDirectory(AppState.RomsDir); var o = Path.Combine(AppState.RomsDir, PlaySession.Safe(name) + Path.GetExtension(g.RomPath)); if (File.Exists(o)) o = Path.Combine(AppState.RomsDir, $"{PlaySession.Safe(name)} {DateTime.Now:HHmmss}{Path.GetExtension(g.RomPath)}");
             RomPatcher.ApplyFile(g.RomPath, file, o); return AppState.AddRom(o, name.Trim());
-        }));
+        }); });
         w.UpdateWho(); w.Toast($"{e.Title} est prêt.", NoticeKind.Good); w.Go(new GamePage(e));
     }
 
     public static async Task Play(GameEntry g, bool resume = true, RunEntry? run = null)
     {
-        var s = await MainWindow.Current.Busy("Démarrage", (st, _, _) => { st.Report(run?.Name ?? g.Title); return PlaySession.Solo(g, resume, run); }); MainWindow.Current.StartPlay(s);
+        if (!await CanStart(g)) return;
+        try { MainWindow.Current.StartPlay(await MainWindow.Current.Busy("Démarrage", (st, p, ct) => { st.Report(run?.Name ?? g.Title); return PlaySession.Solo(g, resume, run, st, p, ct); })); }
+        catch (PokeCoop.Randomizer.RandomizerException e) { AppState.Log("[randomizer] " + e.Message + "\n" + e.Details); await MainWindow.Current.Ask("Le mélange a échoué", e.Message, "D'accord"); }
     }
 }
 

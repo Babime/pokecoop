@@ -102,4 +102,31 @@ public sealed class WorldTests : IDisposable
         Assert.Null(Worlds.Last()); var a = Make("A"); var b = Make("B"); Assert.NotNull(Worlds.Last()); a.Run!.LastPlayed = DateTime.Now.AddDays(-1); Assert.Equal("A", Worlds.Last()!.Name); b.Run!.LastPlayed = DateTime.Now; Assert.Equal("B", Worlds.Last()!.Name);
         Worlds.Rename(b, "  Nouveau\nnom "); Assert.Equal("Nouveaunom", b.Name); Worlds.Rename(b, " "); Assert.Equal("Nouveaunom", b.Name);
     }
+
+    /// <summary>Une copie mélangée comme PokeCoop les range : dans son dossier, avec l'empreinte du jeu d'origine.</summary>
+    GameEntry Mix(byte n, string tool = RandomizerService.ToolVersion, string? folder = null)
+    {
+        folder ??= AppState.RomsDir; Directory.CreateDirectory(folder); var path = Path.Combine(folder, $"mix{_n}-{n}.gba"); var d = new byte[0x200]; d[0xB2] = 0x96; d[0x1F0] = (byte)_n; d[0x1F1] = n; File.WriteAllBytes(path, d); File.WriteAllText(path + ".log", "journal");
+        var g = AppState.AddRom(path, "Mélange"); g.BaseSha1 = _g.Sha1; g.RandomizerJson = "{}"; g.Seed = n; g.MixTool = tool; File.SetLastWriteTime(path, DateTime.Now.AddDays(-3)); return g;
+    }
+    static readonly DateTime Yesterday = DateTime.Now.AddDays(-1);
+    [Fact] public void Une_copie_melangee_sans_monde_est_retiree_au_demarrage()
+    {
+        var idle = Mix(1); var used = Mix(2); Worlds.Create(used, "Utile", new(), RandomizerPlan.Off); var fresh = Mix(3); File.SetLastWriteTime(fresh.RomPath, DateTime.Now); var played = Mix(4); new World(played, null).Saves.Save([1, 2, 3, 4]); var elsewhere = Mix(5, folder: Path.Combine(AppState.DataDir, "Ailleurs"));
+        var (n, bytes) = Mixes.Clean(Yesterday); Assert.Equal(1, n); Assert.Equal(0x200, bytes); Assert.False(File.Exists(idle.RomPath)); Assert.False(File.Exists(idle.RomPath + ".log")); Assert.DoesNotContain(idle, AppState.Library);
+        foreach (var g in new[] { used, fresh, played, elsewhere, _g }) { Assert.True(File.Exists(g.RomPath)); Assert.Contains(g, AppState.Library); } Assert.Equal(0, Mixes.Clean(Yesterday).Count);
+    }
+    [Fact] public void Le_melange_d_un_monde_supprime_reste_recuperable()
+    {
+        var a = Mix(1); var b = Mix(2, "0.9"); foreach (var g in new[] { a, b }) { var w = Worlds.Create(g, "Monde", new(), RandomizerPlan.Off); Save(w, 7); Worlds.Delete(w); }
+        Assert.Equal(1, Mixes.Clean(Yesterday).Count); Assert.False(File.Exists(a.RomPath)); Assert.False(a.Missing); Assert.True(File.Exists(b.RomPath)); // fait par un autre outil : il ne se referait pas à l'identique
+        foreach (var t in Worlds.Trash()) Assert.Equal(7, First(Worlds.Restore(t)));
+    }
+    [Fact] public void Liberer_la_place_garde_les_mondes_et_ce_qui_ne_peut_pas_etre_refait()
+    {
+        var a = Mix(1); var old = Mix(2, "0.9"); var first = Mix(3, ""); var w = Worlds.Create(a, "Monde", new(), RandomizerPlan.Off); Save(w, 5); Assert.Equal(3, Mixes.OnDisk().Count); Assert.Equal(2, Mixes.OnDisk(true).Count);
+        Assert.Equal(2, Mixes.Free().Count); Assert.False(File.Exists(a.RomPath)); Assert.False(File.Exists(first.RomPath)); Assert.True(File.Exists(old.RomPath)); Assert.True(File.Exists(a.RomPath + ".log"));
+        Assert.Equal(5, First(w)); Assert.False(a.Missing); Assert.Equal(_g.RomPath, Mixes.HeaderPath(a)); Assert.Contains(Worlds.All(), x => x.Name == "Monde");
+        File.Delete(_g.RomPath); Assert.True(a.Missing); // sans le jeu d'origine, plus rien à refaire
+    }
 }
