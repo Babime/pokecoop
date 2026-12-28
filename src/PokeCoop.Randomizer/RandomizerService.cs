@@ -16,6 +16,7 @@ public sealed class RandomizerException(string message, string? details = null, 
 /// <summary>Pilote UPR-FVX (GPL-3), installé à part dans <c>componentDir</c>, avec son Java embarqué.</summary>
 public sealed class RandomizerService(string componentDir)
 {
+    /// <summary>Le changer empêche de refaire à l'identique les mélanges déjà joués (voir Mixes) : il faudrait alors garder aussi l'ancien outil.</summary>
     public const string ToolVersion = "1.6.3";
     public const string DownloadUrl =
         "https://github.com/upr-fvx/universal-pokemon-randomizer-fvx/releases/download/vFVX1.6.3/UPR_FVX-v1_6_3-Windows.zip";

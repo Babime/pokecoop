@@ -44,6 +44,15 @@ public sealed class AppSettings
     public bool ShowTimer { get; set; }
     /// <summary>Effet des attaques en combat, d'après la table des types.</summary>
     public bool ShowMatchup { get; set; } = true;
+    /// <summary>Fiche de l'adversaire : chaque information se choisit à part.</summary>
+    public bool FoeTypes { get; set; } = true;
+    public bool FoeWeaknesses { get; set; } = true;
+    public bool FoeStats { get; set; }
+    public bool FoeEvolutions { get; set; }
+    /// <summary>Noms des Pokémon, des types et des lieux en anglais plutôt qu'en français.</summary>
+    public bool EnglishNames { get; set; }
+    /// <summary>Tableau du défi : ne montre que les liens encore jouables.</summary>
+    public bool HideBrokenLinks { get; set; }
     public bool TunnelConsent { get; set; }
     public HostAccess Access { get; set; } = HostAccess.Internet;
     public string RelayUrl { get; set; } = "";
@@ -105,6 +114,8 @@ public sealed class GameEntry
     public string? BaseSha1 { get; set; }
     public long Seed { get; set; }
     public string? RandomizerJson { get; set; }
+    /// <summary>Numéro de l'outil qui a fait le mélange ; vide pour les plus anciens.</summary>
+    public string MixTool { get; set; } = "";
     public string? CoreId { get; set; }
     /// <summary>Défi solo (Nuzlocke). En salon, ce sont les règles de l'hôte.</summary>
     public ChallengeRules? Challenge { get; set; }
@@ -124,7 +135,8 @@ public sealed class GameEntry
     public DateTime Added { get; set; } = DateTime.Now;
     public string? Summary { get; set; }
     [JsonIgnore] public bool Randomized => RandomizerJson != null;
-    [JsonIgnore] public bool Missing => !File.Exists(RomPath);
+    /// <summary>Le jeu ne peut pas être lancé. Une copie mélangée retirée du disque n'en fait pas partie : elle se refait.</summary>
+    [JsonIgnore] public bool Missing => !File.Exists(RomPath) && !Mixes.CanRemake(this);
     [JsonIgnore] public string SystemName => System switch { GameSystem.GameBoy => "Game Boy", GameSystem.GameBoyColor => "Game Boy Color", GameSystem.GameBoyAdvance => "GBA", GameSystem.NintendoDS => "Nintendo DS", _ => "?" };
     [JsonIgnore] public DateTime LastActivity => Runs.Select(r => r.LastPlayed).Append(LastPlayed).Max();
     [JsonIgnore] public string PlayTimeText => Time(PlaySeconds + Runs.Where(r => r.OwnSave).Sum(r => r.PlaySeconds));
@@ -143,6 +155,8 @@ public sealed class RunEntry
     public RandomizerPlan Plan { get; set; } = RandomizerPlan.Off;
     public SpeedRule Speed { get; set; }
     public int TopSpeed { get; set; } = 4;
+    /// <summary>Le salon avance au rythme du PC le plus lent.</summary>
+    public bool SameSpeed { get; set; }
     /// <summary>Part d'XP fixée par l'hôte pour tous ; -1 : chacun règle la sienne.</summary>
     public int MultiXp { get; set; } = -1;
     /// <summary>Ordre des joueurs dans le tableau des liens.</summary>
@@ -216,7 +230,7 @@ public static class AppState
         LibretroCore.Log = Log;
         Settings = Read<AppSettings>("reglages.json") ?? new(); Library = Read<List<GameEntry>>("bibliotheque.json") ?? [];
         if (Settings.PlayerName == "") Settings.PlayerName = "Dresseur" + Random.Shared.Next(100, 999);
-        SaveSettings(); LibretroCore.Username = Settings.PlayerId[..Math.Min(10, Settings.PlayerId.Length)];
+        PokeCoop.Pokemon.Names.English = Settings.EnglishNames; SaveSettings(); LibretroCore.Username = Settings.PlayerId[..Math.Min(10, Settings.PlayerId.Length)];
     }
     static T? Read<T>(string name) where T : class
     {

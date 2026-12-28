@@ -16,6 +16,21 @@ public sealed class DeterminismTests(ITestOutputHelper o) : IDisposable
         var dll = Path.Combine(dir, info.FileName); File.Copy(Path.Combine(Cores!, info.FileName), dll, true); // une DLL = une instance
         var c = new LibretroCore(info, dll, Path.Combine(dir, "sys"), Path.Combine(dir, "sav")); c.Load(rom, info.Systems[0]); c.Run(default); return c;
     }
+    /// <summary>Un PC qui dessine tout et un PC qui saute des images restent sur la même partie.</summary>
+    [Fact] public void Sauter_le_dessin_ne_change_pas_la_partie()
+    {
+        const string rom = "plat.nds"; var info = CoreCatalog.Get("desmume"); if (Roms == null || Cores == null || !File.Exists(Path.Combine(Roms, rom))) { o.WriteLine("ignoré : ROM absentes"); return; }
+        using var a = Start(info.Id, Path.Combine(Roms, rom), "a"); using var b = Start(info.Id, Path.Combine(Roms, rom), "b");
+        for (int i = 0; i < 400; i++) a.Run(default); var s = a.SaveState()!; a.Clock = b.Clock = 1.7e9; Assert.True(a.LoadState(s)); Assert.True(b.LoadState(s));
+        var r = new Random(5); int drawn = 0;
+        for (int f = 0; f < 1800; f++)
+        {
+            // L'accéléré s'allume et s'éteint en route.
+            if (f % 300 == 0) b.SetOption(info.SkipOption!, f / 300 % 2 == 0 ? "1" : "0"); var k = new InputState(r.Next(12) == 0 ? PadButtons.A : default); a.Run(k); b.Run(k); Assert.True(a.Drew); if (b.Drew) drawn++;
+            if (f % 60 == 59) Assert.True(Ram(a).Zip(Ram(b)).All(p => p.First.AsSpan().SequenceEqual(p.Second)), $"mémoire différente à l'image {f}");
+        }
+        Assert.InRange(drawn, 1300, 1400);
+    }
     static List<byte[]> Ram(LibretroCore c) => c.Regions.Select(r => c.Bytes(r.Start, r.Length)!).ToList();
 
     [Theory, InlineData("desmume", "plat.nds", 0.0), InlineData("mgba", "rr.gba", 0.0), InlineData("desmume", "plat.nds", 5000.0)]

@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using PokeCoop.App.Controls;
 using PokeCoop.App.Services;
+using PokeCoop.Pokemon;
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Net;
 using PokeCoop.Core.Pokemon;
@@ -41,12 +42,12 @@ public sealed class WorldsPage(string? selected = null) : Page
     /// <summary>Carte d'un monde, pour la liste et l'accueil.</summary>
     public static Button Line(World x)
     {
-        var b = Ui.Btn(Ui.G("", "Auto,*", Picture(x, 72, 54).At(0, 0), Ui.V(0, Ui.T(x.Name, 20), Ui.T(x.Name == x.Game.Title ? Day(x.LastPlayed) : $"{x.Game.Title} · {Day(x.LastPlayed)}", 15, Ui.Muted), Tags(x)).M(10).At(0, 1)), () => { }, $"{x.Name} — {x.Game.Title}, {x.PlayTimeText.ToLower()}.{(x.LastPlace != "" ? " Dernier lieu : " + x.LastPlace + "." : "")}"); b.Name(x.Name); b.MinHeight = 80; b.Padding = new(8, 5, 8, 5); return b;
+        var b = Ui.Btn(Ui.G("", "Auto,*", Picture(x, 72, 54).At(0, 0), Ui.V(0, Ui.T(x.Name, 20), Ui.T(x.Name == x.Game.Title ? Day(x.LastPlayed) : $"{x.Game.Title} · {Day(x.LastPlayed)}", 15, Ui.Muted), Tags(x)).M(10).At(0, 1)), () => { }, $"{x.Name} — {x.Game.Title}, {x.PlayTimeText.ToLower()}.{(x.LastPlace != "" ? " Dernier lieu : " + Names.Place(x.LastPlace) + "." : "")}"); b.Name(x.Name); b.MinHeight = 80; b.Padding = new(8, 5, 8, 5); return b;
     }
 
     UIElement Detail(World x)
     {
-        var w = MainWindow.Current; var g = x.Game; var facts = Ui.V(3, Ui.T(g.Title + "  ·  " + g.SystemName, 18, Ui.Muted), Tags(x), Ui.T(x.LastPlace != "" ? x.LastPlace : x.Started ? "Début de l'aventure" : "Aventure à commencer", 23, Ui.Yellow),
+        var w = MainWindow.Current; var g = x.Game; var facts = Ui.V(3, Ui.T(g.Title + "  ·  " + g.SystemName, 18, Ui.Muted), Tags(x), Ui.T(x.LastPlace != "" ? Names.Place(x.LastPlace) : x.Started ? "Début de l'aventure" : "Aventure à commencer", 23, Ui.Yellow),
             Ui.H(16, x.Badges < 0 ? null : Ui.T($"{x.Badges} badge{S(x.Badges)}", 19), Ui.T(x.PlayTimeText, 19), Ui.T(Day(x.LastPlayed), 19, Ui.Muted)), x.Run is { Falls: > 0 } r ? Ui.T($"{r.Falls} Pokémon perdu{S(r.Falls)}{(r.Over ? " · défi terminé" : "")}", 18, Ui.Red) : null);
         var acts = new StackPanel(); void Act(string text, string icon, Func<Task> a, string help, string style = "Line") { var b = Ui.Btn(Ui.H(12, Ui.Icon(icon, 1.8), Ui.T(text, 20)), a, help, style).Name(text); acts.Children.Add(b); }
         Task Now(Action a) { a(); return Task.CompletedTask; }
@@ -92,7 +93,7 @@ public sealed class WorldsPage(string? selected = null) : Page
     }
     public static string MixText(GamePreset p, long? seed) => p.Mix == null ? "Jeu d'origine, sans mélange." : $"Jeu mélangé : {Changed(p.Mix)} réglage{S(Changed(p.Mix))} modifié{S(Changed(p.Mix))}. Graine : {(seed is { } n ? n.ToString() : "nouvelle à chaque monde")}.{(p.SameMixForAll ? "" : " Mélange différent pour chaque joueur.")}";
     public static int Changed(RandomizerSettings s) => RandomizerCatalog.Fields.Count(f => s[f.Key] != f.Default);
-    public static string SpeedText(GamePreset p) => CoopPage.Speeds.First(s => s.Item1 == p.Speed).Item2.ToLower() + (p.Speed is SpeedRule.Vote or SpeedRule.Direct ? $", ×{p.TopSpeed} au plus" : "");
+    public static string SpeedText(GamePreset p) => CoopPage.Speeds.First(s => s.Item1 == p.Speed).Item2.ToLower() + (p.Speed is SpeedRule.Vote or SpeedRule.Direct ? $", ×{p.TopSpeed} au plus{(p.SameSpeed ? ", même vitesse pour tous" : "")}" : "");
 
     async Task SavesOf(World x)
     {
@@ -128,7 +129,11 @@ public sealed class PresetEditor(GamePreset p, bool friends, Action changed)
         if (!Friends) return;
         Title("AVEC DES AMIS");
         Add(Ui.Choice("Accéléré", CoopPage.Speeds, () => P.Speed, v => Set(P with { Speed = v }), "Qui décide de la vitesse quand ce monde est ouvert à des amis."));
-        if (P.Speed is SpeedRule.Vote or SpeedRule.Direct) Add(Ui.Choice("Vitesse la plus haute", [(2, "×2"), (3, "×3"), (4, "×4")], () => P.TopSpeed, v => Set(P with { TopSpeed = v })));
+        if (P.Speed is SpeedRule.Vote or SpeedRule.Direct)
+        {
+            Add(Ui.Choice("Vitesse la plus haute", [(2, "×2"), (3, "×3"), (4, "×4")], () => P.TopSpeed, v => Set(P with { TopSpeed = v })));
+            Add(Ui.Toggle("Même vitesse pour tous", () => P.SameSpeed, v => Set(P with { SameSpeed = v }), CoopPage.SameSpeedHelp));
+        }
     }
     static RandomizerSettings Start() { try { if (AppState.Settings.LastRandomizer != "") return RandomizerSettings.FromJson(AppState.Settings.LastRandomizer); } catch (System.Text.Json.JsonException) { } return Presets.All[0].Settings; }
 }
@@ -184,7 +189,7 @@ public sealed class NewWorldPage : Page
             {
                 if (m.Name == GameModels.Mono)
                 {
-                    var types = ChallengeTypes; var k = await w.Pick("Quel type ?", ["Au hasard", .. types], 0, "Tu ne pourras capturer que des Pokémon de ce type."); if (k < 0) return; if (k == 0) { k = 1 + Random.Shared.Next(types.Count); w.Toast($"Le sort a choisi : type {types[k - 1]} !", NoticeKind.Good); }
+                    var types = ChallengeTypes; var k = await w.Pick("Quel type ?", ["Au hasard", .. types.Select(Names.Type)], 0, "Tu ne pourras capturer que des Pokémon de ce type."); if (k < 0) return; if (k == 0) { k = 1 + Random.Shared.Next(types.Count); w.Toast($"Le sort a choisi : type {Names.Type(types[k - 1])} !", NoticeKind.Good); }
                     await Take(m with { Rules = m.Rules with { OnlyType = types[k - 1] } }, $"{m.Name} {types[k - 1]}", true); return;
                 }
                 await Take(m, m.Name, true);
@@ -202,7 +207,7 @@ public sealed class NewWorldPage : Page
     static GamePreset? Try(string json) { try { return GamePreset.FromJson(json); } catch (PresetException) { return null; } }
     public static string Brief(GamePreset p) => $"{(p.Rules.Mode == ChallengeMode.None ? "sans défi" : ChallengeEditor.Describe(p.Rules))}, {(p.Mix == null ? "jeu d'origine" : "jeu mélangé")}.";
 
-    UIElement Config() { PresetEditor e = null!; e = new(_p, _friends, () => _p = e.P) { AlreadyMixed = _game is { Randomized: true }, Generation = _game is { } g ? RomGeneration.Detect(g.RomPath) : null }; return e.Build(); }
+    UIElement Config() { PresetEditor e = null!; e = new(_p, _friends, () => _p = e.P) { AlreadyMixed = _game is { Randomized: true }, Generation = _game is { } g ? RomGeneration.Detect(Mixes.HeaderPath(g)) : null }; return e.Build(); }
     bool Mixed => _p.Mix != null && _game is { Randomized: false };
     UIElement Review()
     {

@@ -27,7 +27,7 @@ public sealed record World(GameEntry Game, RunEntry? Run)
     /// <summary>La configuration de ce monde, pour la réutiliser ou l'exporter.</summary>
     public GamePreset ToPreset()
     {
-        var p = new GamePreset { Name = Name, Rules = Rules }; if (Run != null) p = p with { Speed = Run.Speed, TopSpeed = Math.Clamp(Run.TopSpeed, 2, 4) };
+        var p = new GamePreset { Name = Name, Rules = Rules }; if (Run != null) p = p with { Speed = Run.Speed, TopSpeed = Math.Clamp(Run.TopSpeed, 2, 4), SameSpeed = Run.SameSpeed };
         if (Run?.Plan is { Enabled: true } plan) return p with { Mix = Randomizer.RandomizerSettings.FromJson(plan.SettingsJson), SameMixForAll = plan.SameForEveryone };
         return Game.RandomizerJson is { } json ? p with { Mix = Randomizer.RandomizerSettings.FromJson(json) } : p;
     }
@@ -76,7 +76,7 @@ public static class Worlds
 
     public static World Create(GameEntry g, string name, GamePreset p, RandomizerPlan plan)
     {
-        var r = new RunEntry { Id = Guid.NewGuid().ToString("N"), Name = GamePreset.Clean(name, 40, "Nouveau monde"), Rules = p.Rules, OwnSave = true, Plan = plan, Speed = p.Speed, TopSpeed = p.TopSpeed };
+        var r = new RunEntry { Id = Guid.NewGuid().ToString("N"), Name = GamePreset.Clean(name, 40, "Nouveau monde"), Rules = p.Rules, OwnSave = true, Plan = plan, Speed = p.Speed, TopSpeed = p.TopSpeed, SameSpeed = p.SameSpeed };
         g.Runs.Add(r); AppState.Settings.LastWorld = p.ToJson(); AppState.SaveSettings(); AppState.SaveLibrary(); return new(g, r);
     }
     public static void Rename(World w, string name) { name = GamePreset.Clean(name, 40, w.Name); if (w.Run != null) w.Run.Name = name; else w.Game.WorldName = name; AppState.SaveLibrary(); }

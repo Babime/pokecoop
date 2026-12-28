@@ -16,7 +16,7 @@ namespace PokeCoop.App.Views;
 
 public sealed class HomePage : Page
 {
-    public override string Menu => "continuer";
+    public override string Menu => "accueil";
     public override string Hint => AppState.Library.Count == 0 ? "Commence par ajouter une ROM : bouton ci-dessus, ou glisse le fichier dans la fenêtre." : "CONTINUER relance ton dernier monde.";
     public override void Refresh()
     {
@@ -25,7 +25,7 @@ public sealed class HomePage : Page
         var land = Ui.Pic(PixelArt.Landscape(288, 60, DateTime.Now.DayOfYear + 7, DateTime.Now.TimeOfDay.TotalHours), 1); land.Width = land.Height = double.NaN; land.Stretch = Stretch.UniformToFill; scene.Children.Add(land);
         var team = Ui.H(10, Ui.Avatar(s.Look, 4)); team.HorizontalAlignment = HorizontalAlignment.Right; team.VerticalAlignment = VerticalAlignment.Bottom; team.Margin = new(0, 0, 90, 8); scene.Children.Add(team);
         var go = last == null ? null : Ui.Btn(last.Started ? "Continuer" : "Commencer", w.Continue, $"Lance « {last.Name} ».", "Main", "jouer", 26).M(-4, 10); if (go != null) { go.HorizontalAlignment = HorizontalAlignment.Left; go.Width = 230; }
-        scene.Children.Add(Ui.V(2, Ui.T(last == null ? s.PlayerName : last.LastPlace != "" ? last.LastPlace : last.Game.Title, 34), Ui.T(last == null ? (AppState.Library.Count == 0 ? "Ajoute un jeu pour commencer l'aventure." : "Crée ton premier monde.") : last.Party.Count > 0 ? $"Équipe : {string.Join(", ", last.Party.Take(3).Select(p => p.Nickname))}{(last.Party.Count > 3 ? "…" : "")}" : last.Started ? "Prêt pour la suite ?" : "Une nouvelle aventure t'attend.", 24, Ui.Yellow), go).M(16, 10));
+        scene.Children.Add(Ui.V(2, Ui.T(last == null ? s.PlayerName : last.LastPlace != "" ? Names.Place(last.LastPlace) : last.Game.Title, 34), Ui.T(last == null ? (AppState.Library.Count == 0 ? "Ajoute un jeu pour commencer l'aventure." : "Crée ton premier monde.") : last.Party.Count > 0 ? $"Équipe : {string.Join(", ", last.Party.Take(3).Select(p => Names.Mon(p.Nickname, p.SpeciesName, p.NationalDex)))}{(last.Party.Count > 3 ? "…" : "")}" : last.Started ? "Prêt pour la suite ?" : "Une nouvelle aventure t'attend.", 24, Ui.Yellow), go).M(16, 10));
         var right = last == null ? null : Ui.H(20, Ui.T("TEMPS", 16, Ui.Muted), Ui.T(last.PlayTimeText, 23).M(-12), last.Badges < 0 ? null : Ui.T("BADGES", 16, Ui.Muted), last.Badges < 0 ? null : Ui.T(last.Badges.ToString(), 23).M(-12));
         var banner = Ui.Panel(last?.Name ?? "BIENVENUE", "coeur", scene, right, green: true, pad: new(0));
 
@@ -49,10 +49,22 @@ public sealed class Library : Page
     public override void Refresh()
     {
         var grid = new UniformGrid { Columns = 2, VerticalAlignment = VerticalAlignment.Top };
-        foreach (var g in AppState.Library.OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase)) grid.Children.Add(Card(g, false));
+        // Une copie mélangée appartient à son monde : elle se retrouve dans Mondes, pas ici.
+        var games = AppState.Library.Where(g => !g.Randomized).OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); foreach (var g in games) grid.Children.Add(Card(g, false));
         var top = Ui.H(4, Ui.Btn("Ajouter une ROM", Browse, "Ajoute un ou plusieurs jeux : .gba, .gb, .gbc, .nds ou .zip.", "Main", "plus"), Ui.Btn("Appliquer un patch", () => Patch(null, null), "Crée un nouveau jeu à partir d'une ROM et d'un patch de fan.", "Card", "note"));
-        Content = Ui.Panel("Mes jeux", "jeux", Ui.G("Auto,*", "", top.At(0), (AppState.Library.Count == 0 ? (UIElement)Ui.T("Aucun jeu pour l'instant.", 22, Ui.Muted).M(10, 20) : Ui.Scroll(grid)).At(1)), Ui.T(AppState.Library.Count.ToString(), 21));
+        var (mixes, bytes) = Mixes.OnDisk(true); var space = mixes == 0 ? null : Ui.Row("Jeux mélangés de tes mondes", () => $"{mixes} · {Mixes.Size(bytes)}", Free, "PokeCoop garde une copie du jeu par mélange, et retire celles dont plus aucun monde ne se sert. Clique pour libérer toute la place.");
+        Content = Ui.Panel("Mes jeux", "jeux", Ui.G("Auto,*,Auto", "", top.At(0), space?.At(2), (games.Count == 0 ? (UIElement)Ui.T("Aucun jeu pour l'instant.", 22, Ui.Muted).M(10, 20) : Ui.Scroll(grid)).At(1)), Ui.T(games.Count.ToString(), 21));
     }
+    async Task Free()
+    {
+        var w = MainWindow.Current; var (n, bytes) = Mixes.OnDisk(true);
+        if (await w.Ask("Libérer la place ?", $"{(n == 1 ? "La copie mélangée est effacée" : $"Les {n} copies mélangées sont effacées")} : {Mixes.Size(bytes)} en moins sur ton disque.\n\nTes mondes et tes sauvegardes ne bougent pas. PokeCoop refait la même copie quand tu rejoues à un monde : ce lancement-là est un peu plus long.", "Libérer", "Annuler") != 0) return;
+        var done = Mixes.Free(); w.Toast(done.Count == 0 ? "Rien n'a pu être effacé : le jeu est peut-être ouvert." : $"{Mixes.Size(done.Bytes)} libérés.", done.Count == 0 ? NoticeKind.Warn : NoticeKind.Good); Refresh();
+    }
+    /// <summary>Prévient avant de télécharger l'outil, si la copie d'un monde doit être refaite sans lui.</summary>
+    static async Task<bool> CanStart(GameEntry g) => !Mixes.Absent(g) || !Mixes.CanRemake(g) || PlaySession.Randomizer.IsInstalled
+        || await MainWindow.Current.Ask("Module à télécharger", "Le mélange de ce monde doit être refait. PokeCoop va télécharger Universal Pokémon Randomizer FVX, un logiciel libre, depuis GitHub (41 Mo, une seule fois).", "Télécharger", "Annuler") == 0;
+
 
     public static Button Card(GameEntry g, bool play)
     {
@@ -61,7 +73,7 @@ public sealed class Library : Page
         RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.NearestNeighbor); pic.VerticalAlignment = VerticalAlignment.Center;
         var tags = Ui.H(8, Ui.T(g.SystemName, 16, Ui.Muted), g.Randomized ? Ui.T("RANDOMISÉ", 15, Ui.Hex("#C9A0FF")) : null, g.Challenge is { Mode: not ChallengeMode.None } ? Ui.T("NUZLOCKE", 15, Ui.Red) : null, g.Missing ? Ui.T("FICHIER ABSENT", 15, Ui.Red) : null);
         var b = Ui.Btn(Ui.G("", "Auto,*", new Border { BorderBrush = Ui.Outline, BorderThickness = new(2), Child = pic, VerticalAlignment = VerticalAlignment.Center }.At(0, 0), Ui.V(1, Ui.T(g.Title, 23), tags, Ui.T(g.PlayTimeText, 16, Ui.Muted)).M(12).At(0, 1)),
-            () => MainWindow.Current.Go(new GamePage(g)), $"{g.Title} — {g.SystemName}, {g.PlayTimeText.ToLower()}.{(g.LastPlace != "" ? " Dernier lieu : " + g.LastPlace + "." : "")}"); b.Name(g.Title); b.MinHeight = 98; return b;
+            () => MainWindow.Current.Go(new GamePage(g)), $"{g.Title} — {g.SystemName}, {g.PlayTimeText.ToLower()}.{(g.LastPlace != "" ? " Dernier lieu : " + Names.Place(g.LastPlace) + "." : "")}"); b.Name(g.Title); b.MinHeight = 98; return b;
     }
 
     public static Task Browse()
@@ -90,7 +102,7 @@ public sealed class Library : Page
     }
     public static async Task<GameEntry?> PickGame(string title, Func<GameEntry, bool>? filter = null, string? text = null)
     {
-        var l = AppState.Library.Where(g => !g.Missing && (filter == null || filter(g))).OrderByDescending(g => g.LastActivity).ToList();
+        var l = AppState.Library.Where(g => !g.Missing && !g.Randomized && (filter == null || filter(g))).OrderByDescending(g => g.LastActivity).ToList();
         if (l.Count == 0) { await MainWindow.Current.Ask(title, "Aucun jeu compatible dans ta bibliothèque. Ajoute d'abord une ROM.", "D'accord"); return null; }
         var i = await MainWindow.Current.Pick(title, l.Select(g => $"{g.Title}  ({g.SystemName})").ToList(), -1, text); return i < 0 ? null : l[i];
     }
@@ -114,17 +126,20 @@ public sealed class Library : Page
         if (file == null) { var d = new OpenFileDialog { Title = "Choisir le patch", Filter = "Patchs|*.ips;*.bps;*.ups;*.xdelta;*.vcdiff|Tous les fichiers|*.*" }; if (d.ShowDialog(w) != true) return; file = d.FileName; }
         g ??= await PickGame("Sur quel jeu appliquer ce patch ?", text: "Prends la ROM indiquée par l'auteur du patch."); if (g == null) return;
         var name = await w.Prompt("Nom du nouveau jeu", "Le jeu d'origine n'est pas modifié.", Path.GetFileNameWithoutExtension(file), "Créer", 60); if (string.IsNullOrWhiteSpace(name)) return;
-        var e = await w.Busy("Application du patch", (s, _, _) => Task.Run(() =>
+        if (!await CanStart(g)) return;
+        var e = await w.Busy("Application du patch", async (s, p, ct) => { await Mixes.Ready(g, s, p, ct); return await Task.Run(() =>
         {
             Directory.CreateDirectory(AppState.RomsDir); var o = Path.Combine(AppState.RomsDir, PlaySession.Safe(name) + Path.GetExtension(g.RomPath)); if (File.Exists(o)) o = Path.Combine(AppState.RomsDir, $"{PlaySession.Safe(name)} {DateTime.Now:HHmmss}{Path.GetExtension(g.RomPath)}");
             RomPatcher.ApplyFile(g.RomPath, file, o); return AppState.AddRom(o, name.Trim());
-        }));
+        }); });
         w.UpdateWho(); w.Toast($"{e.Title} est prêt.", NoticeKind.Good); w.Go(new GamePage(e));
     }
 
     public static async Task Play(GameEntry g, bool resume = true, RunEntry? run = null)
     {
-        var s = await MainWindow.Current.Busy("Démarrage", (st, _, _) => { st.Report(run?.Name ?? g.Title); return PlaySession.Solo(g, resume, run); }); MainWindow.Current.StartPlay(s);
+        if (!await CanStart(g)) return;
+        try { MainWindow.Current.StartPlay(await MainWindow.Current.Busy("Démarrage", (st, p, ct) => { st.Report(run?.Name ?? g.Title); return PlaySession.Solo(g, resume, run, st, p, ct); })); }
+        catch (PokeCoop.Randomizer.RandomizerException e) { AppState.Log("[randomizer] " + e.Message + "\n" + e.Details); await MainWindow.Current.Ask("Le mélange a échoué", e.Message, "D'accord"); }
     }
 }
 
@@ -148,7 +163,7 @@ public sealed class GamePage(GameEntry g) : Page
         Add(Ui.Choice("Moteur d'émulation", [((string?)null, "Automatique (conseillé)"), .. CoreCatalog.For(g.System).Select(c => ((string?)c.Id, c.DisplayName))], () => g.CoreId, v => { g.CoreId = v; AppState.SaveLibrary(); }, "Automatique choisit le plus fidèle en solo, et celui qui gère le câble link en salon."));
         Title("MONDES DE CE JEU");
         Add(Ui.Row("Nouveau monde", () => "", () => { w.Go(new NewWorldPage(null, g)); return Task.CompletedTask; }, "Une aventure neuve sur ce jeu, avec sa propre sauvegarde. Celle d'ici ne bouge pas."));
-        foreach (var r in g.Runs.OrderByDescending(r => r.LastPlayed)) Add(Ui.Row(r.Name, () => $"{(r.Rules.Mode == ChallengeMode.None ? "Sans défi" : ChallengeEditor.Describe(r.Rules))}{(r.Badges > 0 ? $" · {r.Badges} badge{(r.Badges > 1 ? "s" : "")}" : "")}", () => { w.Go(new WorldsPage(new World(g, r).Key)); return Task.CompletedTask; }, $"{(r.OwnSave ? "Partie à part" : "Sur ta partie habituelle")}. {(r.LastPlayed == default ? "Pas encore commencé" : $"Dernière séance : {r.LastPlayed:d MMMM}")}{(r.LastPlace != "" ? ", " + r.LastPlace : "")}."));
+        foreach (var r in g.Runs.OrderByDescending(r => r.LastPlayed)) Add(Ui.Row(r.Name, () => $"{(r.Rules.Mode == ChallengeMode.None ? "Sans défi" : ChallengeEditor.Describe(r.Rules))}{(r.Badges > 0 ? $" · {r.Badges} badge{(r.Badges > 1 ? "s" : "")}" : "")}", () => { w.Go(new WorldsPage(new World(g, r).Key)); return Task.CompletedTask; }, $"{(r.OwnSave ? "Partie à part" : "Sur ta partie habituelle")}. {(r.LastPlayed == default ? "Pas encore commencé" : $"Dernière séance : {r.LastPlayed:d MMMM}")}{(r.LastPlace != "" ? ", " + Names.Place(r.LastPlace) : "")}."));
         Title("SAUVEGARDE");
         Add(Ui.Row("Importer une sauvegarde", () => ".sav, .dsv", async () => { await Library.ImportSave(g); Refresh(); }, "Continue une partie commencée ailleurs. L'ancienne est gardée en secours."));
         if (File.Exists(saves.SavPath))
@@ -171,7 +186,7 @@ public sealed class GamePage(GameEntry g) : Page
         var card = new Border { Background = Ui.Navy, BorderBrush = Ui.BlueDeep, BorderThickness = new(2), Padding = new(9, 4, 9, 5), Margin = new(0, 0, 0, 4) };
         if (p.Egg) { card.Child = Ui.T("Œuf", 18); return card; }
 
-        var name = Ui.T((p.Shiny ? "★ " : "") + (p.Nickname != "" ? p.Nickname : p.SpeciesName), 19, p.Hp == 0 ? Ui.Red : null);
+        var name = Ui.T((p.Shiny ? "★ " : "") + Names.Mon(p.Nickname, p.SpeciesName, p.NationalDex), 19, p.Hp == 0 ? Ui.Red : null);
         var level = Ui.T($"N.{p.Level}  {p.Hp}/{p.MaxHp}", 16, Ui.Muted);
         string values = p.IVs switch
         {
@@ -222,7 +237,7 @@ public static class ChallengeEditor
         if (r.Mode == ChallengeMode.None) return "Pas de défi : partie libre.";
         var l = new List<string> { r.Mode == ChallengeMode.SoulLink ? "Soul Link : une capture par zone, et vos captures sont liées. Si l'une tombe, l'autre aussi." : "Nuzlocke : une capture par zone, un Pokémon K.O. est perdu." };
         if (r.Lives > 0) l.Add(r.LivesFor == LivesScope.WholeTeam ? $"{r.Lives} vie{S(r.Lives)} pour toute l'équipe." : $"{r.Lives} vie{S(r.Lives)} chacun."); if (r.LevelCaps != "") l.Add("Limite de niveau jusqu'au prochain badge.");
-        if (r.OnlyType != "") l.Add($"Type {r.OnlyType} seulement."); if (r.NoLegendaries) l.Add("Pas de légendaire."); if (r.NoBattleItems) l.Add("Pas d'objet en combat (sur l'honneur)."); if (r.GymDuels) l.Add("Un duel entre vous après chaque arène."); if (r.EnforceDeaths) l.Add("Un Pokémon perdu ne se relève pas.");
+        if (r.OnlyType != "") l.Add($"Type {Names.Type(r.OnlyType)} seulement."); if (r.NoLegendaries) l.Add("Pas de légendaire."); if (r.NoBattleItems) l.Add("Pas d'objet en combat (sur l'honneur)."); if (r.GymDuels) l.Add("Un duel entre vous après chaque arène."); if (r.EnforceDeaths) l.Add("Un Pokémon perdu ne se relève pas.");
         return "• " + string.Join("\n• ", l);
     }
     public static async Task<ChallengeRules?> Edit(ChallengeRules r, bool room)
@@ -252,7 +267,7 @@ public static class ChallengeEditor
             o.Children.Add(Ui.Toggle("Doublons ignorés", () => r.DupesClause, v => r = r with { DupesClause = v }, "Croiser une espèce déjà capturée n'utilise pas la zone."));
             o.Children.Add(Ui.Toggle("Chromatiques libres", () => r.ShinyClause, v => r = r with { ShinyClause = v }, "Un chromatique peut toujours être capturé."));
             o.Children.Add(Ui.Toggle("Pas de légendaire", () => r.NoLegendaries, v => r = r with { NoLegendaries = v }, "Un légendaire croisé ne compte pas et n'utilise pas la zone."));
-            o.Children.Add(Ui.Row("Un seul type", () => r.OnlyType == "" ? "Non" : r.OnlyType, async () => { var k = await w.Pick("Type autorisé", ["Tous les types", .. ChallengeEngine.TypeNames], r.OnlyType == "" ? 0 : ChallengeEngine.TypeNames.ToList().IndexOf(r.OnlyType) + 1); if (k >= 0) r = r with { OnlyType = k == 0 ? "" : ChallengeEngine.TypeNames[k - 1] }; }, "Un Pokémon sauvage d'un autre type n'utilise pas la zone."));
+            o.Children.Add(Ui.Row("Un seul type", () => r.OnlyType == "" ? "Non" : Names.Type(r.OnlyType), async () => { var k = await w.Pick("Type autorisé", ["Tous les types", .. ChallengeEngine.TypeNames.Select(Names.Type)], r.OnlyType == "" ? 0 : ChallengeEngine.TypeNames.ToList().IndexOf(r.OnlyType) + 1); if (k >= 0) r = r with { OnlyType = k == 0 ? "" : ChallengeEngine.TypeNames[k - 1] }; }, "Un Pokémon sauvage d'un autre type n'utilise pas la zone."));
             Title("PERTES");
             o.Children.Add(Ui.Row("Vies", () => LivesText(r), async () => { var t = await w.Prompt("Vies", "Chaque Pokémon perdu coûte une vie. De 1 à 99, ou 0 pour jouer sans vies : le défi s'arrête alors quand toute l'équipe est tombée.", r.Lives.ToString(), max: 2); if (t == null) return; if (int.TryParse(t.Trim(), out var n) && n is >= 0 and <= 99) { r = r with { Lives = n }; Again(); } else w.Toast("Écris un nombre de 0 à 99.", NoticeKind.Warn); }));
             if (room && r.Lives > 0) o.Children.Add(Ui.Choice("Compteur de vies", [(LivesScope.EachPlayer, "Un par joueur"), (LivesScope.WholeTeam, "Commun")], () => r.LivesFor, v => { r = r with { LivesFor = v }; Again(); }, r.Mode == ChallengeMode.SoulLink ? "Commun : chaque Pokémon perdu compte, donc une paire liée coûte une vie par joueur." : "Commun : les pertes de tout le monde se cumulent."));

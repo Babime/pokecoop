@@ -105,7 +105,7 @@ public sealed class TagLayer(GameScreen screen, PlaySession session) : Framework
                 double dist = Math.Sqrt(d.Dx * d.Dx + d.Dy * d.Dy);
                 if (dist > 2) { double a = Math.Atan2(d.Dy, d.Dx), rad = 34 * k; var g = new StreamGeometry(); using (var c = g.Open()) { Point P(double q, double l) => new(mx + Math.Cos(a) * rad + Math.Cos(a + q) * l * Scale, my + Math.Sin(a) * rad + Math.Sin(a + q) * l * Scale); c.BeginFigure(P(0, 20), true, true); c.LineTo(P(2.5, 15), true, false); c.LineTo(P(Math.PI, 5), true, false); c.LineTo(P(-2.5, 15), true, false); } dc.DrawGeometry(Arrow, new Pen(Ui.Outline, 3 * Scale), g); Label(dc, $"{t.Member.Name} : {dist:0} pas", r); }
             }
-            else Label(dc, t.Presence is { CanTrack: false } ? $"{t.Member.Name} ne partage pas sa position" : t.Presence?.Pos is { ZoneName: { Length: > 0 } z } ? $"{t.Member.Name} est à : {z}" : $"{t.Member.Name} : lieu inconnu", r);
+            else Label(dc, t.Presence is { CanTrack: false } ? $"{t.Member.Name} ne partage pas sa position" : t.Presence?.Pos is { ZoneName: { Length: > 0 } z } ? $"{t.Member.Name} est à : {PokeCoop.Pokemon.Names.Place(z)}" : $"{t.Member.Name} : lieu inconnu", r);
         }
         dc.Pop();
     }

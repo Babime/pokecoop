@@ -7,12 +7,13 @@ using PokeCoop.Core.Storage;
 using PokeCoop.Pokemon;
 using PokeCoop.Pokemon.Duo;
 using PokeCoop.Pokemon.Experience;
+using PokeCoop.Pokemon.Voyage;
 using PokeCoop.Randomizer;
 namespace PokeCoop.App.Services;
 
 public sealed record HostRequest(string Name, RoomMode Mode, RoomAccess Listing, HostAccess Access, RandomizerPlan Plan, ChallengeRules Challenge,
     /// <summary>Course nouvelle ou reprise ; null : rien à retrouver la prochaine fois.</summary>
-    RunEntry? Run = null, SpeedRule Speed = SpeedRule.Free, int TopSpeed = 4, int MultiXp = PlaySession.OwnShare);
+    RunEntry? Run = null, SpeedRule Speed = SpeedRule.Free, int TopSpeed = 4, int MultiXp = PlaySession.OwnShare, bool SameSpeed = false);
 
 /// <summary>Une partie en cours, seule ou en salon : le jeu, le réseau et le suivi, avec une seule fermeture pour tout.</summary>
 public sealed class PlaySession : IAsyncDisposable
@@ -22,6 +23,8 @@ public sealed class PlaySession : IAsyncDisposable
     public CoopSession Coop { get; private set; } = null!;
     public PermanentRepel? Repel { get; private set; }
     public string? RepelReason { get; private set; }
+    /// <summary>Pourquoi le joueur ne peut pas être déplacé dans cette partie (Rassemblement, Unstuck) ; null : il peut.</summary>
+    public string? TravelReason { get; private set; }
     public RoomClient? Room { get; private set; }
     public RunEntry? Run { get; private set; }
     public AudioOut Audio { get; } = new();
@@ -60,10 +63,10 @@ public sealed class PlaySession : IAsyncDisposable
 
     // ---- Solo -----------------------------------------------------------------------------
     /// <summary>Seul, sur la partie du jeu ou dans une course : les règles et le tableau de la course restent les mêmes.</summary>
-    public static async Task<PlaySession> Solo(GameEntry g, bool resume = true, RunEntry? run = null)
+    public static async Task<PlaySession> Solo(GameEntry g, bool resume = true, RunEntry? run = null, IProgress<string>? status = null, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         var s = new PlaySession(g) { Run = run };
-        try { await s.Boot(false, RoomMode.SharedWorld, resume, false); s.Attach(null, run != null ? run.Rules : g.Challenge); return s; }
+        try { await Mixes.Ready(g, status, progress, ct); await s.Boot(false, RoomMode.SharedWorld, resume, false); s.Attach(null, run != null ? run.Rules : g.Challenge); return s; }
         catch { await s.DisposeAsync(); throw; }
     }
 
@@ -85,9 +88,9 @@ public sealed class PlaySession : IAsyncDisposable
                     s._tunnel = await Tunnel.StartAsync(AppState.ComponentsDir, s._relay.Port, status, ct); shared = s._tunnel.PublicUri;
                 }
             }
-            status.Report("Démarrage du jeu…");
+            await Mixes.Ready(g, status, progress, ct); status.Report("Démarrage du jeu…");
             await s.Boot(true, r.Mode, true, false);
-            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current, Seats: Seats.Open(set.PlayerId, r.Run?.Seats));
+            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current, Seats: Seats.Open(set.PlayerId, r.Run?.Seats), SameSpeed: r.SameSpeed);
             status.Report("Ouverture du salon…");
             s.Room = await RoomClient.CreateAsync(local, info, set.PlayerId, set.PlayerName, ct);
             s.Invite = new Invite(shared, s.Room.Room).ToString(); s.Attach(s.Room, r.Challenge); s.KeepRun(); return s;
@@ -124,8 +127,8 @@ public sealed class PlaySession : IAsyncDisposable
     {
         if (info.Mode != RoomMode.SharedWorld || !RunEntry.ValidId(info.RunId)) return null;
         // Une course ne change pas de sauvegarde en route, même si l'hôte annonce autre chose.
-        if (g.Runs.FirstOrDefault(r => r.Id == info.RunId) is { } known) { known.Rules = info.Challenge; known.Speed = info.Speed; known.TopSpeed = info.TopSpeed; known.MultiXp = info.MultiXp; return known; }
-        return new() { Id = info.RunId, Name = Wire.CleanName(info.Name, 40, "Course"), Rules = info.Challenge, OwnSave = info.OwnSave, Plan = info.Randomizer, Speed = info.Speed, TopSpeed = info.TopSpeed, MultiXp = info.MultiXp };
+        if (g.Runs.FirstOrDefault(r => r.Id == info.RunId) is { } known) { known.Rules = info.Challenge; known.Speed = info.Speed; known.TopSpeed = info.TopSpeed; known.MultiXp = info.MultiXp; known.SameSpeed = info.SameSpeed; return known; }
+        return new() { Id = info.RunId, Name = Wire.CleanName(info.Name, 40, "Course"), Rules = info.Challenge, OwnSave = info.OwnSave, Plan = info.Randomizer, Speed = info.Speed, TopSpeed = info.TopSpeed, MultiXp = info.MultiXp, SameSpeed = info.SameSpeed };
     }
     void KeepRun()
     {
@@ -135,7 +138,7 @@ public sealed class PlaySession : IAsyncDisposable
 
     async Task Boot(bool online, RoomMode mode, bool resume, bool guestCopy)
     {
-        if (Game.Missing) throw new FileNotFoundException($"La ROM de « {Game.Title} » n'est plus à sa place. Ajoute-la de nouveau.");
+        if (Game.Missing) throw new FileNotFoundException(Game.Randomized ? $"Pour refaire « {Game.Title} », il faut la ROM d'origine. Ajoute-la de nouveau." : $"La ROM de « {Game.Title} » n'est plus à sa place. Ajoute-la de nouveau.");
         var core = AppState.CoreFor(Game, online, mode); var path = AppState.CorePath(core);
         if (!File.Exists(path)) throw new FileNotFoundException($"Le moteur {core.DisplayName} manque dans le dossier « moteurs ». Réinstalle PokeCoop.");
         bool shared = online && mode == RoomMode.SharedGame; var dir = AppState.GameDir(Game);
@@ -153,7 +156,7 @@ public sealed class PlaySession : IAsyncDisposable
         Host = await Task.Run(() => new EmulatorHost(new(core, path, Game.RomPath, Game.System, saves, dir,
             resume && !guestCopy, null, cheats, Prepare,
             shared ? c => !DuoMailbox.Present(c) || DuoMailbox.State(c) == DuoPhase.Free : null,
-            BeforeFrame: ApplyExperience, StartPaused: true), Audio));
+            BeforeFrame: c => { ApplyExperience(c); Coop?.BeforeFrame(c); }, StartPaused: true), Audio));
         Host.SteadyMusic = AppState.Settings.SteadyMusic;
         Host.Post(c => c.Rumble += s => { if (AppState.Settings.Rumble && Views.MainWindow.Accepts) Gamepad.Rumble(s); });
     }
@@ -173,8 +176,14 @@ public sealed class PlaySession : IAsyncDisposable
             _challenge.Continue(AppState.Settings.PlayerId, rules);
         }
         string stateIdentity = Game.Sha1 + (_sharedExperienceOff ? _experience?.StateRevision : "");
+        TravelReason = VoyageGen5.UnavailableReason(Game.Identity(), _sharedExperienceOff); VoyageGen5? travel = null;
+        if (TravelReason == null)
+        {
+            try { travel = VoyageGen5.Create(Game.Identity()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppState.Log("[déplacement] " + e.Message); }
+            if (travel == null) TravelReason = "Indisponible : les cartes de ce jeu ne sont pas lisibles.";
+        }
         Coop = new CoopSession(Host, room, tracker, _challenge, stateIdentity,
-            room?.Info.Mode == RoomMode.SharedWorld ? DuoGame.Create(Game.Identity(), Host.Prepared) : null) { GameTitle = Game.Title };
+            room?.Info.Mode == RoomMode.SharedWorld ? DuoGame.Create(Game.Identity(), Host.Prepared) : null, travel) { GameTitle = Game.Title };
         ApplySharing();
         RepelReason = PermanentRepel.UnavailableReason(Game.Identity(), Host.Options.Core, room?.Info.Mode == RoomMode.SharedGame, Host.Options.Cheats is { Count: > 0 });
         if (RepelReason == null)
@@ -210,6 +219,7 @@ public sealed class PlaySession : IAsyncDisposable
     public void Tick()
     {
         Audio.Volume = AppState.Settings.Volume; Host.SteadyMusic = AppState.Settings.SteadyMusic; Coop?.Team?.Tick(); KeepSeats();
+        Coop?.Balance();
         if (_challenge != null && DateTime.Now.Second % 5 == 0) SaveChallenge();
         if (Coop?.Link is not { Supported: true } link || Room == null) { CableNote = null; return; }
         var same = Coop.Peers.Where(p => p.Presence is { HasLink: true } pr && pr.CoreId == Host.Options.Core.Id).Select(p => p.Member.Id).ToArray();
@@ -229,7 +239,7 @@ public sealed class PlaySession : IAsyncDisposable
     {
         if (Run != null && Host != null)
         {
-            Run.LastPlayed = DateTime.Now; Run.PlaySeconds += (DateTime.Now - _started).TotalSeconds; if (Room is { } room) Run.MultiXp = room.Info.MultiXp; if (Room is { IsHost: true } h) { Run.Speed = h.Info.Speed; Run.TopSpeed = h.Info.TopSpeed; }
+            Run.LastPlayed = DateTime.Now; Run.PlaySeconds += (DateTime.Now - _started).TotalSeconds; if (Room is { } room) Run.MultiXp = room.Info.MultiXp; if (Room is { IsHost: true } h) { Run.Speed = h.Info.Speed; Run.TopSpeed = h.Info.TopSpeed; Run.SameSpeed = h.Info.SameSpeed; }
             if (Coop?.Snapshot is { SaveLoaded: true } rs) { Run.LastPlace = rs.Position?.ZoneName ?? Run.LastPlace; Run.Badges = rs.Badges; Run.Party = [.. rs.Party]; }
             try { if (_challenge?.Status(AppState.Settings.PlayerId) is { } st) { Run.Falls = st.Falls; Run.Over = st.Over; } } catch (InvalidOperationException e) { AppState.Log("[défi] " + e.Message); }
         }
@@ -250,13 +260,13 @@ public sealed class PlaySession : IAsyncDisposable
     public static async Task<GameEntry> Randomized(GameEntry original, RandomizerPlan plan, string? title, IProgress<string> status, IProgress<double> progress, CancellationToken ct)
     {
         var settings = RandomizerSettings.FromJson(plan.SettingsJson); var json = settings.ToJson();
-        var known = AppState.Library.FirstOrDefault(g => g.BaseSha1 == original.Sha1 && g.Seed == plan.Seed && g.RandomizerJson == json && !g.Missing); if (known != null) return known;
+        var known = AppState.Library.FirstOrDefault(g => g.BaseSha1 == original.Sha1 && g.Seed == plan.Seed && g.RandomizerJson == json && !g.Missing); if (known != null) { await Mixes.Ready(known, status, progress, ct); return known; }
         if (original.Missing) throw new FileNotFoundException($"La ROM de « {original.Title} » n'est plus à sa place. Ajoute-la de nouveau.");
         var tool = Randomizer; if (!tool.IsInstalled) { status.Report("Téléchargement du randomizer (41 Mo, une seule fois)…"); await tool.InstallAsync(progress, ct); }
         status.Report("Mélange du jeu…"); Directory.CreateDirectory(AppState.RomsDir);
         var path = Path.Combine(AppState.RomsDir, $"{Safe(original.Title)} - {plan.Seed:X}-{Crc32.Of(System.Text.Encoding.UTF8.GetBytes(json)):x8}{Path.GetExtension(original.RomPath)}");
         var r = await tool.RunAsync(original.RomPath, path, settings, plan.Seed, status, ct);
-        var e = AppState.AddRom(r.OutputPath, title ?? original.Title + " randomisé"); e.BaseSha1 = original.Sha1; e.Seed = plan.Seed; e.RandomizerJson = json; e.System = original.System; if (e.GameCode == "") e.GameCode = original.GameCode;
+        var e = AppState.AddRom(r.OutputPath, title ?? original.Title + " randomisé"); e.BaseSha1 = original.Sha1; e.Seed = plan.Seed; e.RandomizerJson = json; e.MixTool = RandomizerService.ToolVersion; e.System = original.System; if (e.GameCode == "") e.GameCode = original.GameCode;
         AppState.SaveLibrary(); return e;
     }
     public static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();

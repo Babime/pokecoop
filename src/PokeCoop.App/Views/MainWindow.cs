@@ -69,7 +69,7 @@ public sealed class MainWindow : Window
 
         BuildMenu(); Ui.HelpChanged = t => _help.Text = t;
         SizeChanged += (_, _) => Rescale(); PreviewKeyDown += OnKey; Drop += async (_, e) => { if (_play == null && e.Data.GetData(DataFormats.FileDrop) is string[] f) await Library.AddFiles(f); }; DragOver += (_, e) => { e.Effects = _play == null && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
-        _pad.Tick += (_, _) => PadMenu(); _pad.Start(); Closing += OnClosing; Loaded += async (_, _) => { Rescale(); Go(new HomePage()); if (AppState.Settings.Fullscreen) ToggleFullscreen(); if (!AppState.Settings.Welcomed) await Welcome(); await UpdateFlow.SearchQuietly(); };
+        _pad.Tick += (_, _) => PadMenu(); _pad.Start(); Closing += OnClosing; Loaded += async (_, _) => { Rescale(); Go(new HomePage()); if (AppState.Settings.Fullscreen) ToggleFullscreen(); if (!AppState.Settings.Welcomed) await Welcome(); CleanMixes(); await UpdateFlow.SearchQuietly(); };
         Deactivated += (_, _) => { _accepts = false; _play?.DeactivateInput(); };
     }
 
@@ -84,7 +84,7 @@ public sealed class MainWindow : Window
 
     static readonly (string Key, string Icon, string Text, string Help)[] Entries =
     [
-        ("continuer", "jouer", "CONTINUER", "Relance ton dernier monde, là où tu t'es arrêté."),
+        ("accueil", "maison", "ACCUEIL", "L'écran titre : ton dernier monde, prêt à reprendre."),
         ("mondes", "globe", "MONDES", "Tous tes mondes : joue, renomme, supprime, ou crées-en un nouveau."),
         ("coop", "coop", "À PLUSIEURS", "Ouvre un monde à tes amis, ou rejoins-les avec leur code."),
         ("banque", "boite", "BANQUE", "Range tes Pokémon et fais-les passer d'un monde à l'autre."),
@@ -93,11 +93,16 @@ public sealed class MainWindow : Window
         ("reglages", "reglages", "RÉGLAGES", "Jeu, image, son, commandes, multijoueur."),
         ("quitter", "quitter", "QUITTER", "Ferme PokeCoop. Ta progression est déjà enregistrée."),
     ];
+    void CleanMixes()
+    {
+        try { if (Mixes.Clean(DateTime.Now.AddDays(-1)) is { Count: > 0 } x) { Toast($"{(x.Count == 1 ? "Une copie mélangée ne servait" : $"{x.Count} copies mélangées ne servaient")} plus à aucun monde : {Mixes.Size(x.Bytes)} libérés.", NoticeKind.Good); if (Shown is Library or HomePage) Shown.Refresh(); } }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppState.Log("[mélanges] " + e.Message); }
+    }
     void BuildMenu()
     {
         foreach (var (key, icon, text, help) in Entries)
         {
-            var b = Ui.Btn(Ui.H(16, Ui.Icon(icon, 2.6), Ui.T(text, 26)), async () => { if (key == "quitter") Close(); else if (key == "continuer") await Continue(); else Open(key); }, help, "Menu"); b.Name(text); b.Height = 52; b.Uid = key; _menu.Children.Add(b);
+            var b = Ui.Btn(Ui.H(16, Ui.Icon(icon, 2.6), Ui.T(text, 26)), () => { if (key == "quitter") Close(); else Open(key); return Task.CompletedTask; }, help, "Menu"); b.Name(text); b.Height = 52; b.Uid = key; _menu.Children.Add(b);
         }
     }
     public void Open(string key) { _back.Clear(); Go(key switch { "mondes" => new WorldsPage(), "presets" => new PresetsPage(), "jeux" => new Library(), "coop" => new CoopPage(), "mix" => new RandomizerPage(null), "banque" => new BankPage(), "reglages" => new SettingsPage(), _ => new HomePage() }); }

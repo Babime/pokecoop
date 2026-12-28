@@ -41,9 +41,10 @@ public static class ChallengePresets
 public enum EncounterOutcome : byte { Pending, Caught, Missed, Dead, Boxed }
 
 /// <summary>La rencontre d'un joueur sur une route. SlotKey : "route:<id>" , "order:<n>", "starter", "extra:<clé>" (Pokémon perdu hors zone) ou "run" (joueur éliminé).
-/// InTeam : dans l'équipe (vrai) ou au PC (faux) ; null si inconnu.</summary>
+/// InTeam : dans l'équipe (vrai) ou au PC (faux) ; null si inconnu.
+/// Cause : le joueur d'où vient la perte, le raté ou le blocage, s'il vient d'un partenaire de lien ; null si c'est le sien. Seuls les siens comptent.</summary>
 public sealed record EncounterEntry(string PlayerId, string SlotKey, string SlotName, uint MonKey, ushort Species, string SpeciesName, string Nickname,
-    string[] Types, int Level, EncounterOutcome Outcome, long UpdatedUtcMs, string? EditedBy = null, bool? InTeam = null)
+    string[] Types, int Level, EncounterOutcome Outcome, long UpdatedUtcMs, string? EditedBy = null, bool? InTeam = null, string? Cause = null)
 {
     public const string Run = "run", Extra = "extra:";
 }
@@ -51,8 +52,8 @@ public sealed record EncounterEntry(string PlayerId, string SlotKey, string Slot
 public enum NoticeLevel : byte { Info, Good, Warning, Danger }
 public sealed record ChallengeNotice(NoticeLevel Level, string Text);
 
-/// <summary>Où en est un joueur. LivesLeft = -1 sans vies ; LevelCap = 0 sans limite ; Over : plus personne ne peut continuer.</summary>
-public sealed record ChallengeStatus(int Falls, int LivesLeft, bool Out, bool Over, int LevelCap);
+/// <summary>Où en est un joueur. Falls et Misses : ses propres pertes et ratés, sans ceux venus d'un partenaire. LivesLeft = -1 sans vies ; LevelCap = 0 sans limite ; Over : plus personne ne peut continuer.</summary>
+public sealed record ChallengeStatus(int Falls, int LivesLeft, bool Out, bool Over, int LevelCap, int Misses = 0);
 
 /// <summary>Tableau partagé Nuzlocke / Soul Link. Chaque joueur calcule ses propres entrées ; les entrées distantes arrivent par le réseau.
 /// Fusion : la plus récente (UpdatedUtcMs) gagne pour un même (PlayerId, SlotKey).</summary>

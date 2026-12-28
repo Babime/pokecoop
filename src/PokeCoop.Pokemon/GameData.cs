@@ -5,13 +5,15 @@ namespace PokeCoop.Pokemon;
 /// <summary>Noms français, types, lieux et lignées d'évolution (tables de PKHeX).</summary>
 static class GameData
 {
-    static readonly GameStrings Fr = GameInfo.GetStrings("fr");
+    static readonly GameStrings Fr = Strings("fr");
+    /// <summary>PKHeX prépare une langue à la première demande, sans verrou : deux demandes en même temps abîment ses noms. Le verrou est le même que dans la banque (Mons).</summary>
+    internal static GameStrings Strings(string lang) { lock (typeof(GameInfo)) return GameInfo.GetStrings(lang); }
     static readonly Lazy<Dictionary<string, ushort>> ByName = new(() =>
     {
         var d = new Dictionary<string, ushort>();
         foreach (var lang in new[] { "en", "fr", "de", "es", "it" })
         {
-            var l = GameInfo.GetStrings(lang).specieslist;
+            var l = Strings(lang).specieslist;
             for (int i = 1; i < l.Length; i++) { var n = Normalize(l[i]); if (n.Length > 1) { d.TryAdd(n, (ushort)i); if (n.Length > 10) d.TryAdd(n[..10], (ushort)i); } }
         }
         return d;
@@ -37,18 +39,23 @@ static class GameData
         return n.Length > 1 && ByName.Value.TryGetValue(n, out var d) ? d : (ushort)0;
     }
 
-    public static string Location(int gen, int id, bool b2w2 = true)
+    public static string Location(int gen, int id, bool b2w2 = true) => Location(Fr, gen, id, b2w2);
+    internal static string Location(GameStrings lang, int gen, int id, bool b2w2)
     {
         if (id < 0 || id > ushort.MaxValue) return "";
         try
         {
             var v = gen switch { 2 => GameVersion.C, 3 => GameVersion.FR, 4 => GameVersion.Pt, _ => b2w2 ? GameVersion.B2 : GameVersion.B };
-            return Fr.GetLocationName(false, (ushort)id, (byte)gen, (byte)gen, v) ?? "";
+            return lang.GetLocationName(false, (ushort)id, (byte)gen, (byte)gen, v) ?? "";
         }
         catch (Exception) { return ""; }
     }
 
     public static string Move(int id) => id > 0 && id < Fr.movelist.Length ? Fr.movelist[id] : "";
+    /// <summary>Nom d'une attaque dans la langue du jeu, donnée par la dernière lettre de son code : celui que le joueur lit à l'écran.</summary>
+    public static string Move(int id, string gameCode) => id <= 0 || id >= Fr.movelist.Length ? "" : gameCode is { Length: 4 } c && c[3] switch { 'E' or 'O' or 'P' => "en", 'D' => "de", 'S' => "es", 'I' => "it", _ => null } is { } lang ? Strings(lang).movelist[id] : Fr.movelist[id];
+    /// <summary>Nom d'un objet, dans la langue choisie : les jeux GBA ont leur propre numérotation.</summary>
+    public static string Item(EntityContext context, int id) => (Names.English ? Strings("en") : Fr).GetItemStrings(context, GameVersion.Any) is var l && id > 0 && id < l.Length ? l[id] : "";
     /// <summary>Numéros des types d'après leurs noms.</summary>
     public static int[] TypeIds(IEnumerable<string> names) => [.. names.Select(n => Array.IndexOf(Fr.types, n))];
 

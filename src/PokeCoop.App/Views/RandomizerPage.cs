@@ -12,7 +12,7 @@ namespace PokeCoop.App.Views;
 public sealed class RandomizerPage : Page
 {
     public override string Menu => "jeux";
-    public override string Hint => "Choisis un modèle, ajuste ce que tu veux, puis crée la version mélangée. Le jeu d'origine reste intact.";
+    public override string Hint => "Choisis un modèle, ajuste ce que tu veux, puis crée un monde mélangé. Le jeu d'origine reste intact.";
     GameEntry? _game; readonly RandomizerEditor _ed; string _seed = Seeds.New().ToString();
     public RandomizerPage(GameEntry? g, string? rnqs = null, string? json = null)
     {
@@ -23,9 +23,9 @@ public sealed class RandomizerPage : Page
     {
         _ed.Generation = _game == null ? null : RomGeneration.Detect(_game.RomPath); var seed = Ui.Field(_seed, t => _seed = t, "Même jeu, mêmes réglages et même graine donnent toujours le même mélange.", 24); seed.Width = 210;
         var game = Ui.Btn(_game?.Title ?? "Choisir le jeu…", async () => { if (await Library.PickGame("Quel jeu mélanger ?", x => !x.Randomized) is { } g) { _game = g; Refresh(); } }, "Le jeu à mélanger. Il faut une ROM d'origine : les hacks marchent rarement.", _game == null ? "Main" : "Card", "jeux");
-        var bar = Ui.G("", "*,Auto,Auto,Auto,Auto", game.At(0, 0), Ui.T("GRAINE", 16, Ui.Muted).M(10, 0, 6).At(0, 1), seed.At(0, 2), Ui.Btn(Ui.Icon("des", 2), () => { _seed = Seeds.New().ToString(); seed.Text = _seed; }, "Tire une autre graine.").Name("Nouvelle graine").At(0, 3), Ui.Btn("Créer le jeu", Create, "Fabrique la version mélangée et l'ajoute à ta bibliothèque.", "Main", "etoile", 22).At(0, 4));
+        var bar = Ui.G("", "*,Auto,Auto,Auto,Auto", game.At(0, 0), Ui.T("GRAINE", 16, Ui.Muted).M(10, 0, 6).At(0, 1), seed.At(0, 2), Ui.Btn(Ui.Icon("des", 2), () => { _seed = Seeds.New().ToString(); seed.Text = _seed; }, "Tire une autre graine.").Name("Nouvelle graine").At(0, 3), Ui.Btn("Mélanger", Create, "Fabrique la version mélangée, puis crée ton monde dessus.", "Main", "etoile", 22).At(0, 4));
         if (_game != null && _ed.Generation == null) bar.ToolTip = null;
-        var save = Ui.Btn("Enregistrer comme preset", () => PresetsPage.SaveAs(new() { Name = "Mon m?lange", Mix = _ed.Settings.Clone() }), "Enregistre les r?glages actuellement affich?s dans tes presets.", "Card", "etoile", 19);
+        var save = Ui.Btn("Enregistrer comme preset", () => PresetsPage.SaveAs(new() { Name = "Mon mélange", Mix = _ed.Settings.Clone() }), "Enregistre les réglages actuellement affichés dans tes presets.", "Card", "etoile", 19);
         Content = Ui.Panel("Randomizer", "des", Ui.G("Auto,Auto,*", "", bar.At(0), save.At(1), _ed.Build().At(2)));
     }
     public static long ParseSeed(string t) { t = t.Trim(); if (long.TryParse(t, out var v)) return v; long h = 1469598103934665603; foreach (var c in t) h = unchecked((h ^ c) * 1099511628211); return h & 0x7FFFFFFFFFFF; }
@@ -33,7 +33,7 @@ public sealed class RandomizerPage : Page
     {
         var w = MainWindow.Current; if (_game == null) { w.Toast("Choisis d'abord le jeu à mélanger.", NoticeKind.Warn); return; }
         var json = _ed.Settings.ToJson(); AppState.Settings.LastRandomizer = json; AppState.SaveSettings();
-        if (await Make(_game, new RandomizerPlan(true, true, ParseSeed(_seed), json)) is { } e) { w.Toast($"{e.Title} est prêt.", NoticeKind.Good); w.Go(new GamePage(e)); }
+        if (await Make(_game, new RandomizerPlan(true, true, ParseSeed(_seed), json)) is { } e) { w.Toast("Le mélange est prêt : crée ton monde.", NoticeKind.Good); w.Go(new NewWorldPage(null, e)); }
     }
     /// <summary>Fabrique la version mélangée d'un jeu. Null si le joueur renonce ou si le mélange échoue : le message est déjà affiché.</summary>
     public static async Task<GameEntry?> Make(GameEntry g, RandomizerPlan plan)

@@ -99,8 +99,8 @@ public sealed class ChallengeEngine : IChallengeEngine
             else if (b is { Result: BattleResult.Caught }) Caught(e, null, changed, notices);
             else if (b is { Result: not BattleResult.None } || !same && ++_since > MissFrames)
             {
-                Put(e with { Outcome = EncounterOutcome.Missed }, changed); _fight = null;
-                notices.Add(new(NoticeLevel.Warning, $"{e.SpeciesName} s'est échappé : plus de capture sur {e.SlotName}."));
+                Put(e with { Outcome = EncounterOutcome.Missed, Cause = MissedBy(e.SlotKey) }, changed); _fight = null;
+                notices.Add(new(NoticeLevel.Warning, $"{Names.Species(e.SpeciesName)} s'est échappé : plus de capture sur {Names.Place(e.SlotName)}."));
             }
             else if (same) _since = 0;
         }
@@ -111,22 +111,23 @@ public sealed class ChallengeEngine : IChallengeEngine
     {
         void Skip() => _ignored = b.Foes[0].Key;
         if (Rules.StartAtFirstBalls && !_ballsSeen) { Skip(); return; }
-        var place = p.ZoneName.Length > 0 ? p.ZoneName : "cette zone";
+        var zone = p.ZoneName.Length > 0 ? p.ZoneName : "cette zone"; var place = Names.Place(zone); // le tableau, lui, garde le nom français
         var foe = b.Foes[0];
-        if (Rules.ShinyClause && b.Foes.FirstOrDefault(f => f.Shiny) is { } sh) { notices.Add(new(NoticeLevel.Good, $"{sh.SpeciesName} chromatique : capture libre !")); Skip(); return; }
-        if (Rules.NoLegendaries && b.Foes.All(f => GameData.IsLegendary(Id(f)))) { notices.Add(new(NoticeLevel.Warning, $"{foe.SpeciesName} est un légendaire : capture interdite, la zone reste libre.")); Skip(); return; }
-        if (Rules.OnlyType is { Length: > 0 } only && b.Foes.All(f => f.Types.Length > 0 && !f.Types.Contains(only))) { notices.Add(new(NoticeLevel.Info, $"{foe.SpeciesName} n'est pas de type {only} : cherche-en un autre.")); Skip(); return; }
+        if (Rules.ShinyClause && b.Foes.FirstOrDefault(f => f.Shiny) is { } sh) { notices.Add(new(NoticeLevel.Good, $"{Names.Species(sh.SpeciesName)} chromatique : capture libre !")); Skip(); return; }
+        if (Rules.NoLegendaries && b.Foes.All(f => GameData.IsLegendary(Id(f)))) { notices.Add(new(NoticeLevel.Warning, $"{Names.Species(foe.SpeciesName)} est un légendaire : capture interdite, la zone reste libre.")); Skip(); return; }
+        if (Rules.OnlyType is { Length: > 0 } only && b.Foes.All(f => f.Types.Length > 0 && !f.Types.Contains(only))) { notices.Add(new(NoticeLevel.Info, $"{Names.Species(foe.SpeciesName)} n'est pas de type {Names.Type(only)} : cherche-en un autre.")); Skip(); return; }
         if (_zones.TryGetValue(p.ZoneId, out _)) { if (_said.Add($"used:{p.ZoneId}")) notices.Add(new(NoticeLevel.Info, $"{place} : rencontre déjà utilisée.")); Skip(); return; }
         if (Rules.DupesClause)
         {
             var lines = Mine.Where(e => e.Outcome is not (EncounterOutcome.Missed or EncounterOutcome.Pending)).Select(Line).ToHashSet();
             foreach (var m in s_party(b)) if (!lines.Contains(Line(m))) { foe = m; goto fresh; }
-            notices.Add(new(NoticeLevel.Info, $"{foe.SpeciesName} est un doublon : cherche-en un autre.")); Skip(); return;
+            notices.Add(new(NoticeLevel.Info, $"{Names.Species(foe.SpeciesName)} est un doublon : cherche-en un autre.")); Skip(); return;
         }
     fresh:
         var slot = SlotFor(p.ZoneId); _zones[p.ZoneId] = slot; _fight = slot; _fightKey = foe.Key; _since = 0;
-        Put(Entry(slot, place, foe, EncounterOutcome.Pending), changed);
-        notices.Add(new(NoticeLevel.Good, $"Première rencontre sur {place} : {foe.SpeciesName} !"));
+        Put(Entry(slot, zone, foe, EncounterOutcome.Pending), changed);
+        notices.Add(MissedBy(slot) is { } first ? new(NoticeLevel.Warning, $"Rencontre sur {place} : {Names.Species(foe.SpeciesName)}. {Who(first)} a raté la sienne : tu peux le capturer, mais pas le jouer.")
+            : new(NoticeLevel.Good, $"Première rencontre sur {place} : {Names.Species(foe.SpeciesName)} !"));
         static IEnumerable<PartyMon> s_party(BattleState b) => b.Foes;
     }
 
@@ -151,20 +152,20 @@ public sealed class ChallengeEngine : IChallengeEngine
                 _known[m.Key] = e.SlotKey; if (e.Outcome is EncounterOutcome.Pending or EncounterOutcome.Missed) Caught(e, m, changed, notices); continue;
             }
             _known[m.Key] = "";
-            if (Rules.NoLegendaries && !m.Egg && GameData.IsLegendary(Id(m))) { notices.Add(new(NoticeLevel.Warning, $"{m.SpeciesName} est un légendaire : les règles l'interdisent, laisse-le au PC.")); continue; }
-            if (s.Party.Count == 1 && !HasMine("starter") && !Mine.Any()) { _known[m.Key] = "starter"; Put(Entry("starter", "Starter", m, EncounterOutcome.Caught), changed); notices.Add(new(NoticeLevel.Good, $"{m.SpeciesName} est ton starter.")); continue; }
+            if (Rules.NoLegendaries && !m.Egg && GameData.IsLegendary(Id(m))) { notices.Add(new(NoticeLevel.Warning, $"{Names.Species(m.SpeciesName)} est un légendaire : les règles l'interdisent, laisse-le au PC.")); continue; }
+            if (s.Party.Count == 1 && !HasMine("starter") && !Mine.Any()) { _known[m.Key] = "starter"; Put(Entry("starter", "Starter", m, EncounterOutcome.Caught), changed); notices.Add(new(NoticeLevel.Good, $"{Names.Species(m.SpeciesName)} est ton starter.")); continue; }
             // Cadeau, œuf ou échange : il compte pour le lieu où on le reçoit, si ce lieu est encore libre.
             if (s.Battle != null || s.Position is not { } p || _zones.ContainsKey(p.ZoneId)) continue;
             var slot = SlotFor(p.ZoneId); _zones[p.ZoneId] = slot; _known[m.Key] = slot;
             var place = p.ZoneName.Length > 0 ? p.ZoneName : "cette zone"; Put(Entry(slot, place, m, EncounterOutcome.Caught), changed);
-            notices.Add(new(NoticeLevel.Good, $"{m.SpeciesName} reçu : il compte pour {place}."));
+            notices.Add(new(NoticeLevel.Good, $"{Names.Species(m.SpeciesName)} reçu : il compte pour {Names.Place(place)}."));
         }
     }
 
     void Caught(EncounterEntry e, PartyMon? m, List<EncounterEntry> changed, List<ChallengeNotice> notices)
     {
-        Put(e with { Outcome = EncounterOutcome.Caught, Nickname = m?.Nickname ?? e.Nickname, Level = m?.Level ?? e.Level }, changed); if (_fight == e.SlotKey) _fight = null;
-        notices.Add(new(NoticeLevel.Good, $"{e.SpeciesName} capturé sur {e.SlotName} !"));
+        Put(e with { Outcome = EncounterOutcome.Caught, Cause = null, Nickname = m?.Nickname ?? e.Nickname, Level = m?.Level ?? e.Level }, changed); if (_fight == e.SlotKey) _fight = null;
+        notices.Add(new(NoticeLevel.Good, $"{Names.Species(e.SpeciesName)} capturé sur {Names.Place(e.SlotName)} !"));
     }
 
     void Deaths(TrackerSnapshot s, List<EncounterEntry> changed, List<ChallengeNotice> notices)
@@ -178,7 +179,7 @@ public sealed class ChallengeEngine : IChallengeEngine
             // Chromatique, échange, second Pokémon d'une zone : il n'a pas de ligne au tableau, mais sa perte compte.
             if (e == null) { if (m.Key == 0) continue; e = Entry(EncounterEntry.Extra + m.Key.ToString("X8"), "Hors zone", m, EncounterOutcome.Dead); _known[m.Key] = e.SlotKey; }
             else if (e.Outcome is not (EncounterOutcome.Caught or EncounterOutcome.Boxed)) continue;
-            Put(e with { Outcome = EncounterOutcome.Dead, Level = m.Level }, changed); notices.Add(new(NoticeLevel.Danger, $"{Name(e)} est tombé."));
+            Put(e with { Outcome = EncounterOutcome.Dead, Cause = null, Level = m.Level }, changed); notices.Add(new(NoticeLevel.Danger, $"{Name(e)} est tombé."));
         }
     }
 
@@ -239,7 +240,7 @@ public sealed class ChallengeEngine : IChallengeEngine
         int cap = Cap; if (cap == 0) return;
         foreach (var m in s.Party)
         {
-            if (m.Egg || m.Level < cap || !_said.Add($"cap:{cap}:{m.Key}:{m.Level > cap}")) continue; var n = m.Nickname.Length > 0 ? m.Nickname : m.SpeciesName;
+            if (m.Egg || m.Level < cap || !_said.Add($"cap:{cap}:{m.Key}:{m.Level > cap}")) continue; var n = Names.Mon(m.Nickname, m.SpeciesName, m.NationalDex);
             notices.Add(m.Level > cap ? new(NoticeLevel.Warning, $"{n} dépasse la limite (niveau {cap}) : laisse-le au PC jusqu'au prochain badge.") : new(NoticeLevel.Info, $"{n} a atteint la limite : niveau {cap}."));
         }
     }
@@ -249,11 +250,13 @@ public sealed class ChallengeEngine : IChallengeEngine
         if (n > 0 && _said.Add($"duel:{n}")) notices.Add(new(NoticeLevel.Good, $"Badge {n} pour tout le monde : c'est l'heure du duel, avec vos équipes du moment !"));
     }
 
-    int Falls(string player) => _entries.Values.Count(e => e.PlayerId == player && e.SlotKey != EncounterEntry.Run && e.Outcome == EncounterOutcome.Dead);
+    /// <summary>Un lien brisé ne compte qu'une fois, chez celui par qui il s'est brisé.</summary>
+    int Own(string player, EncounterOutcome o) => _entries.Values.Count(e => e.PlayerId == player && e.SlotKey != EncounterEntry.Run && e.Outcome == o && (!Soul || e.Cause == null));
+    int Falls(string player) => Own(player, EncounterOutcome.Dead);
     IEnumerable<string> Players => _entries.Keys.Select(k => k.Player).Append(LocalPlayerId).Distinct();
     int LivesLeft(string player) => Rules.Lives <= 0 ? -1 : Math.Max(0, Rules.Lives - (Rules.LivesFor == LivesScope.WholeTeam ? Players.Sum(Falls) : Falls(player)));
     bool IsOut(string player) => Rules.Lives > 0 ? LivesLeft(player) == 0 : _entries.GetValueOrDefault((player, EncounterEntry.Run))?.Outcome == EncounterOutcome.Dead;
-    public ChallengeStatus Status(string playerId) => new(Falls(playerId), LivesLeft(playerId), IsOut(playerId), Players.All(IsOut), Cap);
+    public ChallengeStatus Status(string playerId) => new(Falls(playerId), LivesLeft(playerId), IsOut(playerId), Players.All(IsOut), Cap, Own(playerId, EncounterOutcome.Missed));
 
     void Announce(List<ChallengeNotice> notices)
     {
@@ -270,19 +273,28 @@ public sealed class ChallengeEngine : IChallengeEngine
     /// <summary>Applique à nos Pokémon ce qui est arrivé à leurs partenaires. Tous les joueurs sont liés entre eux.</summary>
     void Links(List<EncounterEntry> changed, List<ChallengeNotice> notices)
     {
-        if (!Soul) return; Pairs(notices);
+        if (!Soul) return; Pairs(notices); Origins(changed);
         foreach (var e in Mine.Where(e => e.Outcome is EncounterOutcome.Caught or EncounterOutcome.Boxed).ToArray())
         {
             // Une correction faite à la main après coup l'emporte sur l'automatisme.
             var p = Partners(e.SlotKey).Where(x => e.EditedBy == null || x.UpdatedUtcMs > e.UpdatedUtcMs).ToArray();
             if (p.FirstOrDefault(x => x.Outcome == EncounterOutcome.Dead) is { } dead)
-            { Put(e with { Outcome = EncounterOutcome.Dead, EditedBy = null }, changed); notices.Add(new(NoticeLevel.Danger, $"{Name(dead)} est tombé : {Name(e)}, son partenaire, tombe aussi.")); }
-            else if (e.Outcome == EncounterOutcome.Caught && p.Any(x => x.Outcome == EncounterOutcome.Missed))
-            { Put(e with { Outcome = EncounterOutcome.Boxed, EditedBy = null }, changed); notices.Add(new(NoticeLevel.Warning, $"Capture ratée chez un partenaire : {Name(e)} doit aller au PC.")); }
+            { Put(e with { Outcome = EncounterOutcome.Dead, EditedBy = null, Cause = dead.Cause ?? dead.PlayerId }, changed); notices.Add(new(NoticeLevel.Danger, $"{Name(dead)} est tombé : {Name(e)}, son partenaire, tombe aussi.")); }
+            else if (e.Outcome == EncounterOutcome.Caught && p.FirstOrDefault(x => x.Outcome == EncounterOutcome.Missed) is { } miss)
+            { var by = miss.Cause ?? miss.PlayerId; Put(e with { Outcome = EncounterOutcome.Boxed, EditedBy = null, Cause = by }, changed); notices.Add(new(NoticeLevel.Warning, $"{Who(by)} a raté sa capture : {Name(e)} n'est pas jouable, laisse-le au PC.")); }
             else if (e.Outcome == EncounterOutcome.Caught && Rules.TypeClause != TypeClause.Off)
                 foreach (var x in p.Where(x => x.Outcome == EncounterOutcome.Caught && Clash(e, x)))
                     if (_said.Add($"type:{e.SlotKey}:{e.Species}:{x.PlayerId}:{x.Species}")) notices.Add(new(NoticeLevel.Warning, $"{Name(e)} et {Name(x)} partagent un type : paire interdite."));
         }
+    }
+    /// <summary>Le joueur qui a raté en premier sur cette ligne, parmi les autres.</summary>
+    string? MissedBy(string slot) => Partners(slot).Where(x => x.Outcome == EncounterOutcome.Missed && x.Cause == null).OrderBy(x => x.UpdatedUtcMs).ThenBy(x => x.PlayerId, StringComparer.Ordinal).FirstOrDefault()?.PlayerId;
+    /// <summary>Deux pertes ou deux ratés sur la même ligne avant de s'être parlé, ou un tableau d'une ancienne version : le plus ancien garde le sien, l'autre le note comme venant de lui.</summary>
+    void Origins(List<EncounterEntry> changed)
+    {
+        foreach (var e in Mine.Where(e => e.Cause == null && e.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed).ToArray())
+            if (Partners(e.SlotKey).Where(x => x.Outcome == e.Outcome && x.Cause == null && (x.UpdatedUtcMs, x.PlayerId).CompareTo((e.UpdatedUtcMs, e.PlayerId)) < 0).MinBy(x => (x.UpdatedUtcMs, x.PlayerId)) is { } first)
+                Put(e with { Cause = first.PlayerId }, changed);
     }
     /// <summary>Une moitié au PC, l'autre dans l'équipe : on le signale une fois à chacun, jusqu'à ce que la paire soit réunie.</summary>
     void Pairs(List<ChallengeNotice> notices)
@@ -315,8 +327,8 @@ public sealed class ChallengeEngine : IChallengeEngine
             if (old != null && !Wins(n, old)) continue;
             _entries[k] = n; if (n.PlayerId == LocalPlayerId) { AdoptOwn(n); continue; }
             if (!Running || !Soul || old?.Outcome == n.Outcome || !Zone(n.SlotKey)) continue;
-            if (n.Outcome == EncounterOutcome.Caught) notices.Add(new(NoticeLevel.Info, $"{Who(n.PlayerId)} a capturé {n.SpeciesName} ({n.SlotName})."));
-            else if (n.Outcome == EncounterOutcome.Missed && !HasMine(n.SlotKey)) notices.Add(new(NoticeLevel.Warning, $"{Who(n.PlayerId)} a raté sa capture ({n.SlotName})."));
+            if (n.Outcome == EncounterOutcome.Caught) notices.Add(new(NoticeLevel.Info, $"{Who(n.PlayerId)} a capturé {Names.Species(n.SpeciesName)} ({Names.Place(n.SlotName)})."));
+            else if (n.Outcome == EncounterOutcome.Missed && n.Cause == null && !HasMine(n.SlotKey)) notices.Add(new(NoticeLevel.Warning, $"{Who(n.PlayerId)} a raté sa capture ({Names.Place(n.SlotName)})."));
         }
     }
     void AdoptOwn(EncounterEntry e)
@@ -330,7 +342,7 @@ public sealed class ChallengeEngine : IChallengeEngine
     /// <summary>La plus récente gagne ; à égalité, un ordre total sur le contenu : tous les joueurs arrivent au même tableau quel que soit l'ordre d'arrivée.</summary>
     static bool Wins(EncounterEntry a, EncounterEntry b) => a.UpdatedUtcMs != b.UpdatedUtcMs ? a.UpdatedUtcMs > b.UpdatedUtcMs : string.CompareOrdinal(JsonSerializer.Serialize(a, Json), JsonSerializer.Serialize(b, Json)) > 0;
 
-    public void Edit(EncounterEntry entry, string editedBy, List<EncounterEntry> changed) { Put(Clean(entry) with { EditedBy = editedBy }, changed); if (entry.PlayerId == LocalPlayerId) AdoptOwn(entry); }
+    public void Edit(EncounterEntry entry, string editedBy, List<EncounterEntry> changed) { var n = Clean(entry); if (_entries.TryGetValue((n.PlayerId, n.SlotKey), out var was) && was.Outcome != n.Outcome) n = n with { Cause = null }; Put(n with { EditedBy = editedBy }, changed); if (entry.PlayerId == LocalPlayerId) AdoptOwn(entry); }
 
     /// <summary>Types dans l'ordre des jeux, pour choisir le thème d'un défi.</summary>
     public static IReadOnlyList<string> TypeNames { get; } = [.. Enumerable.Range(0, 18).Select(GameData.Type)];
@@ -347,7 +359,7 @@ public sealed class ChallengeEngine : IChallengeEngine
     bool HasMine(string slot) => _entries.ContainsKey((LocalPlayerId, slot));
     string SlotFor(int zone) => Rules.LinkBy == LinkBy.Route ? $"route:{zone}" : $"order:{1 + Mine.Count(e => e.SlotKey.StartsWith("order:", StringComparison.Ordinal))}";
     static ushort Id(PartyMon m) => m.NationalDex != 0 ? m.NationalDex : m.Species;
-    static string Name(EncounterEntry e) => e.Nickname.Length > 0 ? e.Nickname : e.SpeciesName;
+    static string Name(EncounterEntry e) => Names.Mon(e.Nickname, e.SpeciesName, e.Species);
     /// <summary>Lignée d'évolution ; une espèce inconnue (hack) n'est le doublon que d'elle-même.</summary>
     static string Line(PartyMon m) => m.NationalDex != 0 ? $"#{GameData.LineRoot(m.NationalDex)}" : m.SpeciesName;
     static string Line(EncounterEntry e) => GameData.Species(e.Species) == e.SpeciesName && e.SpeciesName.Length > 0 ? $"#{GameData.LineRoot(e.Species)}" : e.SpeciesName;

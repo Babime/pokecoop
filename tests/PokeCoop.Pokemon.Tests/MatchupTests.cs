@@ -29,13 +29,22 @@ public class MatchupTests
         Assert.Equal(289, TypeChart.Square.Length); Assert.Equal(new byte[] { 4, 4, 4, 4, 4, 2, 4, 0, 2 }, TypeChart.Square[..9]);
     }
 
+    const int Evolutions = 0x9000;
+    static void Evolve(byte[] rom, ushort s)
+    {
+        int at = Evolutions + s * 40;
+        foreach (var e in EvolutionTree.GetEvolutionTree(EntityContext.Gen3).Forward.GetForward(SpeciesConverter.GetNational3(s), 0).ToArray())
+        {
+            int method = (int)e.Method; Synth.Put16(rom, at, method > 7 ? method - 1 : method); Synth.Put16(rom, at + 2, e.Argument); Synth.Put16(rom, at + 4, SpeciesConverter.GetInternal3(e.Species)); at += 8;
+        }
+    }
     /// <summary>ROM factice avec les vraies espèces et attaques ; change permet d'y modifier un type.</summary>
     static string GbaRom(string name, Action<byte[]>? change = null)
     {
-        const int Moves = 0x2000, Info = 0x4000, Chart = 0x8000; var rom = new byte[0x9000]; Synth.Put32(rom, 0x120, 0x08000201); Synth.Put32(rom, 0x1CC, 0x08000000 + Moves); Synth.Put32(rom, 0x1BC, 0x08000000 + Info);
+        const int Moves = 0x2000, Info = 0x4000, Chart = 0x8000; var rom = new byte[0xD100]; Synth.Put32(rom, 0x120, 0x08000201); Synth.Put32(rom, 0x1CC, 0x08000000 + Moves); Synth.Put32(rom, 0x1BC, 0x08000000 + Info);
         for (ushort i = 1; i <= 354; i++) { rom[Moves + i * 12 + 1] = (byte)(i is 45 ? 0 : 40); rom[Moves + i * 12 + 2] = i == 174 ? (byte)9 : Raw(MoveInfo.GetType(i, EntityContext.Gen3)); }
         new byte[] { 0, 40, 0, 100, 35 }.CopyTo(rom, Moves + 12);
-        for (ushort s = 1; s <= 411; s++) { if (s is > 251 and < 277) continue; var p = PersonalTable.E.GetFormEntry(SpeciesConverter.GetNational3(s), 0); rom[Info + s * 28 + 6] = Raw(p.Type1); rom[Info + s * 28 + 7] = Raw(p.Type2); }
+        for (ushort s = 1; s <= 411; s++) { if (s is > 251 and < 277) continue; var p = PersonalTable.E.GetFormEntry(SpeciesConverter.GetNational3(s), 0); new[] { (byte)p.HP, (byte)p.ATK, (byte)p.DEF, (byte)p.SPE, (byte)p.SPA, (byte)p.SPD, Raw(p.Type1), Raw(p.Type2) }.CopyTo(rom, Info + s * 28); Evolve(rom, s); }
         List().CopyTo(rom, Chart); change?.Invoke(rom); var path = Path.Combine(AppContext.BaseDirectory, name + ".gba.bin"); File.WriteAllBytes(path, rom); return path;
     }
     static BattleRules? Rules(string name, Action<byte[]>? change = null) { using var rom = new RomImage(GbaRom(name, change)); return BattleRules.Read(rom, 3, "BPR", false); }
@@ -52,6 +61,34 @@ public class MatchupTests
         Assert.Equal([2.0], Of(52, "Plante")); Assert.Equal([1.0], Of(82, "Dragon")); Assert.Equal([0.0], Of(49, "Spectre"));  // dégâts fixes
         Assert.Null(Of(311, "Eau")); Assert.Null(Of(248, "Combat")); Assert.Null(r.Rate(0, null, [])); Assert.Null(r.Rate(9999, null, []));
         Assert.Null(r.Rate(237, null, [[0]])!.Against); Assert.Equal("Ténèbres", r.Rate(237, new(31, 31, 31, 31, 31, 31), [[0]])!.Type); Assert.Equal("Combat", r.Rate(237, new(30, 30, 30, 30, 30, 30), [[0]])!.Type);
+    }
+
+    [Fact] public void La_fiche_adverse_se_limite_a_ce_que_le_jeu_n_a_pas_change()
+    {
+        MatchupFoe Of(BattleRules r, ushort dex, params string[] types) => r.Describe(new(GameData.Species(dex), GameData.TypeIds(types), [], null, dex));
+        var r = Rules("fiche")!; var bulbi = Of(r, 1, "Plante", "Poison"); Assert.Equal([45, 49, 49, 65, 65, 45], bulbi.BaseStats!); Assert.Equal([new("Herbizarre", "niveau 16")], bulbi.Evolutions!);
+        Assert.Equal(["Vol", "Feu", "Psy", "Glace"], bulbi.Taken.Where(t => t.Times == 2).Select(t => t.Type)); Assert.Equal(["Plante"], bulbi.Taken.Where(t => t.Times == .25).Select(t => t.Type)); Assert.DoesNotContain(bulbi.Taken, t => t.Times == 1);
+        Assert.Contains(new("Sol", 2), Of(r, 109, "Poison").Taken); Assert.Empty(Of(r, 3, "Plante", "Poison").Evolutions!); // Lévitation ne se devine pas ; Florizarre n'évolue plus
+        Assert.Equal(["Pierre Eau", "échange, avec Roche Royale"], Of(r, 61, "Eau").Evolutions!.Select(e => e.How));
+        var changed = Rules("fiche-changee", x => { x[0x4000 + 28 + 1]++; Synth.Put16(x, Evolutions + 64 * 40, 4); Synth.Put16(x, Evolutions + 64 * 40 + 2, 37); })!;
+        Assert.Null(Of(changed, 1, "Plante").BaseStats); Assert.NotNull(Of(changed, 1, "Plante").Evolutions); Assert.Null(Of(changed, 64, "Psy").Evolutions); Assert.NotNull(Of(changed, 64, "Psy").BaseStats);
+        var lost = Rules("fiche-melangee", x => Synth.Put16(x, Evolutions + 40 + 4, 150))!; Assert.Null(Of(lost, 1, "Plante").Evolutions); Assert.Null(Of(lost, 4, "Feu").Evolutions); // table introuvable : on se tait partout
+        Assert.Null(Of(r, 0, "Eau").BaseStats); Assert.Null(Of(r, 0, "Eau").Evolutions);
+    }
+    [Theory, InlineData("IREO", "Thunder Shock"), InlineData("IREF", "Éclair"), InlineData("IRED", "Donnerschock"), InlineData("", "Éclair")]
+    public void Les_attaques_portent_le_nom_du_jeu(string code, string want) => Assert.Equal(want, GameData.Move(84, code));
+
+    static int[] Menu(int color, params int[] buttons)
+    {
+        var px = new int[256 * 384]; Array.Fill(px, 0x292929); string[] p = ["####", "#...#", "#...#", "#...#", "#...#", "####", "#", "#", "#", "#"];
+        foreach (int b in buttons) foreach (int x0 in new[] { 53, 59 }) for (int y = 0; y < 10; y++) for (int x = 0; x < p[y].Length; x++) if (p[y][x] == '#') px[(252 + 48 * (b / 2) + y) * 256 + x0 + 128 * (b % 2) + x] = color;
+        return px;
+    }
+    [Fact] public void Le_menu_d_attaque_se_reconnait_a_ses_PP()
+    {
+        foreach (int color in new[] { 0xFFFFFF, 0xFF7100, 0xFF084A }) Assert.Equal(15, MoveMenu.Read(Menu(color, 0, 1, 2, 3), 256, 384)); // blanc, orange quand il en reste peu, rouge à zéro
+        Assert.Equal(3, MoveMenu.Read(Menu(0xFFFFFF, 0, 1), 256, 384)); Assert.Equal(0, MoveMenu.Read(Menu(0xFFFFFF), 256, 384)); Assert.Equal(0, MoveMenu.Read(Enumerable.Repeat(0xFFFFFF, 256 * 384).ToArray(), 256, 384));
+        Assert.Equal(0, MoveMenu.Read(Menu(0xFFFFFF, 0), 512, 768)); Assert.Equal(0, MoveMenu.Read([], 256, 384));
     }
 
     static byte[] Sheet(ActiveSheet k, uint pid, int species, int hp, int max, string[] types, params int[] moves)
@@ -96,6 +133,10 @@ public class MatchupTests
         d.Look(Words(m), 0x100000, 0x02000000, party, foes, teams); Assert.False(d.Searching); var (mine, others) = d.Read(party, foes, teams, 1);
         Assert.Equal("Dracaufeu", Assert.Single(mine).Name); Assert.Equal(85, mine[0].Moves[0]); Assert.Equal("Tortank", Assert.Single(others).Name);
         Put(order, sheets, ours, party, [0, 1]); Assert.Equal("Pikachu", d.Read(party, foes, teams, 1).Mine[0].Name); Assert.Equal(["Tortank", "Florizarre"], d.Read(party, foes, teams, 2).Foes.Select(f => f.Name));
+        // Illusion : l'adversaire a l'allure du dernier de son équipe, et rien ne trahit qui il est.
+        var fox = Synth.MonDs(5, 70, 9, 20, 20); fox[0x15] = 149; m.Set(theirs + 8, MonCodec.EncodeDs(fox)); Assert.Equal("Florizarre", Assert.Single(d.Read(party, foes, teams, 1).Foes).Name);
+        m.Set16(sheets + 0x800 + 0x10, 12); Assert.Empty(d.Read(party, foes, teams, 1).Foes); m.Set16(sheets + 0x800 + 0x10, 20); // blessé : l'illusion est peut-être levée
+        m.Set16(sheets + 0xA00 + 0x10, 0); Assert.Equal("Tortank", Assert.Single(d.Read(party, foes, teams, 1).Foes).Name);         // seul debout : aucune illusion possible
         m.Set32(order, 0); Assert.Empty(d.Read(party, foes, teams, 1).Mine); Assert.True(d.Searching);
     }
 }
