@@ -99,7 +99,7 @@ public sealed class ChallengeEngine : IChallengeEngine
             else if (b is { Result: BattleResult.Caught }) Caught(e, null, changed, notices);
             else if (b is { Result: not BattleResult.None } || !same && ++_since > MissFrames)
             {
-                Put(e with { Outcome = EncounterOutcome.Missed }, changed); _fight = null;
+                Put(e with { Outcome = EncounterOutcome.Missed, Cause = MissedBy(e.SlotKey) }, changed); _fight = null;
                 notices.Add(new(NoticeLevel.Warning, $"{e.SpeciesName} s'est échappé : plus de capture sur {e.SlotName}."));
             }
             else if (same) _since = 0;
@@ -126,7 +126,8 @@ public sealed class ChallengeEngine : IChallengeEngine
     fresh:
         var slot = SlotFor(p.ZoneId); _zones[p.ZoneId] = slot; _fight = slot; _fightKey = foe.Key; _since = 0;
         Put(Entry(slot, place, foe, EncounterOutcome.Pending), changed);
-        notices.Add(new(NoticeLevel.Good, $"Première rencontre sur {place} : {foe.SpeciesName} !"));
+        notices.Add(MissedBy(slot) is { } first ? new(NoticeLevel.Warning, $"Rencontre sur {place} : {foe.SpeciesName}. {Who(first)} a raté la sienne : tu peux le capturer, mais pas le jouer.")
+            : new(NoticeLevel.Good, $"Première rencontre sur {place} : {foe.SpeciesName} !"));
         static IEnumerable<PartyMon> s_party(BattleState b) => b.Foes;
     }
 
@@ -163,7 +164,7 @@ public sealed class ChallengeEngine : IChallengeEngine
 
     void Caught(EncounterEntry e, PartyMon? m, List<EncounterEntry> changed, List<ChallengeNotice> notices)
     {
-        Put(e with { Outcome = EncounterOutcome.Caught, Nickname = m?.Nickname ?? e.Nickname, Level = m?.Level ?? e.Level }, changed); if (_fight == e.SlotKey) _fight = null;
+        Put(e with { Outcome = EncounterOutcome.Caught, Cause = null, Nickname = m?.Nickname ?? e.Nickname, Level = m?.Level ?? e.Level }, changed); if (_fight == e.SlotKey) _fight = null;
         notices.Add(new(NoticeLevel.Good, $"{e.SpeciesName} capturé sur {e.SlotName} !"));
     }
 
@@ -178,7 +179,7 @@ public sealed class ChallengeEngine : IChallengeEngine
             // Chromatique, échange, second Pokémon d'une zone : il n'a pas de ligne au tableau, mais sa perte compte.
             if (e == null) { if (m.Key == 0) continue; e = Entry(EncounterEntry.Extra + m.Key.ToString("X8"), "Hors zone", m, EncounterOutcome.Dead); _known[m.Key] = e.SlotKey; }
             else if (e.Outcome is not (EncounterOutcome.Caught or EncounterOutcome.Boxed)) continue;
-            Put(e with { Outcome = EncounterOutcome.Dead, Level = m.Level }, changed); notices.Add(new(NoticeLevel.Danger, $"{Name(e)} est tombé."));
+            Put(e with { Outcome = EncounterOutcome.Dead, Cause = null, Level = m.Level }, changed); notices.Add(new(NoticeLevel.Danger, $"{Name(e)} est tombé."));
         }
     }
 
@@ -249,11 +250,13 @@ public sealed class ChallengeEngine : IChallengeEngine
         if (n > 0 && _said.Add($"duel:{n}")) notices.Add(new(NoticeLevel.Good, $"Badge {n} pour tout le monde : c'est l'heure du duel, avec vos équipes du moment !"));
     }
 
-    int Falls(string player) => _entries.Values.Count(e => e.PlayerId == player && e.SlotKey != EncounterEntry.Run && e.Outcome == EncounterOutcome.Dead);
+    /// <summary>Un lien brisé ne compte qu'une fois, chez celui par qui il s'est brisé.</summary>
+    int Own(string player, EncounterOutcome o) => _entries.Values.Count(e => e.PlayerId == player && e.SlotKey != EncounterEntry.Run && e.Outcome == o && (!Soul || e.Cause == null));
+    int Falls(string player) => Own(player, EncounterOutcome.Dead);
     IEnumerable<string> Players => _entries.Keys.Select(k => k.Player).Append(LocalPlayerId).Distinct();
     int LivesLeft(string player) => Rules.Lives <= 0 ? -1 : Math.Max(0, Rules.Lives - (Rules.LivesFor == LivesScope.WholeTeam ? Players.Sum(Falls) : Falls(player)));
     bool IsOut(string player) => Rules.Lives > 0 ? LivesLeft(player) == 0 : _entries.GetValueOrDefault((player, EncounterEntry.Run))?.Outcome == EncounterOutcome.Dead;
-    public ChallengeStatus Status(string playerId) => new(Falls(playerId), LivesLeft(playerId), IsOut(playerId), Players.All(IsOut), Cap);
+    public ChallengeStatus Status(string playerId) => new(Falls(playerId), LivesLeft(playerId), IsOut(playerId), Players.All(IsOut), Cap, Own(playerId, EncounterOutcome.Missed));
 
     void Announce(List<ChallengeNotice> notices)
     {
@@ -270,19 +273,28 @@ public sealed class ChallengeEngine : IChallengeEngine
     /// <summary>Applique à nos Pokémon ce qui est arrivé à leurs partenaires. Tous les joueurs sont liés entre eux.</summary>
     void Links(List<EncounterEntry> changed, List<ChallengeNotice> notices)
     {
-        if (!Soul) return; Pairs(notices);
+        if (!Soul) return; Pairs(notices); Origins(changed);
         foreach (var e in Mine.Where(e => e.Outcome is EncounterOutcome.Caught or EncounterOutcome.Boxed).ToArray())
         {
             // Une correction faite à la main après coup l'emporte sur l'automatisme.
             var p = Partners(e.SlotKey).Where(x => e.EditedBy == null || x.UpdatedUtcMs > e.UpdatedUtcMs).ToArray();
             if (p.FirstOrDefault(x => x.Outcome == EncounterOutcome.Dead) is { } dead)
-            { Put(e with { Outcome = EncounterOutcome.Dead, EditedBy = null }, changed); notices.Add(new(NoticeLevel.Danger, $"{Name(dead)} est tombé : {Name(e)}, son partenaire, tombe aussi.")); }
-            else if (e.Outcome == EncounterOutcome.Caught && p.Any(x => x.Outcome == EncounterOutcome.Missed))
-            { Put(e with { Outcome = EncounterOutcome.Boxed, EditedBy = null }, changed); notices.Add(new(NoticeLevel.Warning, $"Capture ratée chez un partenaire : {Name(e)} doit aller au PC.")); }
+            { Put(e with { Outcome = EncounterOutcome.Dead, EditedBy = null, Cause = dead.Cause ?? dead.PlayerId }, changed); notices.Add(new(NoticeLevel.Danger, $"{Name(dead)} est tombé : {Name(e)}, son partenaire, tombe aussi.")); }
+            else if (e.Outcome == EncounterOutcome.Caught && p.FirstOrDefault(x => x.Outcome == EncounterOutcome.Missed) is { } miss)
+            { var by = miss.Cause ?? miss.PlayerId; Put(e with { Outcome = EncounterOutcome.Boxed, EditedBy = null, Cause = by }, changed); notices.Add(new(NoticeLevel.Warning, $"{Who(by)} a raté sa capture : {Name(e)} n'est pas jouable, laisse-le au PC.")); }
             else if (e.Outcome == EncounterOutcome.Caught && Rules.TypeClause != TypeClause.Off)
                 foreach (var x in p.Where(x => x.Outcome == EncounterOutcome.Caught && Clash(e, x)))
                     if (_said.Add($"type:{e.SlotKey}:{e.Species}:{x.PlayerId}:{x.Species}")) notices.Add(new(NoticeLevel.Warning, $"{Name(e)} et {Name(x)} partagent un type : paire interdite."));
         }
+    }
+    /// <summary>Le joueur qui a raté en premier sur cette ligne, parmi les autres.</summary>
+    string? MissedBy(string slot) => Partners(slot).Where(x => x.Outcome == EncounterOutcome.Missed && x.Cause == null).OrderBy(x => x.UpdatedUtcMs).ThenBy(x => x.PlayerId, StringComparer.Ordinal).FirstOrDefault()?.PlayerId;
+    /// <summary>Deux pertes ou deux ratés sur la même ligne avant de s'être parlé, ou un tableau d'une ancienne version : le plus ancien garde le sien, l'autre le note comme venant de lui.</summary>
+    void Origins(List<EncounterEntry> changed)
+    {
+        foreach (var e in Mine.Where(e => e.Cause == null && e.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed).ToArray())
+            if (Partners(e.SlotKey).Where(x => x.Outcome == e.Outcome && x.Cause == null && (x.UpdatedUtcMs, x.PlayerId).CompareTo((e.UpdatedUtcMs, e.PlayerId)) < 0).MinBy(x => (x.UpdatedUtcMs, x.PlayerId)) is { } first)
+                Put(e with { Cause = first.PlayerId }, changed);
     }
     /// <summary>Une moitié au PC, l'autre dans l'équipe : on le signale une fois à chacun, jusqu'à ce que la paire soit réunie.</summary>
     void Pairs(List<ChallengeNotice> notices)
@@ -316,7 +328,7 @@ public sealed class ChallengeEngine : IChallengeEngine
             _entries[k] = n; if (n.PlayerId == LocalPlayerId) { AdoptOwn(n); continue; }
             if (!Running || !Soul || old?.Outcome == n.Outcome || !Zone(n.SlotKey)) continue;
             if (n.Outcome == EncounterOutcome.Caught) notices.Add(new(NoticeLevel.Info, $"{Who(n.PlayerId)} a capturé {n.SpeciesName} ({n.SlotName})."));
-            else if (n.Outcome == EncounterOutcome.Missed && !HasMine(n.SlotKey)) notices.Add(new(NoticeLevel.Warning, $"{Who(n.PlayerId)} a raté sa capture ({n.SlotName})."));
+            else if (n.Outcome == EncounterOutcome.Missed && n.Cause == null && !HasMine(n.SlotKey)) notices.Add(new(NoticeLevel.Warning, $"{Who(n.PlayerId)} a raté sa capture ({n.SlotName})."));
         }
     }
     void AdoptOwn(EncounterEntry e)
@@ -330,7 +342,7 @@ public sealed class ChallengeEngine : IChallengeEngine
     /// <summary>La plus récente gagne ; à égalité, un ordre total sur le contenu : tous les joueurs arrivent au même tableau quel que soit l'ordre d'arrivée.</summary>
     static bool Wins(EncounterEntry a, EncounterEntry b) => a.UpdatedUtcMs != b.UpdatedUtcMs ? a.UpdatedUtcMs > b.UpdatedUtcMs : string.CompareOrdinal(JsonSerializer.Serialize(a, Json), JsonSerializer.Serialize(b, Json)) > 0;
 
-    public void Edit(EncounterEntry entry, string editedBy, List<EncounterEntry> changed) { Put(Clean(entry) with { EditedBy = editedBy }, changed); if (entry.PlayerId == LocalPlayerId) AdoptOwn(entry); }
+    public void Edit(EncounterEntry entry, string editedBy, List<EncounterEntry> changed) { var n = Clean(entry); if (_entries.TryGetValue((n.PlayerId, n.SlotKey), out var was) && was.Outcome != n.Outcome) n = n with { Cause = null }; Put(n with { EditedBy = editedBy }, changed); if (entry.PlayerId == LocalPlayerId) AdoptOwn(entry); }
 
     /// <summary>Types dans l'ordre des jeux, pour choisir le thème d'un défi.</summary>
     public static IReadOnlyList<string> TypeNames { get; } = [.. Enumerable.Range(0, 18).Select(GameData.Type)];

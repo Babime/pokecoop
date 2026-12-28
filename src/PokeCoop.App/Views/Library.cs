@@ -16,7 +16,7 @@ namespace PokeCoop.App.Views;
 
 public sealed class HomePage : Page
 {
-    public override string Menu => "continuer";
+    public override string Menu => "accueil";
     public override string Hint => AppState.Library.Count == 0 ? "Commence par ajouter une ROM : bouton ci-dessus, ou glisse le fichier dans la fenêtre." : "CONTINUER relance ton dernier monde.";
     public override void Refresh()
     {

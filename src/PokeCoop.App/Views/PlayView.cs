@@ -410,33 +410,44 @@ public sealed class PlayView : Grid
             try { _readDsIcon = PokeCoop.Pokemon.SpeciesIcon.ReadBlack2(Session.Game.RomPath, paletteIds); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
-        string Who(string id) => id == me ? "Moi" : Session.Coop.Peers.FirstOrDefault(p => p.Member.PlayerId == id)?.Member.Name ?? names.GetValueOrDefault(id) ?? "Absent"; int Count(EncounterOutcome x) => all.Count(a => a.PlayerId == me && a.Outcome == x);
-        o.Children.Add(Ui.T(ChallengeEditor.Describe(rules), 22).M(4, 4)); o.Children.Add(Ui.T($"Vivants {Count(EncounterOutcome.Caught) + Count(EncounterOutcome.Boxed)} · Tombés {Count(EncounterOutcome.Dead)} · Ratés {Count(EncounterOutcome.Missed)}", 17, Ui.Yellow).M(4, 0, 0, 6));
+        string Who(string id) => id == me ? "Moi" : Session.Coop.Peers.FirstOrDefault(p => p.Member.PlayerId == id)?.Member.Name ?? names.GetValueOrDefault(id) ?? "Absent"; int Count(EncounterOutcome x) => all.Count(a => a.PlayerId == me && a.Outcome == x); bool soul = rules.Mode == ChallengeMode.SoulLink;
+        o.Children.Add(Ui.T(ChallengeEditor.Describe(rules), 22).M(4, 4)); o.Children.Add(Ui.T($"Vivants {Count(EncounterOutcome.Caught) + (soul ? 0 : Count(EncounterOutcome.Boxed))} · Tombés {Count(EncounterOutcome.Dead)}{(soul && Count(EncounterOutcome.Boxed) is > 0 and var stuck ? $" · Bloqués {stuck}" : "")}{(state.Length > 1 ? "" : $" · Ratés {state[0].S.Misses}")}", 17, Ui.Yellow).M(4, 0, 0, 6));
         var mineState = state[0].S; if (mineState.LevelCap > 0) o.Children.Add(Ui.T($"Limite actuelle : niveau {mineState.LevelCap}", 17).M(4, 0, 0, 4));
         if (Session.LevelCapNotice is { } notice) o.Children.Add(Ui.T(notice, 17, Ui.Muted, true));
         if (rules.Lives > 0 && rules.LivesFor == LivesScope.WholeTeam) o.Children.Add(Ui.T($"Vies de l'équipe : {mineState.LivesLeft} sur {rules.Lives}", 18, mineState.LivesLeft == 0 ? Ui.Red : Ui.Good).M(4, 0, 0, 4));
         if (state.Length > 1 || rules.Lives > 0 && rules.LivesFor == LivesScope.EachPlayer || mineState.Out) foreach (var (id, s) in state)
-            o.Children.Add(Ui.G("", "*,Auto", Ui.T(Who(id), 17).At(0, 0), Ui.T(s.Out ? "Éliminé" : rules.Lives > 0 && rules.LivesFor == LivesScope.EachPlayer ? $"{s.LivesLeft} vie{(s.LivesLeft > 1 ? "s" : "")}" : $"{s.Falls} perte{(s.Falls > 1 ? "s" : "")}", 17, s.Out ? Ui.Red : s.LivesLeft == 1 ? Ui.Yellow : Ui.Muted).At(0, 1)).M(6, 1, 8, 1));
+            o.Children.Add(Ui.G("", "*,Auto", Ui.T(Who(id), 17).At(0, 0), Ui.T(s.Out ? "Éliminé" : rules.Lives > 0 && rules.LivesFor == LivesScope.EachPlayer ? $"{s.LivesLeft} vie{(s.LivesLeft > 1 ? "s" : "")} · {Tally(s)}" : Tally(s), 17, s.Out ? Ui.Red : s.LivesLeft == 1 ? Ui.Yellow : Ui.Muted).At(0, 1)).M(6, 1, 8, 1));
         if (mineState.Over) o.Children.Add(Ui.T("Le défi est terminé.", 19, Ui.Red).M(4, 4, 0, 4)); if (rules.NoBattleItems) o.Children.Add(Ui.T("Rappel : pas d'objet en combat.", 15, Ui.Muted).M(4, 2, 0, 4));
         // Chaque joueur garde sa colonne, avec ou sans Pokémon sur cette ligne.
         var players = Session.InOrder(all.Select(a => a.PlayerId).Concat(state.Select(x => x.Id)));
-        foreach (var g in all.GroupBy(a => a.SlotKey).OrderByDescending(g => g.Max(a => a.UpdatedUtcMs)))
+        bool Linked(string key) => soul && !key.StartsWith(EncounterEntry.Extra) && (key != "starter" || rules.StartersLinked);
+        var groups = all.GroupBy(a => a.SlotKey).OrderByDescending(g => g.Max(a => a.UpdatedUtcMs)).ToArray(); int broken = groups.Count(g => Broken(Linked(g.Key), g)); bool hide = AppState.Settings.HideBrokenLinks;
+        if (broken > 0)
         {
-            bool linked = rules.Mode == ChallengeMode.SoulLink && !g.Key.StartsWith(EncounterEntry.Extra); var slot = g.ToDictionary(a => a.PlayerId);
-            var rows = new StackPanel(); rows.Children.Add(Ui.T(g.First().SlotName, 15, Ui.Muted).M(4));
+            var b = Ui.Btn(Ui.T(hide ? $"Montrer les liens non actifs ({broken})" : $"Cacher les liens non actifs ({broken})", 16), () => { AppState.Settings.HideBrokenLinks = !hide; AppState.SaveSettings(); RefreshSide(); Focus(); }).Name(hide ? "Montrer les liens non actifs" : "Cacher les liens non actifs");
+            b.ToolTip = "Tombés, ratés et bloqués."; b.Focusable = false; b.Padding = new(8, 1, 8, 2); b.Margin = new(2, 4, 2, 4); o.Children.Add(b);
+        }
+        foreach (var g in groups)
+        {
+            bool linked = Linked(g.Key); if (hide && Broken(linked, g)) continue; var slot = g.ToDictionary(a => a.PlayerId);
+            var rows = new StackPanel(); rows.Children.Add(Ui.T(g.First().SlotName, 14, Ui.Muted).M(4));
             foreach (var line in players.Chunk(4)) if (line.Any(slot.ContainsKey)) rows.Children.Add(LinkRow([.. line.Select(p => slot.GetValueOrDefault(p))], linked, players.Length));
-            o.Children.Add(new Border { Background = Ui.NavyDark, Margin = new(2, 3, 2, 3), Padding = new(2, 4, 2, 4), Child = rows });
+            o.Children.Add(new Border { Background = Ui.NavyDark, Margin = new(2, 1, 2, 2), Padding = new(2, 1, 2, 2), Child = rows });
         }
         if (all.Length == 0) o.Children.Add(Ui.T("Le tableau se remplit tout seul à la première rencontre.", 18, Ui.Muted, true).M(4)); return Ui.Scroll(o);
     }
 
+    static string Tally(ChallengeStatus s) => $"{s.Falls} perte{(s.Falls > 1 ? "s" : "")} · {s.Misses} raté{(s.Misses > 1 ? "s" : "")}";
+    /// <summary>Ligne qui ne sert plus : un seul Pokémon tombé, raté ou bloqué suffit à briser un lien ; sans lien, il faut que tous le soient.</summary>
+    static bool Broken(bool linked, IEnumerable<EncounterEntry> line) => linked ? line.Any(a => a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed or EncounterOutcome.Boxed) : line.All(a => a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed);
+
     /// <summary>Une ligne du tableau : icône – icône – icône, et le nom de l'espèce sous chacune.</summary>
     FrameworkElement LinkRow(EncounterEntry?[] line, bool linked, int players)
     {
-        var row = new Grid(); int icon = players > 3 ? 48 : 64;
+        var row = new Grid(); int icon = players > 3 ? 32 : 40;
         for (int i = 0; i < line.Length; i++)
         {
-            if (i > 0) { row.ColumnDefinitions.Add(new() { Width = new(12) }); var dash = Ui.T(linked ? "–" : "", 20, Ui.Muted); dash.HorizontalAlignment = HorizontalAlignment.Center; dash.VerticalAlignment = VerticalAlignment.Top; dash.Margin = new(0, icon / 2 - 4, 0, 0); row.Children.Add(dash.At(0, i * 2 - 1)); }
+            if (i > 0) { row.ColumnDefinitions.Add(new() { Width = new(12) }); var dash = Ui.T(linked ? "–" : "", 20, Ui.Muted); dash.HorizontalAlignment = HorizontalAlignment.Center; dash.VerticalAlignment = VerticalAlignment.Top; dash.Margin = new(0, icon / 2 - 12, 0, 0); row.Children.Add(dash.At(0, i * 2 - 1)); }
             row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); if (LinkCell(line[i], linked, icon) is { } cell) row.Children.Add(cell.At(0, i * 2));
         }
         return row;
@@ -446,14 +457,20 @@ public sealed class PlayView : Grid
         if (a == null)
         {
             if (!linked) return null;
-            var none = Ui.T("?", 22, Ui.Grey); none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Top; none.Margin = new(0, icon / 2 - 5, 0, 0); return none;
+            var none = Ui.T("?", 20, Ui.Grey); none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Top; none.Margin = new(0, icon / 2 - 12, 0, 0); return none;
         }
-        var (state, color) = a.Outcome switch { EncounterOutcome.Caught => (a.InTeam == false ? "Au PC" : "Capturé", Brushes.White), EncounterOutcome.Boxed => ("En boîte", Brushes.White), EncounterOutcome.Dead => ("Tombé", Ui.Red), EncounterOutcome.Missed => ("Raté", Ui.Grey), _ => ("En cours", Ui.Yellow) };
-        var picture = BoardIcon(a, icon); if (a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed) picture.Opacity = .4;
+        var (state, color) = a.Outcome switch { EncounterOutcome.Caught => (a.InTeam == false ? "Au PC" : "Capturé", Brushes.White), EncounterOutcome.Boxed => a.Cause != null ? ("Bloqué par un raté, non jouable", Ui.Grey) : ("En boîte", Brushes.White), EncounterOutcome.Dead => (a.Cause != null ? "Tombé avec son partenaire" : "Tombé", Ui.Red), EncounterOutcome.Missed => (a.Cause != null ? "Zone déjà ratée par un partenaire" : "Raté", Ui.Grey), _ => ("En cours", Ui.Yellow) };
+        FrameworkElement picture = BoardIcon(a, icon); if (a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed || a is { Outcome: EncounterOutcome.Boxed, Cause: not null }) picture.Opacity = .4;
+        // Seul celui par qui le lien s'est brisé porte la mention.
+        if (linked && a.Cause == null && a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed)
+        {
+            var mark = Ui.T(a.Outcome == EncounterOutcome.Dead ? "TOMBÉ" : "RATÉ", 14, a.Outcome == EncounterOutcome.Dead ? Ui.Red : Ui.Yellow); mark.HorizontalAlignment = HorizontalAlignment.Center; mark.VerticalAlignment = VerticalAlignment.Bottom;
+            var both = new Grid(); both.Children.Add(picture); both.Children.Add(mark); picture = both;
+        }
         var edit = Ui.Btn(new Border { Height = icon, Child = picture }, () => EditEntry(a), $"{state}. Clique pour corriger.", "Cell"); edit.Focusable = false; edit.Name($"{a.SpeciesName} : {state}");
-        var species = a.SpeciesName is { Length: > 0 } n ? n : a.Species > 0 ? $"#{a.Species:000}" : "—"; var name = Ui.T(species.Replace("♀", "♀\uFE0E").Replace("♂", "♂\uFE0E"), 16, color); name.HorizontalAlignment = HorizontalAlignment.Center;
+        var species = a.SpeciesName is { Length: > 0 } n ? n : a.Species > 0 ? $"#{a.Species:000}" : "—"; var name = Ui.T(species.Replace("♀", "♀\uFE0E").Replace("♂", "♂\uFE0E"), 15, color); name.HorizontalAlignment = HorizontalAlignment.Center;
         // Un nom long rétrécit plutôt que de se couper.
-        FrameworkElement label = new Viewbox { Child = name, StretchDirection = StretchDirection.DownOnly, Height = 22 };
+        FrameworkElement label = new Viewbox { Child = name, StretchDirection = StretchDirection.DownOnly, Height = 17 };
         if (PokeCoop.Pokemon.Pokepedia.Url(a.SpeciesName) is { } url)
         {
             var link = Ui.Btn(label, () => Browse(url), "Ouvrir sa page Poképédia.", "Cell"); link.Focusable = false; link.Name("Poképédia : " + species); label = link;

@@ -120,6 +120,37 @@ public class ChallengeTests
         a.E.Edit(a.Mine("route:101")! with { Outcome = EncounterOutcome.Caught }, "a", a.Out); Sync(a, b, c); Assert.Equal(EncounterOutcome.Caught, a.Outcome("route:101")); Assert.Equal(Table(a), Table(c));
     }
     [Fact]
+    public void SoulLink_une_mort_liee_ne_compte_que_chez_celui_qui_a_perdu_le_sien()
+    {
+        var r = Soul with { Lives = 5, LivesFor = LivesScope.WholeTeam }; Player P(string id, uint k) => New(id, r).Starter(k).Fight(Synth.Mon(k + 10, 16), BattleResult.Caught); var a = P("a", 1); var b = P("b", 2); var c = P("c", 3); Sync(a, b, c);
+        Kill(a, 11); Sync(a, b, c); foreach (var p in new[] { b, c }) { p.Hp(p == b ? 12u : 13u, 0); p.Tick(5); } Sync(a, b, c);
+        foreach (var p in new[] { a, b, c }) { Assert.Equal([1, 0, 0], new[] { "a", "b", "c" }.Select(i => p.E.Status(i).Falls)); Assert.Equal(4, p.E.Status("a").LivesLeft); }
+        Assert.Equal((EncounterOutcome.Dead, "a"), (b.Mine("route:101")!.Outcome, b.Mine("route:101")!.Cause));
+        Kill(b, 2); Sync(a, b, c); Assert.Equal([1, 1, 0], new[] { "a", "b", "c" }.Select(i => c.E.Status(i).Falls)); Assert.Equal(3, c.E.Status("c").LivesLeft);
+    }
+    [Fact]
+    public void SoulLink_seul_le_premier_porte_le_rate()
+    {
+        var a = New("a", Soul).Starter(1); var b = New("b", Soul).Starter(2); var c = New("c", Soul).Starter(3); Sync(a, b, c); a.Fight(Synth.Mon(10, 16), BattleResult.Ran); Sync(a, b, c);
+        // La zone reste ouverte aux autres : une capture y est bloquée, un raté n'y compte pas.
+        b.Fight(Synth.Mon(11, 19), BattleResult.Caught); c.Fight(Synth.Mon(12, 21), BattleResult.Won); Sync(a, b, c); Assert.Contains(b.Notices, n => n.Text.Contains("pas le jouer"));
+        foreach (var p in new[] { a, b, c }) Assert.Equal([1, 0, 0], new[] { "a", "b", "c" }.Select(i => p.E.Status(i).Misses));
+        Assert.Equal((EncounterOutcome.Boxed, "a"), (b.Mine("route:101")!.Outcome, b.Mine("route:101")!.Cause)); Assert.Equal(EncounterOutcome.Missed, c.Outcome("route:101")); Assert.Equal(Table(a), Table(c));
+    }
+    [Theory, InlineData(true), InlineData(false)]
+    public void SoulLink_deux_evenements_en_meme_temps_ne_comptent_qu_une_fois(bool miss)
+    {
+        var a = New("a", Soul).Starter(1); var b = New("b", Soul).Starter(2); Sync(a, b);
+        if (miss) { b.Fight(Synth.Mon(11, 16), BattleResult.Ran); a.Fight(Synth.Mon(10, 16), BattleResult.Ran); } else { Kill(b, 2); Kill(a, 1); }
+        Sync(a, b); foreach (var p in new[] { a, b }) { Assert.Equal((0, 1), miss ? (p.E.Status("a").Misses, p.E.Status("b").Misses) : (p.E.Status("a").Falls, p.E.Status("b").Falls)); Assert.Equal(Table(a), Table(p)); }
+    }
+    [Fact]
+    public void SoulLink_corriger_une_perte_liee_efface_son_origine()
+    {
+        var a = New("a", Soul).Starter(1); var b = New("b", Soul).Starter(2); Sync(a, b); Kill(a, 1); Sync(a, b); Assert.Equal("a", b.Mine("starter")!.Cause);
+        b.E.Edit(b.Mine("starter")! with { Outcome = EncounterOutcome.Caught }, "b", b.Out); Assert.Null(b.Mine("starter")!.Cause);
+    }
+    [Fact]
     public void SoulLink_lien_par_ordre_de_capture()
     {
         var r = Soul with { LinkBy = LinkBy.Order }; var a = New("a", r).Starter(1).Fight(Synth.Mon(10, 16), BattleResult.Caught, Route1); var b = New("b", r).Starter(2).Fight(Synth.Mon(11, 19), BattleResult.Caught, Route2); Sync(a, b);

@@ -42,6 +42,8 @@ public sealed class AppSettings
     public bool ShowTimer { get; set; }
     /// <summary>Effet des attaques en combat, d'après la table des types.</summary>
     public bool ShowMatchup { get; set; } = true;
+    /// <summary>Tableau du défi : ne montre que les liens encore jouables.</summary>
+    public bool HideBrokenLinks { get; set; }
     public bool TunnelConsent { get; set; }
     public HostAccess Access { get; set; } = HostAccess.Internet;
     public string RelayUrl { get; set; } = "";
