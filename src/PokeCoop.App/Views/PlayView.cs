@@ -430,10 +430,13 @@ public sealed class PlayView : Grid
         foreach (var g in groups)
         {
             bool linked = Linked(g.Key); if (hide && Broken(linked, g)) continue; var slot = g.ToDictionary(a => a.PlayerId);
-            var rows = new StackPanel(); rows.Children.Add(Ui.T(g.First().SlotName, 14, Ui.Muted).M(4));
+            var rows = new StackPanel(); // Seul celui par qui le lien s'est brisé est nommé.
+            var origin = linked ? g.Where(a => a.Cause == null && a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed).ToArray() : []; bool lost = origin.Any(a => a.Outcome == EncounterOutcome.Dead);
+            rows.Children.Add(Ui.G("", "*,Auto", Ui.T(g.First().SlotName, 14, Ui.Muted).M(4).At(0, 0), origin.Length == 0 ? null : Ui.T($"{(lost ? "Tombé" : "Raté")} : {string.Join(", ", origin.Where(a => a.Outcome == EncounterOutcome.Dead == lost).Select(a => Who(a.PlayerId)).Distinct())}", 14, lost ? Ui.Red : Ui.Yellow).M(4, 0, 6).At(0, 1)));
             foreach (var line in players.Chunk(4)) if (line.Any(slot.ContainsKey)) rows.Children.Add(LinkRow([.. line.Select(p => slot.GetValueOrDefault(p))], linked, players.Length));
             o.Children.Add(new Border { Background = Ui.NavyDark, Margin = new(2, 1, 2, 2), Padding = new(2, 1, 2, 2), Child = rows });
         }
+        if (hide && broken > 0 && broken == groups.Length) o.Children.Add(Ui.T("Aucun lien actif pour l'instant.", 18, Ui.Muted, true).M(4));
         if (all.Length == 0) o.Children.Add(Ui.T("Le tableau se remplit tout seul à la première rencontre.", 18, Ui.Muted, true).M(4)); return Ui.Scroll(o);
     }
 
@@ -460,13 +463,7 @@ public sealed class PlayView : Grid
             var none = Ui.T("?", 20, Ui.Grey); none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Top; none.Margin = new(0, icon / 2 - 12, 0, 0); return none;
         }
         var (state, color) = a.Outcome switch { EncounterOutcome.Caught => (a.InTeam == false ? "Au PC" : "Capturé", Brushes.White), EncounterOutcome.Boxed => a.Cause != null ? ("Bloqué par un raté, non jouable", Ui.Grey) : ("En boîte", Brushes.White), EncounterOutcome.Dead => (a.Cause != null ? "Tombé avec son partenaire" : "Tombé", Ui.Red), EncounterOutcome.Missed => (a.Cause != null ? "Zone déjà ratée par un partenaire" : "Raté", Ui.Grey), _ => ("En cours", Ui.Yellow) };
-        FrameworkElement picture = BoardIcon(a, icon); if (a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed || a is { Outcome: EncounterOutcome.Boxed, Cause: not null }) picture.Opacity = .4;
-        // Seul celui par qui le lien s'est brisé porte la mention.
-        if (linked && a.Cause == null && a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed)
-        {
-            var mark = Ui.T(a.Outcome == EncounterOutcome.Dead ? "TOMBÉ" : "RATÉ", 14, a.Outcome == EncounterOutcome.Dead ? Ui.Red : Ui.Yellow); mark.HorizontalAlignment = HorizontalAlignment.Center; mark.VerticalAlignment = VerticalAlignment.Bottom;
-            var both = new Grid(); both.Children.Add(picture); both.Children.Add(mark); picture = both;
-        }
+        var picture = BoardIcon(a, icon); if (a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed || a is { Outcome: EncounterOutcome.Boxed, Cause: not null }) picture.Opacity = .4;
         var edit = Ui.Btn(new Border { Height = icon, Child = picture }, () => EditEntry(a), $"{state}. Clique pour corriger.", "Cell"); edit.Focusable = false; edit.Name($"{a.SpeciesName} : {state}");
         var species = a.SpeciesName is { Length: > 0 } n ? n : a.Species > 0 ? $"#{a.Species:000}" : "—"; var name = Ui.T(species.Replace("♀", "♀\uFE0E").Replace("♂", "♂\uFE0E"), 15, color); name.HorizontalAlignment = HorizontalAlignment.Center;
         // Un nom long rétrécit plutôt que de se couper.
