@@ -20,6 +20,8 @@ public sealed class AppSettings
     public string PlayerName { get; set; } = "";
     public int Look { get; set; }
     public double Volume { get; set; } = 0.7;
+    /// <summary>La musique garde sa vitesse quand le jeu est accéléré ou ralenti.</summary>
+    public bool SteadyMusic { get; set; } = true;
     public bool Fullscreen { get; set; }
     public bool IntegerScale { get; set; } = true;
     public DsLayout DsLayout { get; set; } = DsLayout.Vertical;

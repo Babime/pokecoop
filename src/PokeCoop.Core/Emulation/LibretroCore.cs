@@ -170,8 +170,12 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
 
     // ---- États et sauvegardes -------------------------------------------------------------
 
+    /// <summary>Juste avant d'enregistrer un état : retirer ici ce qui ne doit pas y figurer.</summary>
+    internal event Action? Saving;
+
     public byte[]? SaveState()
     {
+        Saving?.Invoke();
         var n = ((delegate* unmanaged[Cdecl]<nuint>)Sym("retro_serialize_size"))();
         if (n == 0) return null;
         var b = new byte[(int)n];
@@ -239,6 +243,32 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
         _ => start is >= 0xC000 and < 0xE000,
     };
     public IEnumerable<string> DescribeMaps() => _maps.Select(m => $"{m.Start:X8}+{m.Length:X}{(m.Const ? " ro" : "")}");
+
+    // ---- Intérieur de la DLL (réglage du son) ----------------------------------------------
+
+    byte* Pe => (byte*)_lib + *(int*)((byte*)_lib + 0x3C);
+    /// <summary>Zones de constantes de la DLL : ni modifiables, ni exécutables.</summary>
+    internal IEnumerable<(nint Start, int Length)> ConstantSections
+    {
+        get
+        {
+            var l = new List<(nint, int)>(); byte* pe = Pe; if (*(uint*)pe != 0x4550) return l;
+            byte* s = pe + 24 + *(ushort*)(pe + 20);
+            for (int i = 0; i < *(ushort*)(pe + 6); i++, s += 40)
+                if ((*(uint*)(s + 36) & 0xE0000040) == 0x40000040) l.Add(((nint)_lib + (nint)(*(uint*)(s + 12)), (int)*(uint*)(s + 8)));
+            return l;
+        }
+    }
+    /// <summary>DeSmuME : mémoire qui suit les 32 premiers Mo après la mémoire principale, dont celle de l'ARM7. Vide si elle n'est pas dans la DLL.</summary>
+    internal ReadOnlySpan<uint> Arm7Memory
+    {
+        get
+        {
+            const int skip = 0x2000000, size = 0x200000; if (!_loaded || !Locate(0x02000000, 4, out var ram, out _)) return default;
+            nint start = ram + skip, end = _lib + (nint)(*(uint*)(Pe + 24 + 56));
+            return ram < _lib || start >= end ? default : new((void*)start, (int)Math.Min(size, end - start) / 4);
+        }
+    }
 
     // ---- Câble link en réseau (interface "netpacket") -------------------------------------
 

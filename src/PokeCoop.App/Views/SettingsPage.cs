@@ -66,6 +66,7 @@ public sealed class SettingsPage : Page
                 break;
             case "Son":
                 Add(Ui.Choice("Volume du jeu", Enumerable.Range(0, 11).Select(i => (i / 10.0, i == 0 ? "Coupé" : i * 10 + " %")).ToList(), () => Math.Round(s.Volume, 1), v => { s.Volume = v; Save(); }));
+                Add(Ui.Toggle("Musique à vitesse normale", () => s.SteadyMusic, v => { s.SteadyMusic = v; Save(); }, "La musique ne s'emballe plus quand tu accélères le jeu. Sur DS avec DeSmuME et sur GBA, sauf en partie partagée."));
                 Add(Ui.Toggle("Sons des menus", () => s.MenuSounds, v => { s.MenuSounds = v; Save(); })); Add(Ui.Toggle("Vibrations de la manette", () => s.Rumble, v => { s.Rumble = v; Save(); })); break;
             case "Multijoueur":
                 Add(Ui.Toggle("Montrer mon équipe", () => s.ShareParty, v => { s.ShareParty = v; Save(); }, "Les autres peuvent voir tes Pokémon."));

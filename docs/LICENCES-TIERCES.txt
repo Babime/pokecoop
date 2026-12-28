@@ -20,6 +20,8 @@ TÉLÉCHARGÉS SEULEMENT À LA DEMANDE DU JOUEUR
 
 Les adresses de mémoire des jeux viennent des travaux publics de documentation de la communauté pret (https://github.com/pret).
 Pour Pokémon Noir 2, les noms de fonctions et adresses du combat à deux viennent du projet swan (GPL-3.0, https://github.com/ds-pokemon-hacking/swan).
+La méthode qui garde la musique à vitesse normale en accéléré vient de LinkCable (https://linkcable.app, « Music at 1x »).
+Partie DeSmuME sous GPL-2.0 ou ultérieure : https://linkcable.app/desmume/source/desmume.patch
 
 Projet de fans, sans lien avec Nintendo, Game Freak, Creatures, The Pokémon Company, LinkCable ou Platinum Together.
 Aucun jeu, aucune image et aucun son de jeu n'est fourni.

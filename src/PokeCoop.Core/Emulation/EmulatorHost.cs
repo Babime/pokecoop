@@ -43,6 +43,8 @@ public sealed class EmulatorHost : IDisposable
     /// <summary>Garde la reprise d'avant le combat à deux : une partie partagée ne sait pas continuer un tel combat.</summary>
     void KeepBefore() { try { if (File.Exists(_o.Saves.ResumePath(_o.Core.Id))) File.Copy(_o.Saves.ResumePath(_o.Core.Id), BeforePath, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LibretroCore.Log?.Invoke("[état] " + e.Message); } }
     public bool Muted { get; set; }
+    /// <summary>Garder la musique à sa vitesse normale quand le jeu est accéléré, si le jeu et le moteur le permettent.</summary>
+    public bool SteadyMusic { get; set; } = true;
     public IFrameDriver? Driver { get; set; }
     public double MeasuredFps { get; private set; }
     public double FrameMs { get; private set; }
@@ -128,21 +130,29 @@ public sealed class EmulatorHost : IDisposable
 
     void Loop(LibretroCore core)
     {
-        using var timer = new PreciseTimer(); var clock = Stopwatch.StartNew();
+        using var timer = new PreciseTimer(); var clock = Stopwatch.StartNew(); using var music = new SteadyMusic(core); var pace = new Pace(); TimeStretch? stretch = null;
         int[] composed = [];
         double next = 0; long frames = 0, fpsAt = 0; double busy = 0; int sinceSave = 0, sinceResume = 0;
         while (!_stop)
         {
             while (_actions.TryDequeue(out var a)) a(core);
-            var driver = Driver;
-            if (_paused && driver == null) { timer.Wait(0.008); next = clock.Elapsed.TotalSeconds; continue; }
+            var driver = Driver; if (driver != null) music.Release();   // la mémoire d'une partie partagée doit rester la même chez tous
+            if (_paused && driver == null) { timer.Wait(0.008); next = clock.Elapsed.TotalSeconds; pace.Restart(); continue; }
             var input = Input();
             if (driver != null && !driver.TryGetInput(core, input, out input)) { timer.Wait(0.001); if (clock.Elapsed.TotalSeconds > next + 0.1) next = clock.Elapsed.TotalSeconds; continue; }
             var t0 = clock.Elapsed.TotalSeconds;
             _o.BeforeFrame?.Invoke(core);
+            double heard = pace.Next(t0, driver?.ForcedSpeed ?? (Held ? 1 : Speed), core.Fps); bool steady = false;
+            if (SteadyMusic && driver == null && _audio != null) steady = music.Apply(heard); else music.Release();
             core.Run(input); driver?.AfterFrame(core);
             var speed = driver?.ForcedSpeed ?? (Held ? 1 : Speed);
-            if (!Muted && _audio != null && core.Audio.Length > 0) _audio.Push(core.Audio, speed <= 0 ? 8 : speed);
+            if (!(steady && music.NeedsStretch)) stretch = null;
+            if (!Muted && _audio != null && core.Audio.Length > 0)
+            {
+                if (!steady) _audio.Push(core.Audio, speed <= 0 ? 8 : speed);
+                else if (!music.NeedsStretch) _audio.Push(core.Audio, heard);
+                else if ((stretch ??= new((int)Math.Round(core.SampleRate))).Process(core.Audio, heard) is { Length: > 0 } ready) _audio.Push(ready, 1);
+            }
             int[] frame = core.Frame;
             if (FrameDone is { } frameDone)
             {
@@ -223,6 +233,25 @@ public sealed class EmulatorHost : IDisposable
     public void Dispose()
     {
         _stop = true; if (Thread.CurrentThread != _thread) _thread.Join(5000);
+    }
+}
+
+/// <summary>Vitesse réellement tenue : celle demandée, ou celle mesurée si le PC ne suit pas ou si la vitesse est sans limite.</summary>
+sealed class Pace
+{
+    const double Window = 0.25; double _asked = double.NaN, _speed = 1, _since = double.NaN; int _frames;
+    /// <summary>Oublie la mesure en cours, après une pause.</summary>
+    public void Restart() => _since = double.NaN;
+    /// <param name="now">Heure du début de l'image, en secondes.</param>
+    public double Next(double now, double asked, double fps)
+    {
+        if (asked == 1) { _asked = 1; return _speed = 1; }
+        if (asked != _asked) { _asked = asked; _speed = asked > 0 ? asked : 8; _since = double.NaN; }
+        if (double.IsNaN(_since)) { _since = now; _frames = 0; return _speed; }
+        _frames++; double t = now - _since; if (t < Window) return _speed;
+        double real = Math.Clamp(_frames / t / fps, 0.25, 16); _since = now; _frames = 0;
+        double to = asked > 0 && real > asked * 0.95 ? asked : real; if (to == asked || Math.Abs(to / _speed - 1) > 0.02) _speed = to;
+        return _speed;
     }
 }
 
