@@ -154,6 +154,7 @@ public sealed class PlaySession : IAsyncDisposable
             resume && !guestCopy, null, cheats, Prepare,
             shared ? c => !DuoMailbox.Present(c) || DuoMailbox.State(c) == DuoPhase.Free : null,
             BeforeFrame: ApplyExperience, StartPaused: true), Audio));
+        Host.SteadyMusic = AppState.Settings.SteadyMusic;
         Host.Post(c => c.Rumble += s => { if (AppState.Settings.Rumble && Views.MainWindow.Accepts) Gamepad.Rumble(s); });
     }
 
@@ -208,7 +209,7 @@ public sealed class PlaySession : IAsyncDisposable
     /// <summary>Appelé une fois par seconde par l'écran de jeu.</summary>
     public void Tick()
     {
-        Audio.Volume = AppState.Settings.Volume; Coop?.Team?.Tick(); KeepSeats();
+        Audio.Volume = AppState.Settings.Volume; Host.SteadyMusic = AppState.Settings.SteadyMusic; Coop?.Team?.Tick(); KeepSeats();
         if (_challenge != null && DateTime.Now.Second % 5 == 0) SaveChallenge();
         if (Coop?.Link is not { Supported: true } link || Room == null) { CableNote = null; return; }
         var same = Coop.Peers.Where(p => p.Presence is { HasLink: true } pr && pr.CoreId == Host.Options.Core.Id).Select(p => p.Member.Id).ToArray();
