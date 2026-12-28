@@ -24,11 +24,12 @@ PokeCoop cherche une nouvelle version à chaque lancement et l'annonce sur l'éc
 
 ## Mondes
 
-Un **monde** est une aventure avec ses règles, son équipe et sa sauvegarde. Tu peux en avoir plusieurs sur le même jeu. **Continuer** relance le dernier.
+Un **monde** est une aventure avec ses règles, son équipe et sa sauvegarde. Tu peux en avoir plusieurs sur le même jeu. **Continuer** ouvre l'accueil ; le bouton vert de l'accueil lance le dernier monde.
 
 - **Nouveau monde** : quatre étapes (jeu et nom, genre de partie, réglages, récapitulatif). **Comme la dernière fois** ou un preset mène droit au récapitulatif.
 - **Fiche d'un monde** : jouer, l'ouvrir à des amis, voir ses règles, le garder comme preset, refaire le même avec une nouvelle graine, gérer ses sauvegardes, le renommer.
 - **Supprimer** : le monde part avec sa sauvegarde, après confirmation. **Mondes supprimés** le remet en place. Rien n'est effacé tout seul : les fichiers restent dans `Mondes supprimés`, dans le dossier du jeu.
+- **Jeu mélangé** : il appartient à son monde et n'apparaît pas dans **Mes jeux**. Sa ROM est effacée quand elle ne sert plus, puis refabriquée à l'identique (même graine) quand tu rejoues. Il faut donc garder le jeu d'origine. Les sauvegardes ne sont jamais effacées avec elle. La ligne **Jeux mélangés de tes mondes**, dans **Mes jeux**, libère la place tout de suite.
 - Tes parties d'avant apparaissent comme des mondes, sans rien changer à leurs fichiers. Un ancien salon joué sur la partie habituelle partage sa sauvegarde : supprimer la partie retire aussi ce monde, et PokeCoop le dit avant.
 
 ## Presets
@@ -55,8 +56,10 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 - **Reprendre** : **Mondes → Jouer avec des amis**, ou **À plusieurs → Monde**. N'importe quel participant peut rouvrir le salon ; le tableau et les règles sont gardés. **Jouer** avance le même monde sans les autres : les pertes sont transmises à la prochaine rencontre.
 - **Sauvegarde** : ta partie habituelle (une copie de secours est faite à la première entrée), ou une partie neuve réservée à ce monde.
 - **Modèles** : Nuzlocke simple, Nuzlocke, Nuzlocke difficile, Hardlocke, Soul Link, Duallocke, Randomlocke, Légendlocke, Monolocke. Chaque règle reste modifiable.
-- **Vies** : chaque Pokémon perdu en coûte une, par joueur ou pour toute l'équipe. À zéro, le joueur est éliminé ; le défi finit quand tout le monde l'est. Sans vies, un joueur est éliminé quand tous ses Pokémon sont tombés, et un Pokémon reçu d'un ami le ramène.
-- **Tableau des liens** : une ligne par zone, avec l'icône et le vrai nom de chaque Pokémon. L'hôte est à gauche, puis chacun dans l'ordre de sa première arrivée ; cet ordre ne change plus. Clique sur un nom pour ouvrir sa page Poképédia, sur une icône pour corriger la ligne.
+- **Vies** : chaque Pokémon perdu en coûte une, par joueur ou pour toute l'équipe. En Soul Link, une perte ne compte qu'une fois, chez celui dont le Pokémon est tombé ; ses Pokémon liés tombent aussi, sans coûter de vie aux autres. À zéro, le joueur est éliminé ; le défi finit quand tout le monde l'est. Sans vies, un joueur est éliminé quand tous ses Pokémon sont tombés, et un Pokémon reçu d'un ami le ramène.
+- **Tableau des liens** : une ligne par zone, avec l'icône et le vrai nom de chaque Pokémon. L'hôte est à gauche, puis chacun dans l'ordre de sa première arrivée ; cet ordre ne change plus. Clique sur un nom pour ouvrir sa page Poképédia, sur une icône pour corriger la ligne. Un lien brisé nomme le joueur par qui c'est arrivé. **Cacher les liens non actifs** retire les liens tombés, ratés ou bloqués.
+- **Rencontre ratée** : seul le joueur qui rate est noté « Raté ». Les autres peuvent encore faire leur rencontre dans cette zone, mais le Pokémon obtenu ne peut pas être joué.
+- **Voir les Pokémon** : une fois ta rencontre faite ou ratée, ce lien à côté de la zone montre tous ses Pokémon sauvages. Sur DS (Noir, Blanc, Noir 2, Blanc 2), la liste est lue dans ta ROM, mélangée ou non, avec niveaux et chances. Sur les autres jeux, elle vient du journal du mélange ou de la version d'origine, sans les chances.
 - **Limite de niveau** : le niveau de l'as du prochain champion, ou ta propre liste. En salon, elle suit le joueur qui a le moins de badges.
 
 ## Décider ensemble
@@ -113,7 +116,11 @@ Clique sur une commande, puis appuie sur la touche ou le bouton voulu.
 
 **Auto-clic** : au même endroit, choisis une touche ou un bouton pour **A en rafale** ou **B en rafale**. Tant que tu le tiens, PokeCoop appuie environ sept fois par seconde (plus vite en accéléré). En jeu, cette touche ne sert plus qu'à cela. L2 et R2 perdent leur raccourci si tu leur donnes un rôle.
 
-**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
+**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Dans Noir 2 en anglais, il est écrit sur les boutons d'attaque du jeu ; ailleurs, dans un panneau à côté. Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
+
+**Fiche de l'adversaire** : types, faiblesses et résistances, stats de base, évolutions. Chaque information s'active à part dans **Réglages → Jeu**. PokeCoop ne montre que ce qui est public pour l'espèce, jamais l'objet, le talent, les attaques ou les stats exactes de ce Pokémon. Une information changée par le mélange est cachée.
+
+**Noms en français ou en anglais** : **Réglages → Jeu** choisit la langue des Pokémon, des types et des lieux. Le reste de PokeCoop reste en français.
 
 ## Où sont mes parties ?
 
@@ -126,8 +133,7 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 
 - L'efficacité des attaques n'existe pas sur Game Boy et Game Boy Color.
 - Hors de la couverture décrite ci-dessus, la limite de niveau reste indicative. Les règles sur les objets en combat et les duels donnent des indications. Pour afficher une limite sur un hack, écris la liste des niveaux.
-- Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune et le MultiXP choisi par l'hôte.
-- Supprimer un monde mélangé laisse son jeu mélangé dans **Mes jeux** : retire-le là si tu n'en veux plus.
+- Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune et le MultiXP choisi par l'hôte, et compte autrement les pertes et les ratés.
 - Combats à deux : Pokémon Émeraude en français seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
 - Les hacks qui déplacent beaucoup de données peuvent n'être reconnus qu'en partie. Le jeu et la partie partagée marchent quand même.
 - Le randomizer (Universal Pokémon Randomizer FVX) lit surtout les ROM d'origine ; beaucoup de hacks, dont Radical Red, sont refusés.

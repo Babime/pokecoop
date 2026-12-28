@@ -438,7 +438,7 @@ public sealed class PlayView : Grid
             bool linked = Linked(g.Key); if (hide && Broken(linked, g)) continue; var slot = g.ToDictionary(a => a.PlayerId);
             var rows = new StackPanel(); // Seul celui par qui le lien s'est brisé est nommé.
             var origin = linked ? g.Where(a => a.Cause == null && a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed).ToArray() : []; bool lost = origin.Any(a => a.Outcome == EncounterOutcome.Dead);
-            rows.Children.Add(Ui.G("", "*,Auto", Ui.T(Names.Place(g.First().SlotName), 14, Ui.Muted).M(4).At(0, 0), origin.Length == 0 ? null : Ui.T($"{(lost ? "Tombé" : "Raté")} : {string.Join(", ", origin.Where(a => a.Outcome == EncounterOutcome.Dead == lost).Select(a => Who(a.PlayerId)).Distinct())}", 14, lost ? Ui.Red : Ui.Yellow).M(4, 0, 6).At(0, 1)));
+            rows.Children.Add(Ui.G("", "*,Auto", ZoneName(g.First(), slot.GetValueOrDefault(me)).At(0, 0), origin.Length == 0 ? null : Ui.T($"{(lost ? "Tombé" : "Raté")} : {string.Join(", ", origin.Where(a => a.Outcome == EncounterOutcome.Dead == lost).Select(a => Who(a.PlayerId)).Distinct())}", 14, lost ? Ui.Red : Ui.Yellow).M(4, 0, 6).At(0, 1)));
             foreach (var line in players.Chunk(4)) if (line.Any(slot.ContainsKey)) rows.Children.Add(LinkRow([.. line.Select(p => slot.GetValueOrDefault(p))], linked, players.Length));
             o.Children.Add(new Border { Background = Ui.NavyDark, Margin = new(2, 1, 2, 2), Padding = new(2, 1, 2, 2), Child = rows });
         }
@@ -447,6 +447,30 @@ public sealed class PlayView : Grid
     }
 
     static string Tally(ChallengeStatus s) => $"{s.Falls} perte{(s.Falls > 1 ? "s" : "")} · {s.Misses} raté{(s.Misses > 1 ? "s" : "")}";
+    /// <summary>Une fois ma rencontre passée, le nom de la zone ouvre la liste de ce qu'on pouvait y trouver. Avant, elle gâcherait la surprise.</summary>
+    FrameworkElement ZoneName(EncounterEntry any, EncounterEntry? mine)
+    {
+        var name = Ui.T(Names.Place(any.SlotName), 14, Ui.Muted); if (mine is null or { Outcome: EncounterOutcome.Pending } || !any.SlotKey.StartsWith("route:") && !any.SlotKey.StartsWith("order:")) return name.M(4);
+        var b = Ui.Btn(Ui.H(5, name, Ui.T("Voir les Pokémon", 13, Ui.Hex("#9CCBFF"))), () => ShowZone(mine), "Montre tous les Pokémon sauvages de cette zone.", "Cell"); b.HorizontalAlignment = HorizontalAlignment.Left; b.Focusable = false; b.Name($"Pokémon de {Names.Place(any.SlotName)}"); return b.M(4);
+    }
+    async Task ShowZone(EncounterEntry mine)
+    {
+        var w = MainWindow.Current; var g = Session.Game; var place = Names.Place(mine.SlotName);
+        var zone = await Task.Run(() => { try { return WildZones.Read(g.RomPath, g.GameCode, mine.SlotName, g.Randomized, mine.SlotKey); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppState.Log("[zone] " + e.Message); return null; } });
+        if (_closed) return; if (zone == null) { w.Toast($"{place} : aucun Pokémon sauvage connu dans ce jeu.", NoticeKind.Info); return; }
+        var o = new StackPanel(); if (!zone.Exact) o.Children.Add(Ui.T("Données du jeu d'origine : un hack peut les avoir changées.", 16, Ui.Muted, true).M(4, 0, 0, 4));
+        foreach (var method in zone.Groups)
+        {
+            var cells = new WrapPanel(); o.Children.Add(Ui.T(method.Method, 19, Ui.Yellow).M(4, 6, 0, 2)); o.Children.Add(cells);
+            foreach (var m in method.Mons)
+            {
+                var level = m.MinLevel == m.MaxLevel ? $"N.{m.MinLevel}" : $"N.{m.MinLevel} à {m.MaxLevel}"; var chance = m.Rate == 0 ? null : Ui.T($"{(m.UpTo ? "jusqu'à " : "")}{m.Rate} %", 14, Ui.Muted); bool met = m.Dex == mine.Species;
+                var text = Ui.V(0, Ui.T(Names.Species(m.Species), 17, met ? Ui.Good : null), Ui.H(8, Ui.T(level, 14, Ui.Muted), chance), m.Seasons == "" ? null : Ui.T(m.Seasons, 13, Ui.Muted)); text.VerticalAlignment = VerticalAlignment.Center;
+                cells.Children.Add(new Border { Width = 236, MinHeight = 58, Margin = new(3), Padding = new(6, 3, 6, 4), Background = Ui.NavyDark, BorderBrush = met ? Ui.Green : Ui.BlueDeep, BorderThickness = new(2), Child = Ui.G("", "Auto,*", BoardIcon(m.Dex, 48).At(0, 0), text.M(8).At(0, 1)) });
+            }
+        }
+        await w.Sheet(place, _ => new Border { MaxHeight = 520, Child = Ui.Scroll(o) }, 800); Focus();
+    }
     /// <summary>Ligne qui ne sert plus : un seul Pokémon tombé, raté ou bloqué suffit à briser un lien ; sans lien, il faut que tous le soient.</summary>
     static bool Broken(bool linked, IEnumerable<EncounterEntry> line) => linked ? line.Any(a => a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed or EncounterOutcome.Boxed) : line.All(a => a.Outcome is EncounterOutcome.Dead or EncounterOutcome.Missed);
 
