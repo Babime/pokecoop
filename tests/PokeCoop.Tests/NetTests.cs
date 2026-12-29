@@ -90,10 +90,11 @@ public sealed class NetTests : IAsyncDisposable
         Assert.Equal(own, (await Dial.Route("a-b.trycloudflare.com", (_, _) => Task.FromResult<IPAddress[]>([own]), Box, default))[0]);
         Assert.Empty(Dial.Answers("{\"Status\":3}")); Assert.Equal([own], Dial.Answers("{\"Answer\":[{\"type\":5,\"data\":\"x.\"},{\"type\":1,\"data\":\"104.16.231.132\"}]}"));
     }
-    [Fact] public async Task Un_refus_passager_est_retente_seulement_pour_un_tunnel()
+    [Fact] public async Task Un_refus_passager_est_retente_sauf_sur_le_reseau_local()
     {
         int n = 0; Task<int> Work() => ++n < 3 ? throw new HttpRequestException() : Task.FromResult(n);
         Assert.Equal(3, await Dial.Patient(new("wss://a.trycloudflare.com/ws"), Work, e => e is HttpRequestException, default)); n = 0;
+        Assert.Equal(3, await Dial.Patient(new("wss://relais.exemple.fr/ws"), Work, e => e is HttpRequestException, default)); n = 0;
         await Assert.ThrowsAsync<HttpRequestException>(() => Dial.Patient(new("ws://127.0.0.1/ws"), Work, e => e is HttpRequestException, default)); Assert.Equal(1, n);
     }
 

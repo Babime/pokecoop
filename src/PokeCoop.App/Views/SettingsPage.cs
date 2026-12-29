@@ -74,7 +74,7 @@ public sealed class SettingsPage : Page
                 Add(Ui.Toggle("Laisser suivre ma position", () => s.ShareTrack, v => { s.ShareTrack = v; Save(); }, "Une flèche indique où tu es. Désactivé, on ne te voit que sur le même écran."));
                 Add(Ui.Toggle("Noms au-dessus des joueurs", () => s.ShowNames, v => { s.ShowNames = v; Save(); }));
                 Add(Ui.Toggle("Câble link automatique", () => s.AutoCable, v => { s.AutoCable = v; Save(); }, "L'hôte relie tout le monde dès que les consoles sont compatibles (4 joueurs au plus)."));
-                Add(Ui.Row("Relais", () => s.RelayUrl == "" ? "Aucun" : s.RelayUrl, async () => { var r = await w.Prompt("Adresse du relais", "Facultatif. Un relais dédié garde les salons ouverts et permet les salons publics.", s.RelayUrl); if (r != null) { s.RelayUrl = r.Trim(); Save(); } }));
+                Add(Ui.Row("Relais", () => s.RelayUrl == "" ? "Aucun" : PlaySession.RelayName(s.RelayUrl), async () => { var r = await w.Prompt("Adresse du relais", "Facultatif. " + CoopPage.RelayHelp, s.RelayUrl); if (r != null) { s.RelayUrl = r.Trim(); Save(); } }));
                 if (s.TunnelConsent) Add(Ui.Row("Accès Internet par Cloudflare", () => "Accepté", () => { s.TunnelConsent = false; Save(); Refresh(); return Task.CompletedTask; }, "Un clic retire ton accord : PokeCoop redemandera avant d'ouvrir un accès.")); break;
             case "Profil":
                 Add(Ui.Row("Nom", () => s.PlayerName, async () => { var n = await w.Prompt("Ton nom", "16 caractères au plus, visible par les autres joueurs.", s.PlayerName, max: 16); if (n != null) { s.PlayerName = Wire.CleanName(n, 16, s.PlayerName); Save(); w.UpdateWho(); } }));

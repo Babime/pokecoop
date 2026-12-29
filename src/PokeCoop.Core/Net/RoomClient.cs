@@ -5,6 +5,7 @@ using System.Threading.Channels;
 namespace PokeCoop.Core.Net;
 
 public sealed class RoomException(string message) : Exception(message);
+public sealed record RelayUsage(int Used, int Limit);
 
 /// <summary>Connexion d'un joueur à un salon, avec reconnexion automatique à la même place.</summary>
 public sealed class RoomClient : IAsyncDisposable
@@ -24,6 +25,8 @@ public sealed class RoomClient : IAsyncDisposable
     public RoomInfo Info { get; private set; } = null!;
     public bool Connected { get; private set; }
     public int LatencyMs { get; private set; }
+    /// <summary>Le relais compte ses messages : grouper les touches et ne les envoyer que toutes les n millisecondes. 0 : sans attendre.</summary>
+    public int PaceMs { get; private set; }
     public IReadOnlyList<Member> Members { get { lock (_gate) return _members.Values.OrderBy(m => m.Id).ToList(); } }
 
     /// <summary>Message reçu : (expéditeur, canal, contenu). Appelé depuis le fil réseau.</summary>
@@ -32,14 +35,16 @@ public sealed class RoomClient : IAsyncDisposable
     public event Action? Changed;
     public event Action<bool>? ConnectionChanged;
     public event Action<string>? Closed;
+    /// <summary>Annonce du relais à montrer aux joueurs.</summary>
+    public event Action<string>? Notice;
 
     RoomClient(Uri uri, string playerId, string name) { _uri = uri; _playerId = playerId; _name = name; }
 
-    public static Task<RoomClient> CreateAsync(Uri relay, RoomInfo info, string playerId, string name, CancellationToken ct = default) =>
-        Open(relay, new ControlMessage("create", Info: info, PlayerId: playerId, Name: name), playerId, name, ct);
+    public static Task<RoomClient> CreateAsync(Uri relay, RoomInfo info, string playerId, string name, CancellationToken ct = default, string? key = null) =>
+        Open(relay, new ControlMessage("create", Info: info, PlayerId: playerId, Name: name, V: Wire.Version, Key: key), playerId, name, ct);
     /// <param name="secret">Secret de cette installation, jamais montré aux autres : il rend sa place à un joueur dont le programme s'est arrêté net.</param>
     public static Task<RoomClient> JoinAsync(Uri relay, string room, string playerId, string name, CancellationToken ct = default, string? secret = null) =>
-        Open(relay, new ControlMessage("join", Room: room, PlayerId: playerId, Name: name, Token: secret == null ? null : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret + "|" + room.ToUpperInvariant())))), playerId, name, ct);
+        Open(relay, new ControlMessage("join", Room: room, PlayerId: playerId, Name: name, Token: secret == null ? null : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret + "|" + room.ToUpperInvariant()))), V: Wire.Version), playerId, name, ct);
 
     static async Task<RoomClient> Open(Uri relay, ControlMessage hello, string playerId, string name, CancellationToken ct)
     {
@@ -53,7 +58,7 @@ public sealed class RoomClient : IAsyncDisposable
 
     async Task Handshake(ControlMessage hello, CancellationToken ct)
     {
-        var ws = new ClientWebSocket(); ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
+        var ws = new ClientWebSocket(); ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(15); ws.Options.CollectHttpResponseDetails = true;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token); limit.CancelAfter(15000);
         try
         {
@@ -63,11 +68,12 @@ public sealed class RoomClient : IAsyncDisposable
             var m = t == WebSocketMessageType.Text ? Wire.Unpack<ControlMessage>(d) : null;
             if (m?.Type == "error") { _fatal = true; throw new RoomException(m.Error ?? "Refusé par le salon."); }
             if (m?.Type != "welcome" || m.Info == null || m.Members == null) throw new RoomException("Réponse inattendue du relais (version différente ?).");
-            _ws = ws; _token = m.Token; Room = m.Room!; Me = m.You; Host = m.Host; Info = m.Info; Locked = m.Locked;
+            _ws = ws; _token = m.Token; Room = m.Room!; Me = m.You; Host = m.Host; Info = m.Info; Locked = m.Locked; PaceMs = Math.Clamp(m.Pace, 0, 100);
             lock (_gate) { _members.Clear(); foreach (var x in m.Members) _members[x.Id] = x; }
             Connected = true;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && !_cts.IsCancellationRequested) { ws.Dispose(); throw new RoomException("Le salon ne répond pas."); }
+        catch (WebSocketException) when (ws.HttpStatusCode == System.Net.HttpStatusCode.TooManyRequests) { ws.Dispose(); _fatal = true; _lastError = Spent; throw new RoomException(Spent); }
         catch { ws.Dispose(); throw; }
     }
 
@@ -101,7 +107,7 @@ public sealed class RoomClient : IAsyncDisposable
             var until = Environment.TickCount64 + 110_000; var wait = 500; var back = false;
             while (Environment.TickCount64 < until && !_cts.IsCancellationRequested && !_fatal)
             {
-                try { await Task.Delay(wait, _cts.Token); await Handshake(new ControlMessage("join", Room: Room, Token: _token, PlayerId: _playerId, Name: _name), _cts.Token); back = true; break; }
+                try { await Task.Delay(wait, _cts.Token); await Handshake(new ControlMessage("join", Room: Room, Token: _token, PlayerId: _playerId, Name: _name, V: Wire.Version), _cts.Token); back = true; break; }
                 catch (Exception e) when (e is RoomException or WebSocketException or IOException or HttpRequestException or OperationCanceledException) { wait = Math.Min(wait * 2, 8000); }
             }
             if (!back) break;
@@ -110,6 +116,8 @@ public sealed class RoomClient : IAsyncDisposable
         if (!_cts.IsCancellationRequested) Closed?.Invoke(_lastError ?? "La connexion au salon est perdue.");
     }
     string? _lastError;
+    /// <summary>Le relais refuse tout jusqu'au lendemain : insister ne ferait que consommer davantage.</summary>
+    const string Spent = "Le relais a atteint sa limite du jour. Il revient à minuit UTC. D'ici là, choisis l'accès Internet ou Même réseau.";
 
     async Task Writer(ClientWebSocket ws, CancellationToken ct)
     {
@@ -130,6 +138,7 @@ public sealed class RoomClient : IAsyncDisposable
             case "leave": lock (_gate) _members.Remove(m.Member!.Id); Host = m.Host; Left?.Invoke(m.Member!); break;
             case "info": if (m.Info != null) Info = m.Info; break;
             case "lock": Locked = m.Locked; break;
+            case "notice": if (m.Text != null) Notice?.Invoke(m.Text); return;
             case "error": _lastError = m.Error; _fatal = true; break;
         }
         Changed?.Invoke();
@@ -163,6 +172,7 @@ public sealed class RoomClient : IAsyncDisposable
         try
         {
             using var r = await Dial.Patient(relay, async () => { var x = await h.GetAsync(u, ct); if ((int)x.StatusCode < 520) return x; x.Dispose(); throw new HttpRequestException("refus passager"); }, e => e is HttpRequestException, ct);
+            if (r.StatusCode == System.Net.HttpStatusCode.TooManyRequests) throw new RoomException(Spent);
             if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new RoomException("Ce salon n'existe pas ou a été fermé.");
             if (!r.IsSuccessStatusCode) throw new RoomException("Le salon ne répond pas. L'hôte l'a peut-être fermé.");
             return Wire.Unpack<PublicRoom>(await r.Content.ReadAsByteArrayAsync(ct)) ?? throw new RoomException("Réponse inattendue du salon (version différente ?).");
@@ -175,6 +185,16 @@ public sealed class RoomClient : IAsyncDisposable
     {
         using var h = Dial.Client(8);
         var u = new UriBuilder(relay) { Scheme = relay.Scheme == "wss" ? "https" : "http", Path = "/rooms" }.Uri;
-        return Wire.Unpack<PublicRoom[]>(await h.GetByteArrayAsync(u, ct)) ?? [];
+        using var r = await h.GetAsync(u, ct); if (r.StatusCode == System.Net.HttpStatusCode.TooManyRequests) throw new RoomException(Spent);
+        r.EnsureSuccessStatusCode(); return Wire.Unpack<PublicRoom[]>(await r.Content.ReadAsByteArrayAsync(ct)) ?? [];
+    }
+
+    /// <summary>Requêtes consommées aujourd'hui et plafond du relais ; null s'il ne compte pas.</summary>
+    public static async Task<RelayUsage?> UsageAsync(Uri relay, CancellationToken ct = default)
+    {
+        using var h = Dial.Client(8);
+        var u = new UriBuilder(relay) { Scheme = relay.Scheme == "wss" ? "https" : "http", Path = "/health" }.Uri;
+        using var r = await h.GetAsync(u, ct); if (r.StatusCode == System.Net.HttpStatusCode.TooManyRequests) throw new RoomException(Spent);
+        r.EnsureSuccessStatusCode(); return Wire.Unpack<RelayUsage>(await r.Content.ReadAsByteArrayAsync(ct)) is { Limit: > 0 } x ? x : null;
     }
 }

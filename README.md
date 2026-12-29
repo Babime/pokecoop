@@ -107,7 +107,7 @@ Pour donner un Pokémon à un ami, même loin et sur DS : prends-le dans la banq
 
 - **Internet** : accès chiffré temporaire par Cloudflare (`cloudflared`, téléchargé une fois avec ton accord). Rien à régler sur la box. Le salon se ferme avec l'hôte. L'ouverture prend de 15 secondes à une minute et demie, le temps que Cloudflare active l'adresse. Après beaucoup de salons ouverts d'affilée, Cloudflare refuse pendant quelques minutes.
 - **Même réseau** : maison ou VPN. Windows demandera d'autoriser PokeCoop dans le pare-feu.
-- **Mon relais** : un serveur `PokeCoop.Relay` dédié. Seul mode qui propose des salons publics. Voir [docs/relais.md](docs/relais.md).
+- **Mon relais** : une adresse fixe, sur Cloudflare Workers (gratuit, plafonné à 100 000 requêtes par jour) ou sur ton serveur avec `PokeCoop.Relay`. Le salon s'ouvre sans attendre. Seul mode qui propose des salons publics. Voir [docs/relais.md](docs/relais.md).
 
 ## Touches
 

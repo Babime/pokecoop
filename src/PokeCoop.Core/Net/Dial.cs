@@ -51,10 +51,10 @@ public static class Dial
         return l.Count > 0 ? l : await Try(system, host);
     }
 
-    /// <summary>Recommence pendant quelques secondes si Cloudflare refuse une adresse toute neuve.</summary>
+    /// <summary>Recommence si Cloudflare refuse une adresse toute neuve. Pour un relais en ligne, quelques secondes suffisent : il peut redémarrer à tout moment. Sur le réseau local, on n'insiste pas.</summary>
     public static async Task<T> Patient<T>(Uri uri, Func<Task<T>> work, Func<Exception, bool> passing, CancellationToken ct, int ms = 15_000)
     {
-        var end = Environment.TickCount64 + (IsTunnel(uri.Host) ? ms : 0);
+        var end = Environment.TickCount64 + (IsTunnel(uri.Host) ? ms : uri.Scheme == "wss" ? Math.Min(ms, 4000) : 0);
         while (true) try { return await work(); } catch (Exception e) when (passing(e) && Environment.TickCount64 < end && !ct.IsCancellationRequested) { await Task.Delay(1000, ct); }
     }
 

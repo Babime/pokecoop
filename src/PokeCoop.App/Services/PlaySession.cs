@@ -76,8 +76,8 @@ public sealed class PlaySession : IAsyncDisposable
         var s = new PlaySession(g) { Run = r.Run }; var set = AppState.Settings;
         try
         {
-            Uri local; Uri shared;
-            if (r.Access == HostAccess.Relay) local = shared = RelayUri(set.RelayUrl);
+            Uri local; Uri shared; string? key = null;
+            if (r.Access == HostAccess.Relay) { local = shared = RelayUri(set.RelayUrl); key = RelayKey(set.RelayUrl); }
             else
             {
                 s._relay = r.Access == HostAccess.Local ? Listen() : new RelayServer(IPAddress.Loopback, 0, true);
@@ -92,15 +92,18 @@ public sealed class PlaySession : IAsyncDisposable
             await s.Boot(true, r.Mode, true, false);
             var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current, Seats: Seats.Open(set.PlayerId, r.Run?.Seats), SameSpeed: r.SameSpeed);
             status.Report("Ouverture du salon…");
-            s.Room = await RoomClient.CreateAsync(local, info, set.PlayerId, set.PlayerName, ct);
+            s.Room = await RoomClient.CreateAsync(local, info, set.PlayerId, set.PlayerName, ct, key);
             s.Invite = new Invite(shared, s.Room.Room).ToString(); s.Attach(s.Room, r.Challenge); s.KeepRun(); return s;
         }
         catch { await s.DisposeAsync(); throw; }
     }
     static RelayServer Listen() { try { return new RelayServer(IPAddress.Any, 41800, true); } catch (System.Net.Sockets.SocketException) { return new RelayServer(IPAddress.Any, 0, true); } }
+    /// <summary>« adresse#clé » : la clé permet de créer un salon, elle n'est jamais affichée ni mise dans le code d'invitation.</summary>
+    public static string? RelayKey(string text) => text.Split('#', 2) is [_, var k] && k.Trim() is { Length: > 0 } key ? key : null;
+    public static string RelayName(string text) => text.Split('#')[0].Trim();
     public static Uri RelayUri(string text)
     {
-        var t = text.Trim().TrimEnd('/'); if (t == "") throw new RoomException("Indique d'abord l'adresse du relais dans Réglages.");
+        var t = RelayName(text).TrimEnd('/'); if (t == "") throw new RoomException("Indique d'abord l'adresse du relais dans Réglages.");
         if (!t.Contains("://")) t = (t.Contains(':') || t.StartsWith("localhost") ? "ws://" : "wss://") + t;
         t = t.Replace("https://", "wss://").Replace("http://", "ws://"); if (!t.EndsWith("/ws")) t += "/ws";
         return Uri.TryCreate(t, UriKind.Absolute, out var u) ? u : throw new RoomException("L'adresse du relais n'est pas valable.");
