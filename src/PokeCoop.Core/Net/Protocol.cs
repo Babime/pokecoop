@@ -40,11 +40,16 @@ public sealed record PublicRoom(string Code, RoomInfo Info, int Players, int Max
 
 public sealed record ControlMessage(
     [property: JsonPropertyName("t")] string Type, string? Room = null, int You = 0, int Host = 0, string? Token = null, string? Name = null,
-    string? PlayerId = null, RoomInfo? Info = null, Member[]? Members = null, Member? Member = null, int Target = 0, string? Error = null, long Time = 0, bool Locked = false);
+    string? PlayerId = null, RoomInfo? Info = null, Member[]? Members = null, Member? Member = null, int Target = 0, string? Error = null, long Time = 0, bool Locked = false,
+    /// <summary>Version du protocole de celui qui entre, et clé du relais pour créer un salon.</summary>
+    int V = 0, string? Key = null,
+    /// <summary>Annonce du relais (« notice »), et rythme en millisecondes auquel il demande de grouper les touches (« welcome »).</summary>
+    string? Text = null, int Pace = 0);
 
 public static class Wire
 {
-    public const int Version = 1, MaxPlayers = 8, MaxMessage = 4 * 1024 * 1024;
+    /// <summary>2 : les touches d'une partie partagée peuvent arriver groupées.</summary>
+    public const int Version = 2, MaxPlayers = 8, MaxMessage = 4 * 1024 * 1024;
     public const ushort Everyone = 0xFFFF;
     public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Converters = { new JsonStringEnumConverter() }, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
     public static byte[] Pack<T>(T v) => JsonSerializer.SerializeToUtf8Bytes(v, Json);

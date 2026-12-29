@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pokecoop-relais",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "RELAIS", "class_name": "Relais" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Relais"] }]
+  // La clé qui permet de créer un salon est un secret : npx wrangler secret put CLE
+}

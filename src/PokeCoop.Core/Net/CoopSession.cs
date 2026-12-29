@@ -67,7 +67,7 @@ public sealed class CoopSession : IDisposable
         {
             foreach (var m in room.Members) if (m.Id != room.Me) _peers[m.Id] = new Peer(m);
             Team = new TeamControl(room); Team.Notice += n => Notice?.Invoke(n);
-            room.Received += OnReceived; room.Joined += OnJoined; room.Left += OnLeft; room.ConnectionChanged += OnConnection;
+            room.Received += OnReceived; room.Joined += OnJoined; room.Left += OnLeft; room.ConnectionChanged += OnConnection; room.Notice += OnRelay;
             if (room.Info.Mode == RoomMode.SharedGame) Shared = new SharedGame(room, host, romSha1);
             else { Link = new LinkCable(room, host); Link.Notice += t => Notice?.Invoke(new(NoticeLevel.Info, t)); }
             if (duo != null && Shared == null) { Duo = new PartnerLink(room, duo, id => _peers.TryGetValue(id, out var p) ? p.Presence?.Duo : null); Duo.FirstFight += host.Backup; }
@@ -77,6 +77,7 @@ public sealed class CoopSession : IDisposable
         host.FrameDone += OnFrame; room?.Begin();
     }
 
+    void OnRelay(string text) { System(text); Notice?.Invoke(new(NoticeLevel.Warning, text)); }
     void OnConnection(bool up)
     {
         System(up ? "Connexion rétablie." : "Connexion perdue, nouvelle tentative…"); _resendAll |= up;
@@ -286,6 +287,6 @@ public sealed class CoopSession : IDisposable
     public void Dispose()
     {
         _host.FrameDone -= OnFrame; _host.Held = false; Travel.Dispose(); Duo?.Dispose(); Team?.Dispose(); Link?.Dispose(); Shared?.Dispose();
-        if (Room != null) { Room.Received -= OnReceived; Room.Joined -= OnJoined; Room.Left -= OnLeft; Room.ConnectionChanged -= OnConnection; }
+        if (Room != null) { Room.Received -= OnReceived; Room.Joined -= OnJoined; Room.Left -= OnLeft; Room.ConnectionChanged -= OnConnection; Room.Notice -= OnRelay; }
     }
 }

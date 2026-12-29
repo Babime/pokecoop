@@ -22,6 +22,16 @@ public sealed class SharedGame : IFrameDriver, IDisposable
     readonly Dictionary<int, SortedDictionary<int, (InputState In, sbyte Hand, byte Speed)>> _in = [];
     readonly Dictionary<int, uint> _hashes = []; readonly Dictionary<(int, int), uint> _early = [];
     StateHeader? _current; (StateHeader H, byte[] State, byte[] Sram)? _pending;
+    const int InputSize = 15, MaxGroup = 64;
+    readonly byte[] _group = new byte[InputSize * MaxGroup]; int _grouped; long _nextSend;
+    /// <summary>Avance des touches envoyées. Quand le relais demande de les grouper, elle couvre aussi l'attente, et grandit avec la vitesse pour ne pas freiner l'accéléré.</summary>
+    int Ahead(int delay) => _room.PaceMs == 0 ? delay : Math.Clamp((int)Math.Ceiling((delay + _room.PaceMs / 16.7) * Math.Max(1, _speed)), delay, 120);
+    void SendGroup()
+    {
+        var now = Environment.TickCount64; if (_grouped == 0 || now < _nextSend && _grouped < MaxGroup) return;
+        _nextSend = Math.Max(_nextSend + _room.PaceMs, now + _room.PaceMs / 2);   // en moyenne, jamais plus d'un envoi par intervalle
+        _room.Send(Channel.SharedInput, _group.AsSpan(0, _grouped * InputSize)); _grouped = 0;
+    }
     int _frame, _sent, _epoch; bool _resync = true; long _waitingSince, _lastStart; volatile string? _status = "En attente de l'hôte…"; double _speed = 1;
 
     /// <summary>-1 = tout le monde joue ensemble ; sinon, seul ce joueur a la manette. Choisi par l'hôte.</summary>
@@ -48,7 +58,9 @@ public sealed class SharedGame : IFrameDriver, IDisposable
 
     void OnReceived(int from, Channel ch, byte[] d)
     {
-        if (ch == Channel.SharedInput && d.Length >= 13)
+        // Une ou plusieurs images par message ; un ancien programme en envoie toujours une seule.
+        if (ch == Channel.SharedInput && d.Length > InputSize) { if (d.Length % InputSize == 0 && d.Length <= InputSize * MaxGroup) for (int i = 0; i < d.Length; i += InputSize) OnReceived(from, ch, d[i..(i + InputSize)]); }
+        else if (ch == Channel.SharedInput && d.Length >= 13)
         {
             int epoch = BitConverter.ToInt32(d), frame = BitConverter.ToInt32(d, 4);
             lock (_gate)
@@ -96,14 +108,16 @@ public sealed class SharedGame : IFrameDriver, IDisposable
             if (_pending is { } p) { _pending = null; Apply(core, p.H, p.State, p.Sram); }
             if (_current is not { } cur) return false;
             // Envoyer mes touches pour l'image (courante + délai), une seule fois par image.
-            Span<byte> d = stackalloc byte[15];
-            while (_sent <= _frame + cur.Delay)
+            for (int last = _frame + Ahead(cur.Delay); _sent <= last;)
             {
+                var d = _group.AsSpan(_grouped * InputSize, InputSize);
                 byte sp = (byte)Math.Clamp(RequestedSpeed * 10, 1, 80); sbyte hand = (sbyte)RequestedHand;
                 Put(_room.Me, _sent, local, hand, sp);
                 BitConverter.TryWriteBytes(d, cur.Epoch); BitConverter.TryWriteBytes(d[4..], _sent); local.Write(d[8..]); d[13] = (byte)hand; d[14] = sp;
-                _room.Send(Channel.SharedInput, d); _sent++;
+                _sent++; _grouped++;
+                if (_room.PaceMs == 0 || _grouped == MaxGroup) SendGroup();
             }
+            SendGroup();
             foreach (var id in cur.Players)
                 if (!_in[id].ContainsKey(_frame))
                 {
@@ -146,7 +160,7 @@ public sealed class SharedGame : IFrameDriver, IDisposable
         if (sram.Length > 0) core.SetSaveRam(sram);
         core.Clock = h.Clock;
         if (!core.LoadState(st)) { SetStatus("L'état reçu n'a pas pu être chargé."); return; }
-        _epoch = h.Epoch; _current = h; _frame = 0; _sent = h.Delay; _leader = _room.Host; if (!h.Players.Contains(_leader)) _leader = h.Players[0];
+        _epoch = h.Epoch; _current = h; _frame = 0; _sent = h.Delay; _grouped = 0; _leader = _room.Host; if (!h.Players.Contains(_leader)) _leader = h.Players[0];
         _in.Clear(); _hashes.Clear(); _early.Clear(); _waitingSince = 0;
         foreach (var id in h.Players) { _in[id] = []; for (int f = 0; f < h.Delay; f++) _in[id][f] = (default, (sbyte)Hand, (byte)Math.Clamp(_speed * 10, 1, 80)); }
         foreach (var f in _future) if (f.Epoch == h.Epoch) Put(f.From, f.Frame, f.In, f.Hand, f.Speed);

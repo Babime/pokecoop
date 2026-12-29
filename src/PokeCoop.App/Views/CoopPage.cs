@@ -52,8 +52,8 @@ public sealed class CoopPage : Page
         o.Children.Add(Ui.Choice("Façon de jouer", [(RoomMode.SharedWorld, "Monde partagé"), (RoomMode.SharedGame, "Partie partagée")], () => _mode, v => { _mode = v; if (v == RoomMode.SharedGame) _run = null; Dispatcher.BeginInvoke(Refresh); },
             _mode == RoomMode.SharedWorld ? "Monde partagé : chacun sa partie et sa sauvegarde. On se voit sur la carte, on échange et on combat par câble link." : "Partie partagée : une seule partie, tout le monde tient la manette. Marche avec toutes les ROM, même inconnues."));
         o.Children.Add(Ui.Choice("Accès", [(HostAccess.Internet, "Internet"), (HostAccess.Local, "Même réseau"), (HostAccess.Relay, "Mon relais")], () => _access, v => { _access = v; s.Access = v; AppState.SaveSettings(); Dispatcher.BeginInvoke(Refresh); },
-            _access switch { HostAccess.Internet => "Internet : un accès chiffré temporaire passe par Cloudflare. Rien à régler sur ta box.", HostAccess.Local => "Même réseau : maison, Wi-Fi commun ou VPN. Le code contient l'adresse de ton PC.", _ => "Mon relais : le serveur indiqué dans Réglages. Permet aussi les salons publics." }));
-        if (_access == HostAccess.Relay) { o.Children.Add(Ui.Row("Adresse du relais", () => s.RelayUrl == "" ? "À indiquer" : s.RelayUrl, async () => { var t = await w.Prompt("Adresse du relais", "Par exemple relais.exemple.fr, ou 192.168.1.20:41800.", s.RelayUrl); if (t != null) { s.RelayUrl = t.Trim(); AppState.SaveSettings(); } })); o.Children.Add(Ui.Choice("Visibilité", [(RoomAccess.Invite, "Sur invitation"), (RoomAccess.Public, "Public")], () => _listing, v => _listing = v, "Un salon public apparaît dans la liste de ce relais.")); }
+            _access switch { HostAccess.Internet => "Internet : un accès chiffré temporaire passe par Cloudflare. Rien à régler sur ta box.", HostAccess.Local => "Même réseau : maison, Wi-Fi commun ou VPN. Le code contient l'adresse de ton PC.", _ => "Mon relais : une adresse fixe, prête tout de suite. Sur Cloudflare, il s'arrête tout seul avant 100 000 requêtes par jour. Permet aussi les salons publics." }));
+        if (_access == HostAccess.Relay) { o.Children.Add(Ui.Row("Adresse du relais", () => s.RelayUrl == "" ? "À indiquer" : PlaySession.RelayName(s.RelayUrl), async () => { var t = await w.Prompt("Adresse du relais", RelayHelp, s.RelayUrl); if (t != null) { s.RelayUrl = t.Trim(); AppState.SaveSettings(); Refresh(); } })); if (s.RelayUrl != "") o.Children.Add(Ui.Row("Utilisé aujourd'hui", () => _usage, Usage, "Clique pour demander au relais. Le compteur repart à minuit UTC.")); o.Children.Add(Ui.Choice("Visibilité", [(RoomAccess.Invite, "Sur invitation"), (RoomAccess.Public, "Public")], () => _listing, v => _listing = v, "Un salon public apparaît dans la liste de ce relais.")); }
         o.Children.Add(Ui.Row("Nom du salon", () => _name, async () => { var t = await w.Prompt("Nom du salon", "", _name, max: 40); if (!string.IsNullOrWhiteSpace(t)) _name = t.Trim(); }));
         if (_run == null && _mode == RoomMode.SharedWorld) o.Children.Add(Ui.Row("Preset", () => _preset ?? "Aucun", PickPreset, "Applique en un clic une configuration enregistrée : défi, mélange et vitesse."));
         if (_mode == RoomMode.SharedWorld)
@@ -87,6 +87,15 @@ public sealed class CoopPage : Page
     public static readonly (SpeedRule, string)[] Speeds = [(SpeedRule.Vote, "Au vote"), (SpeedRule.Direct, "Tout le monde décide"), (SpeedRule.Free, "Chacun la sienne"), (SpeedRule.Off, "Coupé")];
     public const string SameSpeedHelp = "En accéléré, le salon se cale sur le PC le plus lent : personne ne prend d'avance. Sinon, un PC qui ne tient pas la vitesse reste derrière.";
     static Task Locked() { MainWindow.Current.Toast("Un monde repris garde ses règles. Choisis un nouveau monde pour en changer."); return Task.CompletedTask; }
+    public const string RelayHelp = "Par exemple relais.exemple.fr, ou 192.168.1.20:41800.\n\nPour un relais Cloudflare, colle l'adresse suivie de # et de la clé. Tes amis n'ont besoin que du code d'invitation.";
+    string _usage = "Voir";
+    async Task Usage()
+    {
+        var w = MainWindow.Current; var uri = PlaySession.RelayUri(AppState.Settings.RelayUrl);
+        try { _usage = await w.Busy("Relais", (_, _, ct) => RoomClient.UsageAsync(uri, ct)) is { } u ? $"{u.Used:N0} / {u.Limit:N0} requêtes" : "Sans limite"; }
+        catch (System.Net.Http.HttpRequestException) { w.Toast("Le relais ne répond pas.", NoticeKind.Bad); }
+        Refresh();
+    }
     static async Task<bool> NeedTools(bool tunnel, bool mix)
     {
         var w = MainWindow.Current; var s = AppState.Settings;
