@@ -57,13 +57,8 @@ public sealed class VoyageGen5 : ITravelGame
         (_program, _maps, _expected) = (program, maps, expected);
     }
 
-    /// <summary>Pourquoi les déplacements n'existent pas dans cette partie ; null : ils marchent.</summary>
-    public static string? UnavailableReason(RomIdentity rom, bool sharedGame) =>
-        sharedGame ? "Indisponible en partie partagée : il n'y a qu'un seul personnage." :
-        !NativeFieldOverlay.IsBlack2(rom) ? "Indisponible pour ce jeu ou cette version (pris en charge sur Noir 2 anglais, randomisé ou non)." : null;
-
     /// <summary>Null si ce jeu ne sait pas faire, ou si ses cartes ne sont pas lisibles.</summary>
-    public static VoyageGen5? Create(RomIdentity rom) => UnavailableReason(rom, false) == null && ReadMaps(rom.Path) is { } maps ? new(LoadProgram(), maps, Expected) : null;
+    public static VoyageGen5? Create(RomIdentity rom) => NativeFieldOverlay.IsBlack2(rom) && ReadMaps(rom.Path) is { } maps ? new(LoadProgram(), maps, Expected) : null;
 
     internal static byte[] LoadProgram()
     {

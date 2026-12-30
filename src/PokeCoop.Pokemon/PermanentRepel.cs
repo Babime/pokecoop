@@ -3,6 +3,8 @@ using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Roms;
 using PokeCoop.Pokemon.Duo;
+using PokeCoop.Pokemon.Gba;
+using PokeCoop.Pokemon.Voyage;
 
 namespace PokeCoop.Pokemon;
 
@@ -25,8 +27,9 @@ public sealed class PermanentRepel
     public static string? UnavailableReason(RomIdentity rom, CoreInfo core, bool sharedGame, bool hasCheats)
     {
         if (sharedGame) return "Indisponible en partie partagée.";
+        if (EmeraldRom.Is(rom)) return null;                                     // dans la copie de la cartouche : aucun code à remplacer en RAM
         if (hasCheats) return "Indisponible avec des codes de triche actifs.";
-        if (!NativeFieldOverlay.IsBlack2(rom)) return "Indisponible pour ce jeu ou cette version (pris en charge sur Noir 2 anglais, randomisé ou non).";
+        if (!NativeFieldOverlay.IsBlack2(rom)) return $"Indisponible pour ce jeu ou cette version (pris en charge sur Noir 2 anglais et {EmeraldRom.Names}).";
         if (core.Id != "desmume") return "Indisponible avec ce moteur (utilise DeSmuME).";
         return null;
     }
@@ -37,6 +40,7 @@ public sealed class PermanentRepel
     /// <summary>Synchronise le filtre en RAM avec l'état demandé. Vide le cache JIT uniquement lors d'un changement.</summary>
     public void Sync(LibretroCore core)
     {
+        if (core.Info.Systems.Contains(GameSystem.GameBoyAdvance)) { VoyageGen3.SetRepel(core, Enabled); return; }
         if (core.Info.Id != "desmume") return;
         bool allow = Enabled && !core.NetActive && (!DuoRam.Present(core) || DuoRam.State(core) == DuoPhase.Free);
         Sync(core, allow, () => FlushJit(core));
@@ -59,6 +63,12 @@ public sealed class PermanentRepel
 
     internal static byte[]? CleanSaveState(IGameMemory memory, Func<byte[]?> capture)
     {
+        if (VoyageGen3.RepelOn(memory))
+        {
+            VoyageGen3.SetRepel(memory, false);
+            try { return capture(); }
+            finally { VoyageGen3.SetRepel(memory, true); }
+        }
         bool patched = IsExpected(memory, CompareWithSelf);
         if (patched) memory.W16(RepelCheck + 4, CompareWithZero);
         try { return capture(); }

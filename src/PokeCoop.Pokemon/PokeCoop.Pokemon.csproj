@@ -6,8 +6,9 @@
     <InternalsVisibleTo Include="PokeCoop.Pokemon.Tests" />
     <InternalsVisibleTo Include="PokeCoop.Lab" />
     <EmbeddedResource Include="Duo\*.bin" LogicalName="duo.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Experience\bpee.bin" LogicalName="experience.bpee.bin" />
+    <EmbeddedResource Include="Experience\bpe?.bin" LogicalName="experience.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Experience\ireo.bin" LogicalName="experience.ireo.bin" />
+    <EmbeddedResource Include="Voyage\bpe?.bin" LogicalName="voyage.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Voyage\ireo.bin" LogicalName="voyage.ireo.bin" />
   </ItemGroup>
 

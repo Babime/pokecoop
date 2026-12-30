@@ -7,6 +7,7 @@ using PokeCoop.Core.Storage;
 using PokeCoop.Pokemon;
 using PokeCoop.Pokemon.Duo;
 using PokeCoop.Pokemon.Experience;
+using PokeCoop.Pokemon.Gba;
 using PokeCoop.Pokemon.Voyage;
 using PokeCoop.Randomizer;
 namespace PokeCoop.App.Services;
@@ -152,9 +153,9 @@ public sealed class PlaySession : IAsyncDisposable
         _sharedExperienceOff = shared;
         byte[]? Prepare(byte[] rom)
         {
-            var patched = Gen3Experience.Prepare(rom, out var experience);
+            var patched = EmeraldRom.Prepare(rom, !shared, out var experience);
             _experience = experience ?? (IGameExperience?)Gen5Experience.Create(Game.GameCode);
-            return patched ?? (shared ? DuoRom.Quiet(rom) : DuoRom.Prepare(rom));
+            return patched;
         }
         Host = await Task.Run(() => new EmulatorHost(new(core, path, Game.RomPath, Game.System, saves, dir,
             resume && !guestCopy, null, cheats, Prepare,
@@ -179,10 +180,10 @@ public sealed class PlaySession : IAsyncDisposable
             _challenge.Continue(AppState.Settings.PlayerId, rules);
         }
         string stateIdentity = Game.Sha1 + (_sharedExperienceOff ? _experience?.StateRevision : "");
-        TravelReason = VoyageGen5.UnavailableReason(Game.Identity(), _sharedExperienceOff); VoyageGen5? travel = null;
+        TravelReason = TravelGames.UnavailableReason(Game.Identity(), _sharedExperienceOff); ITravelGame? travel = null;
         if (TravelReason == null)
         {
-            try { travel = VoyageGen5.Create(Game.Identity()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppState.Log("[déplacement] " + e.Message); }
+            try { travel = TravelGames.Create(Game.Identity()); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { AppState.Log("[déplacement] " + e.Message); }
             if (travel == null) TravelReason = "Indisponible : les cartes de ce jeu ne sont pas lisibles.";
         }
         Coop = new CoopSession(Host, room, tracker, _challenge, stateIdentity,

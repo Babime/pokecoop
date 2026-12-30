@@ -95,11 +95,13 @@ _Static_assert(__builtin_offsetof(Duo, backup) == 60 && __builtin_offsetof(Duo, 
 
 // ---- Accroches --------------------------------------------------------------------------------------------
 
-// Lue par PokeCoop, qui pose les détours. Genre 0 : détour avec retour possible ; 1 : remplacement ; 2 : pointeur dans une table.
+// Lue par PokeCoop, qui pose les détours. Genre 0 : détour avec retour possible ; 1 : remplacement ; 2 : pointeur dans une table ; 3 : pareil, en gardant la fonction déjà en place.
 typedef struct { u32 kind; const void *at; const void *to; void *back; } Hook;
 #define SLOT(n) __attribute__((section(".slots"), aligned(4), used)) static const u32 slot_##n[10] = { 0 }
 #define ORIG(n, t) ((t)((u32)slot_##n | 1))
 SLOT(party); SLOT(controllers); SLOT(partner); SLOT(transfer); SLOT(selection); SLOT(text); SLOT(name); SLOT(env); SLOT(preinit); SLOT(id); SLOT(standby);
+// Suite de l'expérience : la commande du jeu, ou le MultiXP de PokeCoop (tools/experience-gba) s'il est déjà posé.
+__attribute__((section(".slots"), aligned(4), used)) static const volatile Fn next_getexp = Cmd_getexp;
 
 static void Copy(void *to, const void *from, u32 n) { u8 *a = to; const u8 *b = from; if (!(((u32)a | (u32)b | n) & 3)) { u32 *x = to; const u32 *y = from; for (n >>= 2; n; n--) *x++ = *y++; } else while (n--) { *a++ = *b++; __asm__(""); } }
 static void Zero(void *to, u32 n) { u8 *a = to; while (n--) { *a++ = 0; __asm__(""); } }
@@ -374,7 +376,7 @@ static void TakeExp(void)
 void Duo_GetExp(void)
 {
     const u8 *at = gBattlescriptCurrInstr; u32 st = EXPSTATE, mine, first = D.own, exec;
-    if (D.role == NONE || D.state != BATTLE) { Cmd_getexp(); return; }
+    if (D.role == NONE || D.state != BATTLE) { next_getexp(); return; }
     if (D.role == LEAD && !st && !D.local && !Gone())
     {
         Exp *e = &D.fight; u32 f = at[1] == 0 ? gBattlerTarget : at[1] == 1 ? gBattlerAttacker : gBattlerFainted;
@@ -383,7 +385,7 @@ void Duo_GetExp(void)
     if (st == 6 && D.expWait) { if (D.expOk) TakeExp(); else if (!Gone()) return; D.expWait = 0; }
     mine = EXPMON; if (st == 2) { while (mine < 6 && (mine < first || mine >= first + 3)) { mine++; SENTIN >>= 1; } EXPMON = mine; if (mine >= 6) { EXPSTATE = 6; return; } }
     exec = gBattleControllerExecFlags; if (st == 1) gBattleControllerExecFlags |= 0x100; // le calcul seul, sans passer au premier Pokémon
-    Cmd_getexp();
+    next_getexp();
     if (st == 1) gBattleControllerExecFlags = exec;
     if (st == 2) EXPBATTLER = first ? 2 : 0;
     if (D.role == LEAD && st == 6 && gBattlescriptCurrInstr != at) { D.local = 0; D.idle = 0; }
@@ -524,7 +526,7 @@ __attribute__((section(".table"), used)) const struct { u32 magic, version, coun
         { 0, CB2_PreInitIngamePlayerPartnerBattle, Duo_PreInit, (void *)slot_preinit },
         { 0, GetMultiplayerId, Duo_PlayerId, (void *)slot_id },
         { 0, PrintLinkStandbyMsg, Duo_Standby, (void *)slot_standby },
-        { 2, &gBattleScriptingCommandsTable[0x23], Duo_GetExp, Cmd_getexp },
+        { 3, &gBattleScriptingCommandsTable[0x23], Duo_GetExp, (void *)&next_getexp },
         { 2, &gBattleScriptingCommandsTable[0x24], Duo_TeamsLost, Cmd_checkteamslost },
         { 2, &gBattleScriptingCommandsTable[0x5D], Duo_Money, Cmd_getmoneyreward },
         { 2, &sEndTurnFuncsTable[WON], Duo_EndTurn, HandleEndTurn_BattleWon },

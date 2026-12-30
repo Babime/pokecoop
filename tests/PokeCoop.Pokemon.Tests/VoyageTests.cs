@@ -39,8 +39,8 @@ public class VoyageTests
     [Fact]
     public void Seul_Noir_2_anglais_est_pris_en_charge()
     {
-        var rom = Synth.Rom(GameSystem.NintendoDS, "IREO"); Assert.Null(VoyageGen5.UnavailableReason(rom, false)); Assert.Contains("partagée", VoyageGen5.UnavailableReason(rom, true));
-        Assert.Contains("version", VoyageGen5.UnavailableReason(rom with { GameCode = "IREF" }, false)); Assert.Contains("version", VoyageGen5.UnavailableReason(rom with { Revision = 1 }, false));
+        var rom = Synth.Rom(GameSystem.NintendoDS, "IREO"); Assert.Null(TravelGames.UnavailableReason(rom, false)); Assert.Contains("partagée", TravelGames.UnavailableReason(rom, true));
+        Assert.Contains("version", TravelGames.UnavailableReason(rom with { GameCode = "IREF" }, false)); Assert.Contains("version", TravelGames.UnavailableReason(rom with { Revision = 1 }, false));
         Assert.Null(VoyageGen5.Create(rom)); Assert.Null(VoyageGen5.Create(Synth.Rom(GameSystem.GameBoyAdvance, "BPEE")));   // cartes illisibles : rien plutôt qu'à l'aveugle
     }
 

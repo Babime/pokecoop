@@ -1,0 +1,21 @@
+/* Émeraude (France, BPEF) : adresses des fonctions et variables du jeu. */
+gBattleTypeFlags = 0x02022FEC;
+gBattleBufferA = 0x02023064;
+gBattleControllerExecFlags = 0x02024068;
+gBattleMoveDamage = 0x020241F0;
+gExpShareExp = 0x02024402;
+gBattleScripting = 0x02024474;
+gBattleStruct = 0x0202449C;
+gPlayerParty = 0x020244EC;
+gPartnerTrainerId = 0x02038BCE;
+gSpecialVar_ItemId = 0x0203CE7C;
+gPartyMenu = 0x0203CEC8;
+gSaveBlock1Ptr = 0x03005D8C;
+Cmd_getexp = 0x0804A32D;
+GetMonData3 = 0x0806A519;
+IsTradedMon = 0x0806E8A9;
+GetItemHoldEffect = 0x080D7155;
+ItemUseCB_RareCandy = 0x081B7041;
+gBattleScriptingCommandsTable = 0x08323880;
+gExperienceTables = 0x0832729C;
+gSpeciesInfo = 0x08327F3C;
