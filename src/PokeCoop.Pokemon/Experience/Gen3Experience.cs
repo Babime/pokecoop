@@ -16,7 +16,7 @@ public sealed class Gen3Experience : IGameExperience
     const int SpeciesCount = 412, TaskSize = 40;
     internal const uint Place = 0x08FF8000; internal const int Room = 0x2000;
     public const string GameName = "Pokémon Émeraude";
-    public const string Revision = "Pokémon Émeraude anglaise ou française";
+    public const string Revision = "Pokémon Émeraude (anglaise ou française, v0), randomisé ou non";
     // A synchronized game keeps the program out of the way: every player runs the untouched cartridge code.
     public const string StateRevision = "";
     string IGameExperience.GameName => GameName;

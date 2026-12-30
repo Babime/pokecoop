@@ -270,7 +270,7 @@ public sealed class PlayView : Grid
     async Task Unstuck()
     {
         if (Session.Coop.Snapshot?.Battle is { Result: BattleResult.None }) { await MainWindow.Current.Ask("Unstuck", "Impossible pendant un combat. Termine-le d'abord.", "Fermer"); return; }
-        if (await MainWindow.Current.Ask("Revenir au dernier Centre Pokémon ?", "Tu seras déplacé dans le dernier Centre Pokémon, sans soin et sans perdre d'argent. Une copie de secours de ta sauvegarde est faite avant.", "Rester ici", "Revenir") != 1 || _closed) return;
+        if (await MainWindow.Current.Ask("Revenir au dernier Centre Pokémon ?", "Tu seras ramené au dernier Centre Pokémon, sans soin et sans perdre d'argent. Une copie de secours de ta sauvegarde est faite avant.", "Rester ici", "Revenir") != 1 || _closed) return;
         if (_menu.Visibility == Visibility.Visible) ToggleMenu(); Session.Coop.Travel.Unstuck();
     }
     bool Asked => Session.Coop.Team is { Asked: true } || Session.Coop.Duo is { Question.Kind: not PartnerQuestion.None };
