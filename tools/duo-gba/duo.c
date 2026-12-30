@@ -29,6 +29,7 @@ extern const u8 *sTrainerADefeatSpeech, *sTrainerBDefeatSpeech, *sTrainerBattleE
 extern u8 sLockFieldControls, gPaletteFade[12], gPlayerAvatar[0x24]; extern u8 *gSaveBlock1Ptr, *gSaveBlock2Ptr;
 extern struct { Fn cb1, cb2, saved, vblank; u8 pad[0x1C]; u16 held, pressed; } gMain;
 extern Fn gBattleMainFunc, gBattlerControllerFuncs[4], gFieldCallback; extern u8 gBattlerSpriteIds[4]; extern u8 gSprites[][0x44];
+extern u8 gHealthboxSpriteIds[4], gSideTimers[2][12];
 extern const u8 gTrainers[][0x28]; extern const u8 BattleScript_GiveExp[];
 extern const u8 sText_InGamePartnerSentOutZGoN[], sText_LinkPartnerSentOutPkmnGoPkmn[], sText_TwoTrainersWantToBattle[], sText_Trainer1WantsToBattle[], sText_TwoTrainersSentPkmn[], sText_Trainer1SentOutTwoPkmn[];
 
@@ -41,9 +42,10 @@ u8 FlagGet(u16); u32 GetSafariZoneFlag(void); u8 IsPlayerDefeated(u32);
 void SetControllerToLinkPartner(void); void SetControllerToPlayer(void); void PlayerPartnerBufferRunCommand(void); void BattleMainCB2(void);
 void BattleStartClearSetData(void); void BattleScriptExecute(const u8 *); void HandleEndTurn_BattleWon(void); void HandleEndTurn_BattleLost(void); void HandleEndTurn_FinishBattle(void);
 void Cmd_getexp(void); void Cmd_checkteamslost(void); void Cmd_getmoneyreward(void); void OpponentHandleDrawTrainerPic(void);
+void UpdateHealthboxAttribute(u8 sprite, Mon *, u8 what); u8 ExecuteTableBasedItemEffect(Mon *, u16 item, u8 place, u8 move);
 u16 SpeciesToNationalPokedexNum(u16); void HandleSetPokedexFlag(u16 num, u8 what, u32 pid);
 
-enum { DOUBLE = 1, LINK = 2, TRAINER = 8, MULTI = 0x40, NOBAG = 0x800, TWO = 0x8000, ALLY = 0x400000 };
+enum { DOUBLE = 1, LINK = 2, TRAINER = 8, MULTI = 0x40, TWO = 0x8000, ALLY = 0x400000 };
 enum { ALLY_ID = 0xC03, TRAINERS = 855, LEADER = 0x20, ELITE = 0x1F, CHAMPION = 0x26, NORMAN = 269 };
 enum { C_SWITCHIN = 5, C_ACTION = 0x12, C_YESNO = 0x13, C_MOVE = 0x14, C_BAG = 0x15, C_MON = 0x16, CMDS = 0x39 };
 enum { WON = 1, LOST = 2, DREW = 3, TELEPORTED = 5 };
@@ -61,7 +63,7 @@ enum { D_SPECIES = 11 };
 #define RING 4096
 enum { FREE, ASKING, JOINING, BATTLE, ENDING };
 enum { NONE, LEAD, GUEST };
-enum { M_ORDER = 1, M_EXP, M_END, M_CHOICE, M_EXPDONE, M_ASK, M_ACCEPT, M_REFUSE, M_START, M_CANCEL };
+enum { M_ORDER = 1, M_EXP, M_END, M_CHOICE, M_EXPDONE, M_ASK, M_ACCEPT, M_REFUSE, M_START, M_CANCEL, M_FIGHT, M_ITEM };
 enum { ALLOW_TRAINERS = 1, ALLOW_LEADERS = 2, PARTNER_NEAR = 8 };
 
 typedef struct { u8 type, battle, battler, busy; u16 size; u8 idle, attacker, target, absent, effect, seq; } Head; // 12 octets
@@ -72,6 +74,8 @@ typedef struct { LinkPlayer who; Mon mons[3]; } Accept;
 typedef struct { u8 fainted, sent[2], pad; BMon mons[4]; } Exp;
 typedef struct { Mon mons[3]; BMon active; } ExpDone;
 typedef struct { u8 outcome, money; } End;
+typedef struct { BMon mons[4]; u32 mist; } Fight;                 // l'état du combat, avant d'ouvrir le sac
+typedef struct { u8 place, mist, pad[2]; Mon mon; BMon active; } Item; // le Pokémon soigné et celui qui combat, après un objet
 
 typedef struct
 {
@@ -82,15 +86,16 @@ typedef struct
     u8 slots[3], count;                 // 16 : place d'origine des Pokémon engagés
     u8 single, local, pending, askSeq;  // 20
     u8 choiceOk, expWait, expOk, running;
-    u16 timer, idle; u32 lastExec; u8 seq, lead, talk, env;
-    u8 choice[8]; Fn saved; u16 oppB; u16 pad; u32 calls;
+    u16 timer, idle; u32 lastExec; u8 seq, itemOk, pad, env;
+    u8 choice[8]; Fn saved; u16 oppB; u8 ask, used; u32 calls; // ask : question posée à l'invité ; used : place du Pokémon soigné, plus 1
     Mon backup[6];
     ExpDone exp; Start start;
     Ring tx, rx;
     Mon tmp[6]; Accept acc; Exp fight; // la pile du jeu est trop petite pour les garder dans les fonctions
 } Duo;
 #define D (*(Duo *)0x0203D000)
-_Static_assert(sizeof(Head) == 12, "en-tête"); _Static_assert(sizeof(Duo) <= 0x3000, "trop grand"); _Static_assert(sizeof(LinkPlayer) == 0x1C, "joueur");
+#define ITEM (*(Item *)D.tmp) // ne sert qu'au départ d'un combat
+_Static_assert(sizeof(Head) == 12, "en-tête"); _Static_assert(sizeof(Duo) <= 0x2F40, "trop grand : les déplacements et le MultiXP écrivent juste après"); _Static_assert(sizeof(Item) <= sizeof(Mon) * 6, "objet"); _Static_assert(sizeof(LinkPlayer) == 0x1C, "joueur");
 _Static_assert(__builtin_offsetof(Duo, backup) == 60 && __builtin_offsetof(Duo, tx) == 2512 && __builtin_offsetof(Duo, rx) == 6616 && sizeof(Start) == 1464, "à reporter dans DuoMailbox.cs");
 
 // ---- Accroches --------------------------------------------------------------------------------------------
@@ -99,7 +104,7 @@ _Static_assert(__builtin_offsetof(Duo, backup) == 60 && __builtin_offsetof(Duo, 
 typedef struct { u32 kind; const void *at; const void *to; void *back; } Hook;
 #define SLOT(n) __attribute__((section(".slots"), aligned(4), used)) static const u32 slot_##n[10] = { 0 }
 #define ORIG(n, t) ((t)((u32)slot_##n | 1))
-SLOT(party); SLOT(controllers); SLOT(partner); SLOT(transfer); SLOT(selection); SLOT(text); SLOT(name); SLOT(env); SLOT(preinit); SLOT(id); SLOT(standby);
+SLOT(party); SLOT(controllers); SLOT(partner); SLOT(transfer); SLOT(item); SLOT(text); SLOT(name); SLOT(env); SLOT(preinit); SLOT(id); SLOT(standby);
 // Suite de l'expérience : la commande du jeu, ou le MultiXP de PokeCoop (tools/experience-gba) s'il est déjà posé.
 __attribute__((section(".slots"), aligned(4), used)) static const volatile Fn next_getexp = Cmd_getexp;
 
@@ -196,7 +201,7 @@ void Duo_TrainerBattle(void)
 static void Setup(u32 role)
 {
     gBattleTypeFlags = TRAINER | DOUBLE | MULTI | ALLY | TWO; gPartnerTrainerId = ALLY_ID;
-    D.role = role; D.state = BATTLE; D.local = D.pending = D.choiceOk = D.expWait = D.expOk = D.running = D.outcome = 0; D.idle = 0; D.lastExec = 0; gBattleOutcome = 0; gBattleControllerExecFlags = 0;
+    D.role = role; D.state = BATTLE; D.local = D.pending = D.choiceOk = D.expWait = D.expOk = D.running = D.outcome = D.used = D.itemOk = 0; D.idle = 0; D.lastExec = 0; gBattleOutcome = 0; gBattleControllerExecFlags = 0;
 }
 
 static void CopyText(u8 *to, const u8 *from) { u32 i = 0; if (from) for (; i < 255 && from[i] != 0xFF; i++) to[i] = from[i]; to[i] = 0xFF; }
@@ -263,6 +268,33 @@ void Duo_EndTurn(void)
     if ((gBattleOutcome & 0x7F) == WON) HandleEndTurn_BattleWon(); else HandleEndTurn_BattleLost();
 }
 
+// ---- Sac ----------------------------------------------------------------------------------------------------------
+// Le jeu applique l'objet dès le choix, chez celui qui l'utilise : on envoie le Pokémon soigné et celui qui combat.
+
+/// Vrai si l'objet ne fait rien. Il ne sert qu'à ses propres Pokémon : l'ami soigne les siens.
+u8 Duo_Item(Mon *m, u16 item, u8 place, u8 move)
+{
+    u32 r, absent = gAbsentBattlerFlags; if (!D.role || D.state != BATTLE) return ORIG(item, u8 (*)(Mon *, u16, u8, u8))(m, item, place, move);
+    if (place < D.own || place >= D.own + 3) return 1;
+    r = ORIG(item, u8 (*)(Mon *, u16, u8, u8))(m, item, place, move); gAbsentBattlerFlags = absent; // un Rappel ne remet pas l'ami debout
+    if (!r) D.used = place + 1;
+    return r;
+}
+
+static void SendItem(void)
+{
+    Item *t = &ITEM; u32 b = D.own ? 2 : 0; t->place = D.used - 1; t->mist = gSideTimers[0][4]; Copy(&t->mon, &gPlayerParty[t->place], sizeof(Mon)); Copy(&t->active, &gBattleMons[b], sizeof(BMon));
+    D.used = 0; Send(M_ITEM, b, t, sizeof *t);
+}
+
+/// L'ami, à la place b, vient d'utiliser un objet.
+static void TakeItem(u32 b)
+{
+    Item *t = &ITEM; u32 i = t->place; if (i >= 6 || (i >= 3) != (b == 2) || *(u32 *)&t->mon != *(u32 *)&gPlayerParty[i] || *(u16 *)&t->active != *(u16 *)&gBattleMons[b]) return;
+    Copy(&gPlayerParty[i], &t->mon, sizeof(Mon)); Copy(&gBattleMons[b], &t->active, sizeof(BMon)); gSideTimers[0][4] = t->mist;
+    if (gBattlerPartyIndexes[b] == i && !(gAbsentBattlerFlags & (1u << b))) UpdateHealthboxAttribute(gHealthboxSpriteIds[b], &gPlayerParty[i], 0);
+}
+
 // ---- Invité : exécute les ordres du meneur ---------------------------------------------------------------------
 
 static u32 IsChoice(u32 c) { return c == C_ACTION || c == C_YESNO || c == C_MOVE || c == C_BAG || c == C_MON; }
@@ -278,9 +310,9 @@ static void GuestMain(void)
     if (D.running) { D.running = 0; Copy(D.exp.mons, &gPlayerParty[3], sizeof D.exp.mons); Copy(&D.exp.active, &gBattleMons[2], sizeof(BMon)); Send(M_EXPDONE, 2, &D.exp, sizeof D.exp); }
     if (D.pending && !(gBattleControllerExecFlags & 4))
     {
-        u8 *r = gBattleBufferB[2]; c = gBattleBufferA[2][0];
-        if (c == C_ACTION && (r[1] == 3 || r[1] == 1)) gBattleControllerExecFlags |= 4; // fuite, sac : le menu reste ouvert
-        else { D.pending = 0; { u8 m[12]; m[0] = D.askSeq; m[1] = c; m[2] = m[3] = 0; Copy(m + 4, r, 8); Send(M_CHOICE, 2, m, 12); } }
+        u8 *r = gBattleBufferB[2]; c = D.ask; // l'ordre reçu a pu être recouvert par l'objet utilisé
+        if (c == C_ACTION && r[1] == 3) gBattleControllerExecFlags |= 4; // fuite : le menu reste ouvert
+        else { D.pending = 0; if (c == C_BAG && D.used && (r[1] | r[2])) SendItem(); D.used = 0; { u8 m[12]; m[0] = D.askSeq; m[1] = c; m[2] = m[3] = 0; Copy(m + 4, r, 8); Send(M_CHOICE, 2, m, 12); } }
     }
     while (Peek(&h))
     {
@@ -292,7 +324,7 @@ static void GuestMain(void)
         {
             b = h.battler & 3; if (gBattleControllerExecFlags & (1u << b) && !(h.busy & (1u << b))) return;
             Body(gBattleBufferA[b], 0x200, &h); Drop(&h); D.idle = 0; c = gBattleBufferA[b][0]; gActiveBattler = b;
-            if (IsChoice(c)) { if (b != 2) continue; D.pending = 1; D.askSeq = h.seq; }
+            if (IsChoice(c)) { if (b != 2) continue; D.pending = 1; D.askSeq = h.seq; D.ask = c; }
             if (c == C_SWITCHIN && (b & 1)) { Mon *m = &gEnemyParty[gBattleBufferA[b][1] % 6]; HandleSetPokedexFlag(SpeciesToNationalPokedexNum(GetMonData3(m, D_SPECIES, NULL)), 2, *(u32 *)m); }
             gBattleControllerExecFlags |= 1u << b;
         }
@@ -301,6 +333,8 @@ static void GuestMain(void)
             Exp *e = &D.fight; Body(e, sizeof *e, &h); Drop(&h); Copy(gBattleMons, e->mons, sizeof e->mons); gSentPokesToOpponent[0] = e->sent[0]; gSentPokesToOpponent[1] = e->sent[1];
             gBattlerTarget = gBattlerFainted = e->fainted & 3; D.running = 1; D.idle = 0; BattleScriptExecute(BattleScript_GiveExp); return;
         }
+        else if (h.type == M_FIGHT) { Fight *e = (Fight *)&D.fight; Body(e, sizeof *e, &h); Drop(&h); Copy(gBattleMons, e->mons, sizeof e->mons); gSideTimers[0][4] = e->mist; }
+        else if (h.type == M_ITEM) { Body(&ITEM, sizeof ITEM, &h); Drop(&h); TakeItem(0); }
         else if (h.type == M_END)
         {
             End e; Body(&e, sizeof e, &h); Drop(&h); gBattleOutcome = e.outcome; MONEYMULT = e.money; D.state = ENDING; if (D.single) gBattleTypeFlags &= ~TWO;
@@ -322,7 +356,8 @@ static void GuestIntro(void)
 static void Check(u32 c, u8 *r)
 {
     u32 i, on = gBattlerPartyIndexes[2];
-    if (c == C_ACTION) { if (r[1] > 2 || r[1] == 1) r[1] = 0; }
+    if (c == C_ACTION) { if (r[1] > 2) r[1] = 0; }
+    else if (c == C_BAG) { i = r[1] | r[2] << 8; if (i > 376 || i == 80 || i == 81) r[1] = r[2] = 0; } // ni Poképoupée ni Queue Skitty, qui font fuir
     else if (c == C_MOVE) { r[1] = 10; if (r[2] != 0xFF || r[3] != 0xFF) { r[2] &= 3; r[3] &= 3; } }
     else if (c == C_MON && !(r[1] >= 3 && r[1] < 6 && r[1] != on && Valid(&gPlayerParty[r[1]])))
     {
@@ -340,7 +375,8 @@ void Duo_PartnerCommand(void)
         {
             if (Gone()) { D.lost = 1; gBattlerControllerFuncs[2] = PlayerPartnerBufferRunCommand; PlayerPartnerBufferRunCommand(); return; } // l'allié du jeu prend la suite
             if (!D.choiceOk) return;
-            D.choiceOk = 0; Check(c, D.choice); Copy(gBattleBufferB[2], D.choice, 8); gBattleControllerExecFlags &= ~4u; return;
+            D.choiceOk = 0; Check(c, D.choice); if (c == C_BAG && D.itemOk && (D.choice[1] | D.choice[2])) TakeItem(2);
+            D.itemOk = 0; Copy(gBattleBufferB[2], D.choice, 8); gBattleControllerExecFlags &= ~4u; return;
         }
     }
     ORIG(partner, Fn)();
@@ -349,17 +385,24 @@ void Duo_PartnerCommand(void)
 static void LeadPump(void)
 {
     Head h;
+    if (D.used && !D.itemOk && gMain.cb2 == BattleMainCB2) SendItem();
     while (Peek(&h))
     {
         if (h.battle == D.battle && h.type == M_CHOICE && h.size == 12) { u8 m[12]; Body(m, 12, &h); if (m[0] == D.askSeq) { Copy(D.choice, m + 4, 8); D.choiceOk = 1; } }
         else if (h.battle == D.battle && h.type == M_EXPDONE && h.size == sizeof(ExpDone)) { Body(&D.exp, sizeof D.exp, &h); D.expOk = 1; }
+        else if (h.battle == D.battle && h.type == M_ITEM && h.size == sizeof(Item)) { Body(&ITEM, sizeof ITEM, &h); D.itemOk = 1; }
         Drop(&h);
     }
 }
 
 void Duo_Transfer(u8 to, u8 *data, u16 size)
 {
-    if (D.role == LEAD && D.state == BATTLE && !to && !D.local && !D.lost && size <= 0x200) { u32 s = Send(M_ORDER, gActiveBattler, data, size); if (gActiveBattler == 2 && IsChoice(data[0])) { D.askSeq = s; D.choiceOk = 0; } }
+    if (D.role == LEAD && D.state == BATTLE && !to && !D.local && !D.lost && size <= 0x200)
+    {
+        u32 s, ask = gActiveBattler == 2 && IsChoice(data[0]);
+        if (ask && data[0] == C_BAG) { Fight *e = (Fight *)&D.fight; Copy(e->mons, gBattleMons, sizeof e->mons); e->mist = gSideTimers[0][4]; Send(M_FIGHT, 2, e, sizeof *e); }
+        s = Send(M_ORDER, gActiveBattler, data, size); if (ask) { D.askSeq = s; D.choiceOk = 0; }
+    }
     ORIG(transfer, void (*)(u8, u8 *, u16))(to, data, size);
 }
 
@@ -395,12 +438,6 @@ void Duo_GetExp(void)
 
 void Duo_TeamsLost(void) { u16 id = gPartnerTrainerId; if (D.role) gPartnerTrainerId = 0; Cmd_checkteamslost(); gPartnerTrainerId = id; } // compter les deux équipes
 void Duo_Money(void) { u32 f = gBattleTypeFlags; if (D.role && D.single) gBattleTypeFlags &= ~DOUBLE; Cmd_getmoneyreward(); gBattleTypeFlags = f; }
-
-void Duo_Selection(void)
-{
-    u32 f = gBattleTypeFlags, hide = D.role == LEAD; if (hide) gBattleTypeFlags = f | NOBAG;
-    ORIG(selection, Fn)(); if (hide) gBattleTypeFlags &= ~NOBAG;
-}
 
 u8 Duo_MakeParty(Mon *p, u16 id, u8 first) { if (D.role && D.state == BATTLE) return 3; return ORIG(party, MakeParty)(p, id, first); }
 void Duo_PreInit(void) { if (D.role) CB2_InitBattleInternal(); else ORIG(preinit, Fn)(); }
@@ -505,7 +542,7 @@ void Duo_Main(void) { Tick(); if (!(HandleLinkConnection() & 0xFF)) CallCallback
 
 // ---- Table ----------------------------------------------------------------------------------------------------
 
-extern void UpdateLinkAndCallCallbacks(void), DoTrainerBattle(void), CreateNPCTrainerParty(void), InitBattleControllers(void), LinkPartnerBufferRunCommand(void), PrepareBufferDataTransfer(void), HandleTurnActionSelectionState(void),
+extern void UpdateLinkAndCallCallbacks(void), DoTrainerBattle(void), CreateNPCTrainerParty(void), InitBattleControllers(void), LinkPartnerBufferRunCommand(void), PrepareBufferDataTransfer(void),
     BattleStringExpandPlaceholders(void), GetTrainerPartnerName(void), BattleSetup_GetEnvironmentId(void), CB2_PreInitIngamePlayerPartnerBattle(void), GetMultiplayerId(void), PrintLinkStandbyMsg(void);
 extern const u32 gBattleScriptingCommandsTable[], sEndTurnFuncsTable[], sOpponentBufferCommands[];
 
@@ -519,7 +556,7 @@ __attribute__((section(".table"), used)) const struct { u32 magic, version, coun
         { 0, InitBattleControllers, Duo_Controllers, (void *)slot_controllers },
         { 0, LinkPartnerBufferRunCommand, Duo_PartnerCommand, (void *)slot_partner },
         { 0, PrepareBufferDataTransfer, Duo_Transfer, (void *)slot_transfer },
-        { 0, HandleTurnActionSelectionState, Duo_Selection, (void *)slot_selection },
+        { 0, ExecuteTableBasedItemEffect, Duo_Item, (void *)slot_item },
         { 0, BattleStringExpandPlaceholders, Duo_Text, (void *)slot_text },
         { 0, GetTrainerPartnerName, Duo_AllyName, (void *)slot_name },
         { 0, BattleSetup_GetEnvironmentId, Duo_Env, (void *)slot_env },

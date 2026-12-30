@@ -11,7 +11,7 @@ public sealed class DuoGame : IDuoGame
     public string Id { get; }
     DuoGame(string id) => Id = id;
     /// <summary>Null si ce jeu ne sait pas faire. <paramref name="prepared"/> : le moteur tourne sur la copie préparée.</summary>
-    public static IDuoGame? Create(RomIdentity rom, bool prepared) => DuoRam.Known(rom.GameCode) ? new DuoGen5("noir2-1-" + rom.GameCode) : prepared && DuoRom.Known(rom.GameCode) ? new DuoGame("emeraude-1-" + rom.GameCode) : null;
+    public static IDuoGame? Create(RomIdentity rom, bool prepared) => DuoRam.Known(rom.GameCode) ? new DuoGen5("noir2-1-" + rom.GameCode) : prepared && DuoRom.Known(rom.GameCode) ? new DuoGame("emeraude-2-" + rom.GameCode) : null;
 
     public bool Present(IGameMemory m) => DuoMailbox.Present(m);
     public bool Place(IGameMemory m) => false;                                                          // déjà dans la copie de la cartouche
@@ -33,6 +33,7 @@ public sealed class DuoGame : IDuoGame
         {
             DuoType.Accept or DuoType.Refuse => phase == DuoPhase.Asking,
             DuoType.Choice or DuoType.ExpDone => role == DuoRole.Lead && phase == DuoPhase.Battle,
+            DuoType.Item => phase == DuoPhase.Battle,                                                  // le sac : dans les deux sens
             DuoType.Start => phase == DuoPhase.Joining,
             _ => phase == DuoPhase.Joining || role == DuoRole.Guest && phase == DuoPhase.Battle,
         } ? DuoCheck.Good : DuoCheck.Ignore;
@@ -52,6 +53,8 @@ public sealed class DuoGame : IDuoGame
             DuoType.End => d.Length == 2 && d[0] is 1 or 2 or 3,
             DuoType.Choice => d.Length == 12 && d[1] is >= 0x12 and <= 0x16,
             DuoType.ExpDone => d.Length == 3 * Mon + BMon && Team(d[..(3 * Mon)], 0) && Fighter(d[(3 * Mon)..]),
+            DuoType.Fight => d.Length == 4 * BMon + 4 && Staged(d[..BMon]) && Staged(d.Slice(BMon, BMon)) && Staged(d.Slice(2 * BMon, BMon)) && Staged(d.Slice(3 * BMon, BMon)) && R4(d, 4 * BMon) <= 5,
+            DuoType.Item => d.Length == 4 + Mon + BMon && d[0] < 6 && d[1] <= 5 && Whole(d.Slice(4, Mon)) && Staged(d[(4 + Mon)..]),
             DuoType.Ask => d.Length == 8,
             DuoType.Accept => d.Length == DuoMailbox.AcceptSize && Team(d[28..], 0),
             DuoType.Refuse or DuoType.Cancel => d.Length == 0,
@@ -92,5 +95,7 @@ public sealed class DuoGame : IDuoGame
         for (int i = 0; i < 4; i++) if (R2(s, 12 + i * 2) > Move) return false;
         return R2(s, 0) is > 0 and <= Species && R2(s, 2) <= Item && R2(s, 12) != 0 && (m[0x13] & 1) == 0 && m[0x54] is > 0 and <= 100 && R2(m, 0x58) is > 0 and <= 999 && R2(m, 0x56) <= R2(m, 0x58);
     }
+    /// <summary>Un combattant dont les huit crans de statistiques restent entre 0 et 12, les bornes du jeu.</summary>
+    static bool Staged(ReadOnlySpan<byte> m) => Fighter(m) && m.Slice(0x18, 8).IndexOfAnyExceptInRange((byte)0, (byte)12) < 0;
     static bool Fighter(ReadOnlySpan<byte> m) { for (int i = 0; i < 4; i++) if (R2(m, 12 + i * 2) > Move) return false; return R2(m, 0) <= Species && R2(m, 0x28) <= 999 && R2(m, 0x2C) <= 999 && m[0x2A] <= 100; }
 }
