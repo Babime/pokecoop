@@ -195,6 +195,7 @@ public sealed class GamePage(GameEntry g) : Page
             null => "IV indisponibles"
         };
         card.Child = Ui.V(2, Ui.G("", "*,Auto", name.At(0, 0), level.At(0, 1)), new HpBar(p.Hp, p.MaxHp), Ui.T(values, 15, Ui.Muted, wrap: true));
+        if (p.Friendship is { } f) ((Panel)card.Child).Children.Add(Ui.T($"Bonheur {f} / 255", 15, Ui.Muted));
         return card;
     }
 

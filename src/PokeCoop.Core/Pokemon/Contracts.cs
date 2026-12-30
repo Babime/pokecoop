@@ -19,6 +19,8 @@ public sealed record PartyMon(
     int MetZoneId, string[] Types)
 {
     public IndividualValues? IVs { get; init; }
+    /// <summary>Bonheur, de 0 à 255. Null s'il n'est pas lu, ou pour un œuf (le jeu y compte les cycles avant l'éclosion).</summary>
+    public int? Friendship { get; init; }
 }
 
 public readonly record struct IndividualValues(int Hp, int Attack, int Defense, int SpecialAttack, int SpecialDefense, int Speed, bool UsesDvs = false);

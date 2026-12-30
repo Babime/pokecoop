@@ -22,6 +22,21 @@ public class CodecTests
     }
 
     [Fact]
+    public void Le_bonheur_est_lu_sauf_pour_un_oeuf()
+    {
+        foreach (int value in new[] { 0, 70, 255 })
+        {
+            var gba = Synth.Mon3(7, 25, 5, 20); gba[0x29] = (byte)value; Assert.Equal(value, MonCodec.ReadGen3(MonCodec.EncodeGen3(gba), Species)!.Friendship);
+            Synth.Put32(gba, 0x48, 1u << 30); Assert.Null(MonCodec.ReadGen3(MonCodec.EncodeGen3(gba), Species)!.Friendship);
+            foreach (int gen in new[] { 4, 5 })
+            {
+                var ds = Synth.MonDs(gen, 5, 403, 21, 40); ds[0x14] = (byte)value; Assert.Equal(value, MonCodec.ReadDs(MonCodec.EncodeDs(ds), gen, false)!.Friendship);
+                Synth.Put32(ds, 0x38, 1u << 30); Assert.Null(MonCodec.ReadDs(MonCodec.EncodeDs(ds), gen, false)!.Friendship);
+            }
+        }
+    }
+
+    [Fact]
     public void Icone_gba_lit_les_tuiles_et_la_palette_de_la_cartouche()
     {
         string path = Path.GetTempFileName();
