@@ -15,7 +15,7 @@ public static class MoveMenu
 
     /// <summary>Où poser le multiplicateur d'une attaque : bord droit et milieu, en pixels de l'écran du jeu qui porte le menu, avec la taille du texte.</summary>
     public static (double Right, double Middle, double Size) Tag(bool gba, int i) =>
-        gba ? (79 + 79 * (i % 2), 124.5 + 16 * (i / 2), 7) : (Button(i).X + Button(i).W - 3, Button(i).Y + 1, 13);
+        gba ? (79 + 77 * (i % 2), 124.5 + 16 * (i / 2), 7) : (Button(i).X + Button(i).W - 3, Button(i).Y + 1, 13);
     /// <summary>Place d'un bouton sur l'écran tactile : gauche, haut, largeur, hauteur.</summary>
     public static (int X, int Y, int W, int H) Button(int i) => (1 + 128 * (i % 2), 34 + 48 * (i / 2), 125, 43);
 
