@@ -1,16 +1,24 @@
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
+using PokeCoop.Core.Roms;
 
 namespace PokeCoop.Pokemon.Tests;
 
 public class NativeFieldOverlayTests
 {
-    [Theory]
-    [InlineData("BPEE", "f3ae088181bf583e55daf962a92bb46f4f1d07b7")]
-    [InlineData("BPEF", "ca666651374d89ca439007bed54d839eb7bd14d0")]
-    public void Emeraude_masque_pendant_le_verrouillage_des_controles(string code, string sha)
+    /// <summary>Fausse cartouche d'Émeraude sur le disque ; mélangée, son empreinte n'est pas connue.</summary>
+    static RomIdentity Emerald(string code, string name, bool changed = false)
     {
-        var rom = Synth.Rom(GameSystem.GameBoyAdvance, code) with { Sha1 = sha };
+        var bytes = Synth.EmeraldRom(code); if (changed) bytes[Gba.EmeraldRom.ByCode(code)!.LockControls] = 0;
+        Synth.Put32(bytes, 0x120, 0x08000201); var path = Path.Combine(AppContext.BaseDirectory, name); File.WriteAllBytes(path, bytes); return Synth.Rom(GameSystem.GameBoyAdvance, code, path: path);
+    }
+
+    [Theory]
+    [InlineData("BPEE")]
+    [InlineData("BPEF")]
+    public void Emeraude_masque_pendant_le_verrouillage_des_controles(string code)
+    {
+        var rom = Emerald(code, $"menus-{code}.gba");
         var memory = FakeMemory.Gba();
         uint controls = NativeFieldOverlay.EmeraldLock(rom);
 
@@ -20,7 +28,8 @@ public class NativeFieldOverlayTests
         Assert.False(NativeFieldOverlay.EmeraldIsClear(memory, controls));
         Assert.False(NativeFieldOverlay.EmeraldIsClear(FakeMemory.Ds(), controls));
         Assert.Equal(0u, NativeFieldOverlay.EmeraldLock(rom with { Revision = 1 }));
-        Assert.Equal(0u, NativeFieldOverlay.EmeraldLock(rom with { Sha1 = "" }));
+        Assert.Equal(0u, NativeFieldOverlay.EmeraldLock(rom with { GameCode = "BPED" }));
+        Assert.Equal(0u, NativeFieldOverlay.EmeraldLock(Emerald(code, $"menus-autre-{code}.gba", true)));
     }
 
     [Fact]
@@ -58,12 +67,9 @@ public class NativeFieldOverlayTests
         Assert.True(s.InOverworld);
         Assert.True(s.FieldOverlayClear);
 
-        // Émeraude avec SHA non reconnu : pas de détecteur natif -> retombe sur InOverworld
+        // Émeraude reconstruite, aux adresses inconnues : pas de détecteur natif -> retombe sur InOverworld
         var em = Gen3Tracker.Emerald.Known;
         var gba = FakeMemory.Gba();
-        var romBytes = new byte[0x1000]; Synth.Put32(romBytes, 0x120, 0x08000201);
-        var romPath = Path.Combine(AppContext.BaseDirectory, "overlay-test-rom.bin");
-        File.WriteAllBytes(romPath, romBytes);
         const uint sb1 = 0x02010000, sb2 = 0x02018000;
         gba.Set32(em.Sb1Ptr, sb1); gba.Set32(em.Sb2Ptr, sb2); gba.Set(sb2, Synth.Gba("Nico", 8)); gba.Set32(sb2 + 0xA, 0x12345678);
         gba.Set(sb1 + 4, 3, 0); gba.Set(sb1 + 0x234, 1); gba.Set(em.PartyCount, 1); gba.Set(em.Party, MonCodec.EncodeGen3(Synth.Mon3(111, 25, 15, 33)));
@@ -72,10 +78,10 @@ public class NativeFieldOverlayTests
         gba.Set(em.Sprites + 0x3E, 1);
         gba.Set(0x03000F2C, 1); // verrouillé en mémoire
 
-        var unknownEmerald = GameTrackers.Create(gba, Synth.Rom(GameSystem.GameBoyAdvance, "BPEE", path: romPath));
+        var unknownEmerald = GameTrackers.Create(gba, Emerald("BPEE", "overlay-autre.gba", true));
         Assert.True(unknownEmerald.Update(1).FieldOverlayClear);
 
-        var vanillaEmerald = GameTrackers.Create(gba, Synth.Rom(GameSystem.GameBoyAdvance, "BPEE", path: romPath) with { Sha1 = "f3ae088181bf583e55daf962a92bb46f4f1d07b7" });
+        var vanillaEmerald = GameTrackers.Create(gba, Emerald("BPEE", "overlay.gba"));
         Assert.False(vanillaEmerald.Update(1).FieldOverlayClear);
         gba.Set(0x03000F2C, 0);
         Assert.True(vanillaEmerald.Update(2).FieldOverlayClear);

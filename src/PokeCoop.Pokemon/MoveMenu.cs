@@ -1,14 +1,21 @@
 namespace PokeCoop.Pokemon;
 
 /// <summary>
-/// Repère le menu d'attaque de Noir 2 et Blanc 2 sur l'image du jeu, sans toucher à la ROM. Chaque bouton porte la mention « PP », toujours au même endroit ;
-/// elle n'existe sur aucun autre écran de combat. Sa couleur change quand il reste peu de PP : seule sa forme compte.
+/// Repère le menu d'attaque sur l'image du jeu, sans toucher à la ROM. Dans Noir 2 et Blanc 2, chaque bouton porte la mention « PP » ; dans les jeux GBA,
+/// elle est écrite une seule fois, à droite des quatre attaques. Elle est toujours au même endroit et n'existe là sur aucun autre écran de combat.
+/// Sa couleur change quand il reste peu de PP : seule sa forme compte.
 /// </summary>
 public static class MoveMenu
 {
-    public const int Width = 256, Height = 384;
-    /// <summary>Le jeu où la mention a été vérifiée ; ailleurs, on attend de l'avoir vue une fois.</summary>
-    public static bool Known(string gameCode) => gameCode == "IREO";
+    public const int Width = 256, Height = 384, GbaWidth = 240, GbaHeight = 160;
+    /// <summary>Les jeux où la mention a été vérifiée ; ailleurs, on attend de l'avoir vue une fois.</summary>
+    public static bool Known(string gameCode) => gameCode is "IREO" or "BPEE" or "BPEF";
+    /// <summary>Jeux dont le menu est cherché.</summary>
+    public static bool Searched(string gameCode) => gameCode is ['I', 'R', 'E' or 'D', _] or ['B', 'P', 'E' or 'R' or 'G', _] or ['A', 'X', 'V' or 'P', _];
+
+    /// <summary>Où poser le multiplicateur d'une attaque : bord droit et milieu, en pixels de l'écran du jeu qui porte le menu, avec la taille du texte.</summary>
+    public static (double Right, double Middle, double Size) Tag(bool gba, int i) =>
+        gba ? (79 + 79 * (i % 2), 124.5 + 16 * (i / 2), 7) : (Button(i).X + Button(i).W - 3, Button(i).Y + 1, 13);
     /// <summary>Place d'un bouton sur l'écran tactile : gauche, haut, largeur, hauteur.</summary>
     public static (int X, int Y, int W, int H) Button(int i) => (1 + 128 * (i % 2), 34 + 48 * (i / 2), 125, 43);
 
@@ -19,6 +26,18 @@ public static class MoveMenu
         if (width != Width || height != Height || pixels.Length < Width * Height) return 0; int seen = 0;
         for (int i = 0; i < 4; i++) if (Label(pixels, 53 + 128 * (i % 2), 192 + 60 + 48 * (i / 2))) seen |= 1 << i;
         return seen;
+    }
+    static readonly string[] GbaPp = ["###..###..", "#..#.#..#.", "#..#.#..#.", "#..#.#..#.", "#..#.#..#.", "###..###..", "#....#....", "#....#....", "#....#...."];
+    /// <summary>Jeux GBA : le menu d'attaque est à l'écran. Texte foncé ou coloré sur fond clair, avec une ombre grise.</summary>
+    public static bool ReadGba(ReadOnlySpan<int> pixels, int width, int height)
+    {
+        if (width != GbaWidth || height != GbaHeight || pixels.Length < GbaWidth * GbaHeight) return false; int wrong = 0;
+        for (int y = 0; y < GbaPp.Length; y++) for (int x = 0; x < 10; x++)
+        {
+            int c = pixels[(124 + y) * GbaWidth + 168 + x]; bool lit = Math.Min(c >> 16 & 255, Math.Min(c >> 8 & 255, c & 255)) < 180;
+            if (lit != (GbaPp[y][x] == '#') && ++wrong > 2) return false;
+        }
+        return true;
     }
     static bool Label(ReadOnlySpan<int> px, int left, int top)
     {

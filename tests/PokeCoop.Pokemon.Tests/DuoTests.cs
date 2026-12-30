@@ -93,12 +93,7 @@ public class DuoTests
     }
 
     // ---- ROM ----------------------------------------------------------------------------------------------------
-    static byte[] FakeRom()
-    {
-        var r = new byte[0x1000000]; r.AsSpan(0xE3CF64).Fill(0xFF); "BPEF"u8.CopyTo(r.AsSpan(0xAC)); var p = DuoRom.Program("bpef.bin");
-        for (int i = 0; i < BitConverter.ToInt32(p, 8); i++) { var h = p.AsSpan(16 + i * 16); int kind = BitConverter.ToInt32(h), at = (int)(BitConverter.ToUInt32(h[4..]) & 0xFFFFFE); if (kind == 2) h.Slice(12, 4).CopyTo(r.AsSpan(at)); else { Synth.Put16(r, at, 0xB5F0); for (int k = 2; k < 8; k += 2) Synth.Put16(r, at + k, 0x46C0); } }
-        return r;
-    }
+    static byte[] FakeRom(string code = "BPEF") => Synth.EmeraldRom(code);
     [Fact] public void La_rom_du_joueur_n_est_jamais_touchee()
     {
         var r = FakeRom(); var before = (byte[])r.Clone(); var p = DuoRom.Prepare(r)!; Assert.NotNull(p); Assert.Equal(before, r); Assert.NotSame(r, p); int changed = 0; for (int i = 0; i < 0xFF4000; i++) if (r[i] != p[i]) changed++; Assert.InRange(changed, 40, 20 * 8);
@@ -106,7 +101,7 @@ public class DuoTests
     }
     [Fact] public void Une_rom_inattendue_reste_telle_quelle()
     {
-        Assert.Null(DuoRom.Prepare([])); Assert.Null(DuoRom.Prepare(new byte[0x1000000])); var r = FakeRom(); "BPEE"u8.CopyTo(r.AsSpan(0xAC)); Assert.Null(DuoRom.Prepare(r)); r = FakeRom(); r[0xFF5000] = 1; Assert.Null(DuoRom.Prepare(r)); Assert.Null(DuoRom.Quiet(r)); Assert.Null(DuoRom.Prepare(FakeRom()[..0x800000]));
+        Assert.Null(DuoRom.Prepare([])); Assert.Null(DuoRom.Prepare(new byte[0x1000000])); var r = FakeRom(); "BPRE"u8.CopyTo(r.AsSpan(0xAC)); Assert.Null(DuoRom.Prepare(r)); Assert.NotNull(DuoRom.Prepare(FakeRom("BPEE"))); r = FakeRom(); r[0xFF5000] = 1; Assert.Null(DuoRom.Prepare(r)); Assert.Null(DuoRom.Quiet(r)); Assert.Null(DuoRom.Prepare(FakeRom()[..0x800000]));
         var p = DuoRom.Program("bpef.bin"); int at = (int)(BitConverter.ToUInt32(p, 16 + 4) & 0xFFFFFE); r = FakeRom(); r[at + 1] = 0; Assert.Null(DuoRom.Prepare(r)); // code différent au point d'accroche : jeu trop transformé
     }
 }

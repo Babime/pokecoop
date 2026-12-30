@@ -91,6 +91,20 @@ public class MatchupTests
         Assert.Equal(0, MoveMenu.Read(Menu(0xFFFFFF, 0), 512, 768)); Assert.Equal(0, MoveMenu.Read([], 256, 384));
     }
 
+    static int[] GbaMenu(int color, int left = 168)
+    {
+        var px = new int[240 * 160]; Array.Fill(px, 0xFFFBFF); string[] p = ["###", "#..#", "#..#", "#..#", "#..#", "###", "#", "#", "#"];
+        foreach (int x0 in new[] { left, left + 5 }) for (int y = 0; y < 9; y++) for (int x = 0; x < p[y].Length; x++) if (p[y][x] == '#') { px[(125 + y) * 240 + x0 + x + 1] = 0xDEDBDE; }
+        foreach (int x0 in new[] { left, left + 5 }) for (int y = 0; y < 9; y++) for (int x = 0; x < p[y].Length; x++) if (p[y][x] == '#') px[(124 + y) * 240 + x0 + x] = color;
+        return px;
+    }
+    [Fact] public void Le_menu_d_attaque_gba_se_reconnait_a_son_PP()
+    {
+        foreach (int color in new[] { 0x4A494A, 0xFF7100, 0xE60000 }) Assert.True(MoveMenu.ReadGba(GbaMenu(color), 240, 160));
+        Assert.False(MoveMenu.ReadGba(GbaMenu(0x4A494A, 160), 240, 160)); Assert.False(MoveMenu.ReadGba(Enumerable.Repeat(0xFFFFFF, 240 * 160).ToArray(), 240, 160)); Assert.False(MoveMenu.ReadGba(new int[240 * 160], 240, 160));
+        Assert.False(MoveMenu.ReadGba(GbaMenu(0x4A494A), 256, 384)); Assert.False(MoveMenu.ReadGba([], 240, 160));
+    }
+
     static byte[] Sheet(ActiveSheet k, uint pid, int species, int hp, int max, string[] types, params int[] moves)
     {
         var b = new byte[k.Stride]; Synth.Put16(b, 0, species); for (int i = 0; i < moves.Length; i++) Synth.Put16(b, 0xC + i * 2, moves[i]);
