@@ -1,0 +1,62 @@
+#!/bin/sh
+# Lance PokeCoop, le même programme que sous Windows, avec Wine.
+programme=/opt/pokecoop/programme; outil=/opt/pokecoop/randomizer
+base=${XDG_DATA_HOME:-$HOME/.local/share}
+parties=${POKECOOP_DOSSIER:-$base/PokeCoop}   # sauvegardes et réglages : la désinstallation ne les efface pas
+wine=$base/PokeCoop-wine                      # Windows simulé : il peut être supprimé, il se refait au lancement
+
+dire() {
+    echo "PokeCoop : $1" >&2
+    if command -v zenity > /dev/null; then zenity --error --title=PokeCoop --text="$1" 2> /dev/null
+    elif command -v kdialog > /dev/null; then kdialog --title PokeCoop --error "$1" 2> /dev/null
+    elif command -v xmessage > /dev/null; then xmessage "$1"; fi
+}
+
+[ "$(id -u)" != 0 ] || { dire "Lance PokeCoop avec ton compte habituel, sans sudo."; exit 1; }
+if [ -x /usr/lib/wine/wine64 ]; then lanceur=/usr/lib/wine/wine64
+elif command -v wine > /dev/null; then lanceur=wine
+else dire "Wine manque. Installe-le avec : sudo apt install wine"; exit 1; fi
+
+# Sans réglage de langue en UTF-8, Wine perd les accents des noms de fichiers.
+case $(locale charmap 2> /dev/null) in UTF-8) ;; *) unset LC_ALL; export LC_CTYPE=C.UTF-8 ;; esac
+unset WINEARCH WINESERVER WINELOADER WINEDLLPATH
+export WINEPREFIX="$wine" WINEDEBUG="${WINEDEBUG:--all}"
+# Pas de navigateur intégré, ni d'entrées ajoutées par Wine dans le menu des applications.
+export WINEDLLOVERRIDES="mshtml=;winemenubuilder.exe="
+# Le mode rapide de cloudflared (QUIC) ne marche pas sous Wine : demander l'autre tout de suite évite 20 s d'attente.
+export TUNNEL_TRANSPORT_PROTOCOL=http2
+
+mkdir -p "$parties" "$wine" || { dire "Impossible d'écrire dans $base."; exit 1; }
+parties=$(readlink -f "$parties"); export POKECOOP_DATA="Z:$(printf %s "$parties" | tr / '\\')"
+
+# Une seule préparation à la fois, même si l'icône est cliquée deux fois.
+exec 9> "$wine/.pokecoop"; flock 9
+if [ ! -d "$wine/dosdevices" ]; then
+    # Les lecteurs que voient les fenêtres « ouvrir » : c: et z: comme Wine, plus h: pour le dossier personnel.
+    mkdir -p "$wine/drive_c" "$wine/dosdevices"; ln -s ../drive_c "$wine/dosdevices/c:"; ln -s / "$wine/dosdevices/z:"; ln -s "$HOME" "$wine/dosdevices/h:"
+fi
+if [ ! -f "$wine/system.reg" ]; then
+    attente=
+    if command -v zenity > /dev/null; then
+        zenity --progress --pulsate --no-cancel --title=PokeCoop --text="Premier lancement : préparation…" < /dev/null 9>&- > /dev/null 2>&1 &
+        attente=$!
+    fi
+    # Mono (un vieux .NET) ne sert pas : PokeCoop a le sien.
+    # Garder l'écran ici : sans lui, Wine reste sans fenêtres, et PokeCoop ne s'ouvre pas juste après.
+    WINEDLLOVERRIDES="mscoree=;$WINEDLLOVERRIDES" "$lanceur" wineboot -i < /dev/null > /dev/null 2>&1 9>&-
+    [ -z "$attente" ] || kill "$attente" 2> /dev/null
+fi
+if [ "$(cat "$wine/.reglages" 2> /dev/null)" != 1 ]; then
+    # Les flèches, cœurs et étoiles de l'interface viennent d'une police de Windows : en prendre une d'Ubuntu.
+    "$lanceur" reg add 'HKCU\Software\Wine\Fonts\Replacements' /v "Segoe UI Symbol" /d "DejaVu Sans" /f < /dev/null > /dev/null 2>&1 9>&- && echo 1 > "$wine/.reglages"
+fi
+# Le randomizer vient avec le paquet : PokeCoop n'a pas à télécharger celui de Windows.
+composant=$parties/Composants/Randomizer
+if ! cmp -s "$outil/version" "$composant/version"; then
+    rm -rf "$composant.neuf"; mkdir -p "$composant.neuf"
+    if cp -r "$outil/composant/." "$composant.neuf" && rm -rf "$composant" && mv "$composant.neuf" "$composant"; then cp "$outil/version" "$composant/version"
+    else dire "Impossible de préparer le randomizer dans $composant. Le reste de PokeCoop marche."; fi
+fi
+flock -u 9; exec 9>&-
+
+cd "$programme" && exec "$lanceur" PokeCoop.exe

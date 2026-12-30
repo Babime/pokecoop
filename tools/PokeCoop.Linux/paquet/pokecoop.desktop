@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PokeCoop
+Comment=Jouer à ses jeux Pokémon à plusieurs, à distance
+Exec=pokecoop
+Icon=pokecoop
+Terminal=false
+Categories=Game;Emulator;
+Keywords=pokemon;gba;ds;nuzlocke;
+StartupWMClass=pokecoop.exe

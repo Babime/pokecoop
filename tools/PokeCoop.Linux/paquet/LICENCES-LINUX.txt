@@ -1,0 +1,14 @@
+PokeCoop est un logiciel libre sous licence GNU GPL version 3.
+  Code source : https://github.com/Babime/pokecoop (étiquette de la même version)
+  Texte de la licence : /opt/pokecoop/programme/LICENCE.txt
+  Logiciels inclus dans le programme : /opt/pokecoop/programme/LICENCES-TIERCES.txt
+
+LE PAQUET LINUX CONTIENT EN PLUS
+  Universal Pokemon Randomizer FVX 1.6.3    GPL-3.0      https://github.com/upr-fvx/universal-pokemon-randomizer-fvx
+    Code source : https://github.com/upr-fvx/universal-pokemon-randomizer-fvx/tree/vFVX1.6.3
+    Modifié par PokeCoop : une méthode est corrigée pour qu'une même graine donne toujours le même jeu
+    (src/PokeCoop.Randomizer/UprDeterminismFix.cs), et tools/PokeCoop.Linux/randomizer lance l'outil.
+  OpenJDK, le Java fourni avec cet outil    GPL-2.0 avec exception Classpath      https://openjdk.org
+    Licences : /opt/pokecoop/randomizer/java/legal
+
+Wine n'est pas inclus : il vient des dépôts d'Ubuntu.

@@ -1,0 +1,32 @@
+#!/bin/sh
+# Lancé par java.exe (voir java.c) : fait tourner le Java de Linux et rend sa sortie et son code par des fichiers.
+# $1 : dossier d'échange.
+boite=$1; ici=$(dirname "$(readlink -f "$0")")
+# Avance l'identité des objets de Java pour retrouver l'ordre de Windows. Mesuré avec UPR-FVX 1.6.3 et ces arguments :
+# à remesurer avec plusieurs graines si l'un d'eux change (docs/linux.md).
+crans=16
+export LC_ALL=C.UTF-8
+{
+    IFS= read -r dossier
+    set --
+    while IFS= read -r a; do
+        if [ "$a" = -jar ]; then IFS= read -r jar; set -- "$@" "-Dcrans=$crans" -cp "$ici:$jar" Boot; else set -- "$@" "$a"; fi
+    done
+} < "$boite/args"
+cd "$dossier" || exit 1
+"$ici/java/bin/java" "$@" > "$boite/sortie" 2> "$boite/erreurs" < /dev/null &
+java=$!
+# Si java.exe s'arrête avant la fin, son battement s'arrête aussi. On compte des tours et non du temps : une mise en veille n'arrête rien.
+(
+    vu=; calme=0
+    while kill -0 "$java" 2> /dev/null; do
+        sleep 0.25; b=$(cat "$boite/battement" 2> /dev/null)
+        if [ "$b" = "$vu" ]; then calme=$((calme + 1)); else calme=0; vu=$b; fi
+        if [ "$calme" -ge 12 ]; then kill -9 "$java"; sleep 1; rm -rf "$boite"; exit; fi
+    done
+) &
+wait "$java"; code=$?
+[ -d "$boite" ] || exit 0
+echo "$code" > "$boite/code.neuf" && mv "$boite/code.neuf" "$boite/code"
+# java.exe efface le dossier dès qu'il a lu le code. S'il n'est plus là pour le faire, c'est à nous.
+sleep 5; rm -rf "$boite"

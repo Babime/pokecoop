@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Volontairement absent de PokeCoop.sln : la fabrication de la version Windows ne dépend pas de ce projet. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PokeCoop.Randomizer\PokeCoop.Randomizer.csproj" />
+  </ItemGroup>
+</Project>
