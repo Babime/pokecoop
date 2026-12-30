@@ -10,7 +10,8 @@ u8 gBattleScripting[40], battle[200], *gBattleStruct = battle;
 u8 gPlayerParty[6][100], gBattleBufferA[4][512], save[0x3D88], *gSaveBlock1Ptr = save;
 u8 gPartyMenu[20];
 s32 gBattleMoveDamage;
-u16 gExpShareExp, gSpecialVar_ItemId;
+u16 gExpShareExp, gSpecialVar_ItemId, gPartnerTrainerId;
+const u32 gBattleScriptingCommandsTable[0x40] = { 0 };
 const u8 gSpeciesInfo[412][28] = { {0} };
 const u32 gExperienceTables[8][101] = { [0] = { [13] = 1000, [14] = 1200 } };
 
@@ -18,7 +19,7 @@ static u32 mons[6][64], awarded[6], calls[6];
 static u8 sent, finished;
 static u16 base, heldPart, itemConsumed;
 
-u32 GetMonData(u8 *mon, int field, void *result)
+u32 GetMonData3(u8 *mon, int field, void *result)
 {
     assert(result == NULL && field >= 0 && field < 64);
     return mons[(mon - &gPlayerParty[0][0]) / 100][field];

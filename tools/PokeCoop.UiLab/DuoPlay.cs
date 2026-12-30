@@ -41,7 +41,7 @@ static class DuoPlay
         h.FrameDone += Frame; h.Input = () =>
         {
             f++; bool fight = cb2 == 0x08038420; if (phase == DuoPhase.Free && !fight) return seen && !ready && f % 16 < 4 ? new(PadButtons.B) : default;
-            if (f % 12 == 0) { int r = rnd.Next(100); key = cb2 == 0x081AFDEC ? r < 40 ? PadButtons.A : r < 58 ? PadButtons.Down : r < 72 ? PadButtons.Right : PadButtons.B : !fight && r < 50 ? PadButtons.B : r < 70 ? PadButtons.A : r < 73 ? PadButtons.B : r < 77 ? PadButtons.Down : r < 81 ? PadButtons.Right : r < 91 ? PadButtons.Up : PadButtons.Left; } return f % 12 < 4 ? new(key) : default;
+            if (f % 12 == 0) { int r = rnd.Next(100); key = cb2 == DuoLab.PartyMenu ? r < 40 ? PadButtons.A : r < 58 ? PadButtons.Down : r < 72 ? PadButtons.Right : PadButtons.B : !fight && r < 50 ? PadButtons.B : r < 70 ? PadButtons.A : r < 73 ? PadButtons.B : r < 77 ? PadButtons.Down : r < 81 ? PadButtons.Right : r < 91 ? PadButtons.Up : PadButtons.Left; } return f % 12 < 4 ? new(key) : default;
         };
         var limit = Environment.TickCount64 + seconds * 1000L; int k = 0; while (quiet < 60 && Environment.TickCount64 < limit) { await Task.Delay(250); if (seen && phase == DuoPhase.Battle && !slotTried) { slotTried = true; h.Speed = 4; slot = await h.SaveSlot(7) | await h.LoadSlot(7); } if (seen && phase == DuoPhase.Battle && ++k % 24 == 4) shot?.Invoke($"combat{k / 24:D2}"); }
         h.Speed = 1; h.FrameDone -= Frame; h.Input = old; var after = await h.Do(Look); int won = await h.Do(c => (int)c.U8(DuoMailbox.At + 15)); string me = AppState.Settings.PlayerName; var bad = new List<string>();

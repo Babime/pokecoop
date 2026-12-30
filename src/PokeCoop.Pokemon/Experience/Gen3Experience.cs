@@ -1,86 +1,51 @@
 using System.Buffers.Binary;
 using System.Numerics;
-using System.Security.Cryptography;
 using PokeCoop.Core.Emulation;
+using PokeCoop.Pokemon.Gba;
 
 namespace PokeCoop.Pokemon.Experience;
 
-/// <summary>Battle experience in the original English Emerald cartridge (BPEE v0).</summary>
+/// <summary>Battle experience in English and French Emerald (BPEE and BPEF v0), randomized or not. Program: tools/experience-gba.</summary>
 public sealed class Gen3Experience : IGameExperience
 {
     const uint Mailbox = 0x0203FFEC, BattleType = 0x02022FEC, Buffer = 0x02023064;
     const uint ControllerFlags = 0x02024068, ExpState = 0x02024490, Party = 0x020244EC;
     const uint Main = 0x030022C0, SaveBlock1 = 0x03005D8C, Tasks = 0x03005E00, ItemCallback = 0x03006328;
-    const uint Partner = 1u << 22, Link = (1u << 1) | (1u << 25);
-    const int GrowthTable = 0x31F72C, SpeciesTable = 0x3203CC, SpeciesCount = 412;
-    const int Place = 0xFF8000, Dispatch = 0x31BD10 + 0x23 * 4, CandyUse = 0x0FDF2C, CandyUseSize = 0x1C;
-    const uint Original = 0x0804A32D, CandyOriginal = 0x081B7405, ProgramMagic = 0x31505850;
-    const int Size = 0x1000000, TaskSize = 40;
-    const string ExpectedSha1 = "F3AE088181BF583E55DAF962A92BB46F4F1D07B7";
+    const uint PartnerId = 0x02038BCE; const ushort PartnerPlayer = 0xC03;                  // tools/duo-gba/duo.c, ALLY_ID
+    const uint Partner = 1u << 22, Link = (1u << 1) | (1u << 25), ProgramMagic = 0x32505850;
+    const int SpeciesCount = 412, TaskSize = 40;
+    internal const uint Place = 0x08FF8000; internal const int Room = 0x2000;
     public const string GameName = "Pokémon Émeraude";
-    public const string Revision = "Pokémon Émeraude (USA/Europe, BPEE v0)";
-    // Included in the synchronized-state handshake when the same inert patch is loaded there.
-    public const string StateRevision = "/xp1";
+    public const string Revision = "Pokémon Émeraude (française, randomisée ou non, ou anglaise d'origine)";
+    // A synchronized game keeps the program out of the way: every player runs the untouched cartridge code.
+    public const string StateRevision = "";
     string IGameExperience.GameName => GameName;
     string IGameExperience.StateRevision => StateRevision;
     int IGameExperience.ReadBadges(IGameMemory memory) => Badges(memory);
     void IGameExperience.Silence(IGameMemory memory) => Apply(memory, 0, 0);
 
     readonly byte[] _curves, _species;
-    readonly uint _candyHook;
+    readonly uint _candy;
 
-    internal Gen3Experience(ReadOnlySpan<byte> rom, uint candyHook)
+    internal Gen3Experience(ReadOnlySpan<byte> rom, EmeraldRom.Edition edition)
     {
-        _curves = rom.Slice(GrowthTable, 8 * 101 * 4).ToArray();
-        _species = rom.Slice(SpeciesTable, SpeciesCount * 28).ToArray();
-        _candyHook = candyHook;
+        _curves = rom.Slice(edition.Growth, 8 * 101 * 4).ToArray();
+        _species = rom.Slice(edition.Species, SpeciesCount * 28).ToArray();
+        _candy = edition.RareCandy;
     }
 
     public static bool ValidShare(int share) => share is 0 or >= 50 and <= 100;
     public static int NormalizeShare(int share) => ValidShare(share) ? share : 0;
 
-    public static byte[]? Prepare(byte[] rom, out Gen3Experience? experience)
+    /// <summary>Null when the game is another one, or was changed too much for its experience routines to be recognized.</summary>
+    public static byte[]? Prepare(byte[] rom, bool active, out Gen3Experience? experience)
     {
         experience = null;
-        if (rom.Length != Size || rom[0xBC] != 0 || !rom.AsSpan(0xAC, 4).SequenceEqual("BPEE"u8) ||
-            Convert.ToHexString(SHA1.HashData(rom)) != ExpectedSha1)
+        if (EmeraldRom.Of(rom) is not { } edition)
             return null;
-
-        using var resource = typeof(Gen3Experience).Assembly.GetManifestResourceStream("experience.bpee.bin")
-            ?? throw new InvalidOperationException("Programme d'expérience GBA manquant.");
-        var program = new byte[resource.Length];
-        resource.ReadExactly(program);
-        var patched = Install(rom, program);
+        var patched = GbaProgram.Install(rom, GbaProgram.Load($"experience.{edition.Code.ToLowerInvariant()}.bin"), Place, Room, ProgramMagic, active);
         if (patched != null)
-            experience = new Gen3Experience(rom, R32(program.AsSpan(8)));
-        return patched;
-    }
-
-    internal static byte[]? Install(byte[] rom, ReadOnlySpan<byte> program)
-    {
-        if (rom.Length != Size || program.Length < 16 || program.Length > Size - Place || R32(program) != ProgramMagic ||
-            R32(rom.AsSpan(Dispatch)) != Original || rom.AsSpan(Place).ContainsAnyExcept((byte)0xFF))
-            return null;
-        uint experience = R32(program[4..]), candy = R32(program[8..]);
-        uint end = 0x08000000 + Place + (uint)program.Length;
-        bool IsEntry(uint entry) => (entry & 1) != 0 && entry >= 0x08000000 + Place + 12 && entry < end;
-        if (!IsEntry(experience) || !IsEntry(candy) || experience == candy)
-            return null;
-        int candyLiteral = -1;
-        for (int offset = CandyUse; offset < CandyUse + CandyUseSize; offset += 4)
-        {
-            if (R32(rom.AsSpan(offset)) != CandyOriginal)
-                continue;
-            if (candyLiteral >= 0)
-                return null;
-            candyLiteral = offset;
-        }
-        if (candyLiteral < 0)
-            return null;
-        var patched = (byte[])rom.Clone();
-        program.CopyTo(patched.AsSpan(Place));
-        BinaryPrimitives.WriteUInt32LittleEndian(patched.AsSpan(Dispatch), experience);
-        BinaryPrimitives.WriteUInt32LittleEndian(patched.AsSpan(candyLiteral), candy);
+            experience = new Gen3Experience(rom, edition);
         return patched;
     }
 
@@ -104,10 +69,10 @@ public sealed class Gen3Experience : IGameExperience
             return false;
         if (!mapped)
             return false;
-        if (cap != 0 && memory.U32(ItemCallback) == CandyOriginal)
+        if (memory.U32(ItemCallback) is >= Place and < Place + Room)
         {
-            // A quick state from before the patch may already be in the candy party menu.
-            BinaryPrimitives.WriteUInt32LittleEndian(config, _candyHook);
+            // Versions before 0.6.0 stored their own function here: a quick state taken in the party menu may still hold it.
+            BinaryPrimitives.WriteUInt32LittleEndian(config, _candy);
             memory.Write(ItemCallback, config);
         }
         if (cap != 0 && (memory.U8(Main + 0x439) & 2) != 0 && (memory.U32(BattleType) & Link) == 0)
@@ -119,7 +84,7 @@ public sealed class Gen3Experience : IGameExperience
     {
         // An older quick state, or a lower room cap, can leave an award beyond the script hook.
         // Clamp the queued controller argument and pending animation tasks, never the party data.
-        int slots = (memory.U32(BattleType) & Partner) != 0 ? 3 : 6;
+        int slots = (memory.U32(BattleType) & Partner) != 0 && memory.U16(PartnerId) != PartnerPlayer ? 3 : 6;
         if (memory.U8(ExpState) == 4)
         {
             uint flags = memory.U32(ControllerFlags);

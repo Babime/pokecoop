@@ -19,16 +19,22 @@ public class DuoTests
     static byte[][] Good() =>
     [
         Message(DuoType.Order, [0x10, 0, 200, 0]), Message(DuoType.Order, [0x0F, 33, 0, 0]), Message(DuoType.Exp, new byte[356]), Message(DuoType.End, [1, 1]), Message(DuoType.Choice, [1, 0x12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-        Message(DuoType.ExpDone, Join(Mon(1), Mon(2), new byte[100], new byte[88])), Message(DuoType.Ask, new byte[8]), Message(DuoType.Accept, Join(new byte[28], Mon(1), new byte[200])), Message(DuoType.Refuse, []), Message(DuoType.Cancel, []), Message(DuoType.Start, StartBody()),
+        Message(DuoType.ExpDone, Join(Mon(1), Mon(2), new byte[100], new byte[88])), Message(DuoType.Ask, new byte[8]), Message(DuoType.Accept, Join(new byte[28], Mon(1), new byte[200])), Message(DuoType.Refuse, []), Message(DuoType.Cancel, []), Message(DuoType.Fight, new byte[356]), Message(DuoType.Item, Join([5, 5, 0, 0], Mon(1), new byte[88])), Message(DuoType.Start, StartBody()),
     ];
 
+    [Fact] public void Un_objet_ne_change_qu_un_Pokemon_entier()
+    {
+        bool Ok(byte place, byte mist, byte[] mon, Action<byte[]>? change = null) { var fighter = new byte[88]; change?.Invoke(fighter); return DuoGame.WellFormed(Message(DuoType.Item, Join([place, mist, 0, 0], mon, fighter))); }
+        Assert.True(Ok(0, 0, Mon(5), f => f[0x18] = 12)); Assert.False(Ok(6, 0, Mon(5))); Assert.False(Ok(0, 6, Mon(5))); Assert.False(Ok(0, 0, new byte[100])); Assert.False(Ok(0, 0, Mon(5), f => f[0x1F] = 13));
+        Assert.False(DuoGame.WellFormed(Message(DuoType.Fight, [.. new byte[352], 6, 0, 0, 0]))); Assert.False(DuoGame.WellFormed(Message(DuoType.Fight, new byte[352])));
+    }
     [Fact] public void Les_messages_du_jeu_passent() { foreach (var m in Good()) Assert.True(DuoGame.WellFormed(m), ((DuoType)m[0]).ToString()); }
     [Fact] public void Taille_type_et_place_inattendus_sont_refuses()
     {
         foreach (var m in Good())
         {
             for (int n = 0; n < m.Length; n += Math.Max(1, m.Length / 40)) Assert.False(DuoGame.WellFormed(m.AsSpan(0, n)));
-            Assert.False(DuoGame.WellFormed([.. m, 0])); var x = (byte[])m.Clone(); x[2] = 4; Assert.False(DuoGame.WellFormed(x)); x = (byte[])m.Clone(); x[3] = 16; Assert.False(DuoGame.WellFormed(x)); x = (byte[])m.Clone(); x[0] = 11; Assert.False(DuoGame.WellFormed(x)); x[0] = 0; Assert.False(DuoGame.WellFormed(x));
+            Assert.False(DuoGame.WellFormed([.. m, 0])); var x = (byte[])m.Clone(); x[2] = 4; Assert.False(DuoGame.WellFormed(x)); x = (byte[])m.Clone(); x[3] = 16; Assert.False(DuoGame.WellFormed(x)); x = (byte[])m.Clone(); x[0] = 13; Assert.False(DuoGame.WellFormed(x)); x[0] = 0; Assert.False(DuoGame.WellFormed(x));
         }
         Assert.False(DuoGame.WellFormed(Message(DuoType.Order, new byte[0x201])));
     }
@@ -53,7 +59,7 @@ public class DuoTests
         m.Set32(Box, 0x314F5544); Assert.True(g.Present(m)); m.Set(Box + 14, 1); void At(DuoPhase p, DuoRole r) => m.Set(Box + 4, (byte)p, (byte)r); DuoCheck C(DuoType t) => g.Check(m, Good().First(x => x[0] == (byte)t));
         At(DuoPhase.Free, DuoRole.None); foreach (var t in new[] { DuoType.Order, DuoType.Exp, DuoType.End, DuoType.Choice, DuoType.ExpDone, DuoType.Accept, DuoType.Refuse, DuoType.Start }) Assert.Equal(DuoCheck.Ignore, C(t)); Assert.Equal((DuoCheck.Ask, DuoCheck.Cancel), (C(DuoType.Ask), C(DuoType.Cancel)));
         At(DuoPhase.Asking, DuoRole.Lead); Assert.Equal((DuoCheck.Good, DuoCheck.Good, DuoCheck.Ignore, DuoCheck.Ignore), (C(DuoType.Accept), C(DuoType.Refuse), C(DuoType.Start), C(DuoType.Order)));
-        At(DuoPhase.Battle, DuoRole.Lead); Assert.Equal((DuoCheck.Good, DuoCheck.Good, DuoCheck.Ignore, DuoCheck.Ignore), (C(DuoType.Choice), C(DuoType.ExpDone), C(DuoType.Order), C(DuoType.End)));
+        At(DuoPhase.Battle, DuoRole.Lead); Assert.Equal((DuoCheck.Good, DuoCheck.Good, DuoCheck.Ignore, DuoCheck.Ignore), (C(DuoType.Choice), C(DuoType.ExpDone), C(DuoType.Order), C(DuoType.End))); Assert.Equal((DuoCheck.Good, DuoCheck.Ignore), (C(DuoType.Item), C(DuoType.Fight)));
         At(DuoPhase.Joining, DuoRole.None); Assert.Equal((DuoCheck.Good, DuoCheck.Good), (C(DuoType.Start), C(DuoType.Order))); At(DuoPhase.Battle, DuoRole.Guest); Assert.Equal((DuoCheck.Good, DuoCheck.Good, DuoCheck.Good, DuoCheck.Ignore, DuoCheck.Ignore), (C(DuoType.Order), C(DuoType.Exp), C(DuoType.End), C(DuoType.Choice), C(DuoType.Start)));
         m.Set(Box + 14, 2); Assert.Equal(DuoCheck.Ignore, C(DuoType.Order)); Assert.Equal(DuoCheck.Bad, g.Check(m, [1, 2, 3])); var no = g.Refusal(Message(DuoType.Ask, new byte[8], battle: 7)); Assert.True(DuoGame.WellFormed(no)); Assert.Equal((byte)7, no[1]);
     }
@@ -93,12 +99,7 @@ public class DuoTests
     }
 
     // ---- ROM ----------------------------------------------------------------------------------------------------
-    static byte[] FakeRom()
-    {
-        var r = new byte[0x1000000]; r.AsSpan(0xE3CF64).Fill(0xFF); "BPEF"u8.CopyTo(r.AsSpan(0xAC)); var p = DuoRom.Program("bpef.bin");
-        for (int i = 0; i < BitConverter.ToInt32(p, 8); i++) { var h = p.AsSpan(16 + i * 16); int kind = BitConverter.ToInt32(h), at = (int)(BitConverter.ToUInt32(h[4..]) & 0xFFFFFE); if (kind == 2) h.Slice(12, 4).CopyTo(r.AsSpan(at)); else { Synth.Put16(r, at, 0xB5F0); for (int k = 2; k < 8; k += 2) Synth.Put16(r, at + k, 0x46C0); } }
-        return r;
-    }
+    static byte[] FakeRom(string code = "BPEF") => Synth.EmeraldRom(code);
     [Fact] public void La_rom_du_joueur_n_est_jamais_touchee()
     {
         var r = FakeRom(); var before = (byte[])r.Clone(); var p = DuoRom.Prepare(r)!; Assert.NotNull(p); Assert.Equal(before, r); Assert.NotSame(r, p); int changed = 0; for (int i = 0; i < 0xFF4000; i++) if (r[i] != p[i]) changed++; Assert.InRange(changed, 40, 20 * 8);
@@ -106,7 +107,7 @@ public class DuoTests
     }
     [Fact] public void Une_rom_inattendue_reste_telle_quelle()
     {
-        Assert.Null(DuoRom.Prepare([])); Assert.Null(DuoRom.Prepare(new byte[0x1000000])); var r = FakeRom(); "BPEE"u8.CopyTo(r.AsSpan(0xAC)); Assert.Null(DuoRom.Prepare(r)); r = FakeRom(); r[0xFF5000] = 1; Assert.Null(DuoRom.Prepare(r)); Assert.Null(DuoRom.Quiet(r)); Assert.Null(DuoRom.Prepare(FakeRom()[..0x800000]));
+        Assert.Null(DuoRom.Prepare([])); Assert.Null(DuoRom.Prepare(new byte[0x1000000])); var r = FakeRom(); "BPRE"u8.CopyTo(r.AsSpan(0xAC)); Assert.Null(DuoRom.Prepare(r)); Assert.NotNull(DuoRom.Prepare(FakeRom("BPEE"))); r = FakeRom(); r[0xFF5000] = 1; Assert.Null(DuoRom.Prepare(r)); Assert.Null(DuoRom.Quiet(r)); Assert.Null(DuoRom.Prepare(FakeRom()[..0x800000]));
         var p = DuoRom.Program("bpef.bin"); int at = (int)(BitConverter.ToUInt32(p, 16 + 4) & 0xFFFFFE); r = FakeRom(); r[at + 1] = 0; Assert.Null(DuoRom.Prepare(r)); // code différent au point d'accroche : jeu trop transformé
     }
 }

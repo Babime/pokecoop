@@ -10,7 +10,7 @@ enum {
     MON_EGG = 45, MON_LEVEL = 56, MON_HP = 57,
     STATE = 0x1C, RECIPIENT = 0x10, SENT_IN = 0x53,
     TRAINER = 1 << 3, PARTNER = 1 << 22, LINK = (1 << 1) | (1 << 25),
-    PRINT_STRING = 16, EXP_MESSAGE = 13, EXP_NUMBER = 56
+    PARTNER_PLAYER = 0xC03, PRINT_STRING = 16, EXP_MESSAGE = 13, EXP_NUMBER = 56
 };
 
 extern volatile u32 settings;
@@ -20,18 +20,26 @@ extern u8 gBattleScripting[], *gBattleStruct, gPlayerParty[PARTY_SIZE][MON_SIZE]
 extern u8 gBattleBufferA[4][512], *gSaveBlock1Ptr;
 extern s32 gBattleMoveDamage;
 extern u16 gExpShareExp;
-extern u16 gSpecialVar_ItemId;
+extern u16 gSpecialVar_ItemId, gPartnerTrainerId;
 extern u8 gPartyMenu[];
 extern const u8 gSpeciesInfo[SPECIES_COUNT][28];
 extern const u32 gExperienceTables[8][101];
 extern void Cmd_getexp(void);
-extern u32 GetMonData(u8 *mon, int field, void *result);
+extern u32 GetMonData3(u8 *mon, int field, void *result);
 extern u8 IsTradedMon(u8 *mon);
 extern u8 GetItemHoldEffect(u16 item);
 typedef void (*Task)(u8);
 extern void ItemUseCB_RareCandy(u8 task, Task next);
 
-static u32 Field(u8 *mon, int field) { return GetMonData(mon, field, (void *)0); }
+/* PokeCoop writes the displaced first instructions of the detoured function here. */
+__attribute__((section(".slots"), aligned(4), used)) static const u32 slot_candy[10] = { 0 };
+#ifdef __arm__
+#define NATIVE_CANDY ((void (*)(u8, Task))((u32)slot_candy | 1))
+#else
+#define NATIVE_CANDY ItemUseCB_RareCandy /* tests/experience-gba/native.c */
+#endif
+
+static u32 Field(u8 *mon, int field) { return GetMonData3(mon, field, (void *)0); }
 
 static u32 Limit(u8 *mon, u32 species, u32 level, u32 cap, u32 amount)
 {
@@ -113,7 +121,8 @@ void AwardExperience(void)
     }
 
     u8 slot = gBattleStruct[RECIPIENT];
-    if (slot >= ((gBattleTypeFlags & PARTNER) ? 3 : PARTY_SIZE))
+    /* In a two-player battle, tools/duo-gba has already skipped the other player's slots. */
+    if (slot >= ((gBattleTypeFlags & PARTNER) && gPartnerTrainerId != PARTNER_PLAYER ? 3 : PARTY_SIZE))
     {
         Cmd_getexp();
         return;
@@ -173,21 +182,27 @@ void UseRareCandy(u8 task, Task next)
     if ((config >> 16) != 0x5850 || !cap || cap > MAX_LEVEL || slot >= PARTY_SIZE ||
         Field(gPlayerParty[slot], MON_LEVEL) < cap)
     {
-        ItemUseCB_RareCandy(task, next);
+        NATIVE_CANDY(task, next);
         return;
     }
 
     /* ITEM_NONE makes the native item effect report failure without consuming the candy. */
     u16 item = gSpecialVar_ItemId;
     gSpecialVar_ItemId = 0;
-    ItemUseCB_RareCandy(task, next);
+    NATIVE_CANDY(task, next);
     gSpecialVar_ItemId = item;
 }
 
-__attribute__((section(".entry"), used))
-const struct
+/* Read by PokeCoop, which installs the hooks. Same table as tools/duo-gba. */
+typedef struct { u32 kind; const void *at, *to, *back; } Hook;
+extern const u32 gBattleScriptingCommandsTable[];
+
+__attribute__((section(".table"), used))
+const struct { u32 magic, version, count; volatile u32 *mailbox; Hook hooks[2]; } gTable =
 {
-    u32 magic;
-    void (*experience)(void);
-    void (*candy)(u8, Task);
-} hooks = { 0x31505850, AwardExperience, UseRareCandy };
+    0x32505850, 2, 2, &settings,
+    {
+        { 2, &gBattleScriptingCommandsTable[0x23], AwardExperience, Cmd_getexp },
+        { 0, ItemUseCB_RareCandy, UseRareCandy, slot_candy },
+    }
+};

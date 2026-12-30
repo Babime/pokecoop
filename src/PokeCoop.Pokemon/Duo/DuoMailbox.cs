@@ -4,7 +4,7 @@ using PokeCoop.Core.Pokemon;
 namespace PokeCoop.Pokemon.Duo;
 
 public enum DuoRole : byte { None, Lead, Guest }
-public enum DuoType : byte { Order = 1, Exp, End, Choice, ExpDone, Ask, Accept, Refuse, Start, Cancel }
+public enum DuoType : byte { Order = 1, Exp, End, Choice, ExpDone, Ask, Accept, Refuse, Start, Cancel, Fight, Item }
 [Flags] public enum DuoAllow : byte { None = 0, Trainers = 1, Leaders = 2, PartnerNear = 8 }
 
 /// <summary>Boîte aux lettres du programme ajouté au jeu. Mêmes positions que la structure « Duo » de tools/duo-gba/duo.c.</summary>

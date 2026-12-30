@@ -93,7 +93,7 @@ static class Program
                 Console.WriteLine($"[{AppState.Settings.PlayerName}] duo {v} : partenaire {du.Partner} invité {du.Invited} question {du.Question} réglages {du.Rules}"); break;
             case "dump": await W.Play!.Session.Host.Do(c => { File.WriteAllBytes(Path.Combine(dir, v + ".bin"), c.Bytes(0x02000000, 0x400000)!); return 0; }); break; // mémoire DS
             case "placed": Console.WriteLine($"[{AppState.Settings.PlayerName}] programme DS {(await W.Play!.Session.Host.Do(c => PokeCoop.Pokemon.Duo.DuoRam.Placed(c)) ? "posé" : "absent")}"); break;
-            case "trainer": var tr2 = v.Split(' ').Select(int.Parse).ToArray(); await W.Play!.Session.Host.Do(c => { DuoLab.Trainer(c, tr2[0], tr2.Length > 1 ? tr2[1] : 0, 0); return 0; }); break;
+            case "trainer": DuoLab.English = W.Play!.Session.Game.GameCode == "BPEE"; var tr2 = v.Split(' ').Select(int.Parse).ToArray(); await W.Play!.Session.Host.Do(c => { DuoLab.Trainer(c, tr2[0], tr2.Length > 1 ? tr2[1] : 0, 0); return 0; }); break;
             case "warp": var wp = v.Split(' ').Select(int.Parse).ToArray(); await W.Play!.Session.Host.Do(c => { DuoLab.Warp(c, wp[0], wp[1], wp[2], wp[3]); return 0; }); break;
             case "hp": await W.Play!.Session.Host.Do(c => { for (uint i = 0; i < 6; i++) c.Write(0x020244EC + i * 100 + 0x56, BitConverter.GetBytes((ushort)(v == "seul" ? i == 0 ? 1 : 0 : int.Parse(v)))); return 0; }); break;
             case "backups": foreach (var bf in Directory.GetFiles(AppState.DataDir, "*", SearchOption.AllDirectories).Where(x => !x.Contains("cores"))) Console.WriteLine($"  {Path.GetRelativePath(AppState.DataDir, bf)} {new FileInfo(bf).Length}"); break;

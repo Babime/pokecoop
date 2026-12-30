@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Roms;
+using PokeCoop.Pokemon.Gba;
 
 namespace PokeCoop.Pokemon;
 
@@ -13,12 +14,11 @@ internal static class NativeFieldOverlay
     /// <summary>Noir 2 anglais rév. 0, randomisé ou non : le randomizer garde ces adresses, et le Repousse vérifie le code avant d'y toucher.</summary>
     internal static bool IsBlack2(RomIdentity rom) => rom is { System: GameSystem.NintendoDS, GameCode: "IREO", Revision: 0 };
 
-    internal static uint EmeraldLock(RomIdentity rom) =>
-        Matches(rom, GameSystem.GameBoyAdvance, "BPEE", "f3ae088181bf583e55daf962a92bb46f4f1d07b7") ||
-        Matches(rom, GameSystem.GameBoyAdvance, "BPEF", "ca666651374d89ca439007bed54d839eb7bd14d0") ? EmeraldControls : 0;
+    /// <summary>Émeraude française, randomisée ou non : l'adresse est relue dans le code du jeu. L'anglaise d'origine est reconnue à son empreinte.</summary>
+    internal static uint EmeraldLock(RomIdentity rom) => EmeraldRom.Is(rom) || IsOriginalEnglish(rom) ? EmeraldControls : 0;
 
-    static bool Matches(RomIdentity rom, GameSystem system, string code, string sha) =>
-        rom.System == system && rom.GameCode == code && rom.Revision == 0 && string.Equals(rom.Sha1, sha, StringComparison.OrdinalIgnoreCase);
+    static bool IsOriginalEnglish(RomIdentity rom) => rom is { System: GameSystem.GameBoyAdvance, GameCode: "BPEE", Revision: 0 } &&
+        string.Equals(rom.Sha1, "f3ae088181bf583e55daf962a92bb46f4f1d07b7", StringComparison.OrdinalIgnoreCase);
 
     internal static bool EmeraldIsClear(IGameMemory memory, uint controls)
     {

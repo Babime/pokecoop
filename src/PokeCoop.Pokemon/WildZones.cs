@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using PKHeX.Core;
+using PokeCoop.Pokemon.Gba;
 namespace PokeCoop.Pokemon;
 
 /// <param name="Rate">Chance en %, la plus haute si elle dépend de l'étage ou de la saison ; 0 si elle n'est pas connue.</param>
@@ -12,7 +13,7 @@ public sealed record WildGroup(string Method, IReadOnlyList<WildMon> Mons);
 public sealed record WildZone(IReadOnlyList<WildGroup> Groups, bool Exact);
 
 /// <summary>
-/// Pokémon sauvages d'un lieu. Génération 5 : lus dans la ROM, mélangée ou non. Générations 3 et 4 : journal du randomizer pour un jeu mélangé, tables de PKHeX pour les autres.
+/// Pokémon sauvages d'un lieu. Génération 5 et Émeraude française : lus dans la ROM, mélangée ou non. Autres jeux des générations 3 et 4 : journal du randomizer pour un jeu mélangé, tables de PKHeX pour les autres.
 /// </summary>
 public static class WildZones
 {
@@ -25,6 +26,7 @@ public static class WildZones
         if (gameCode.Length < 3 || place.Length == 0) return null; string game = gameCode[..3];
         if (game is "IRB" or "IRA" or "IRE" or "IRD") return Zone(5, game is "IRE" or "IRD") is >= 0 and var id ? ReadGen5(romPath, id, game is "IRE" or "IRD") : null;
         if (!Tables.TryGetValue(game, out var t)) return null;
+        if (game == "BPE" && Zone(3, true) is >= 0 and var here && ReadEmerald(romPath, here) is { } read) return read;
         if (mixed) return File.Exists(romPath + ".log") ? FromLog(File.ReadLines(romPath + ".log"), t.Gen, place) : null;
         return Zone(t.Gen, true) is >= 0 and var zone ? FromTables(t.Class, t.Field, zone) : null;
     }
@@ -59,13 +61,63 @@ public static class WildZones
                 }
                 lists.Add((f, wild[f].Count >= 4 * Size ? s : -1, l));
             }
-            return new WildGroup(m.Name, [.. lists.SelectMany(l => l.Mons.Keys).Distinct().Select(dex =>
-            {
-                var here = lists.Where(l => l.Mons.ContainsKey(dex)).ToList(); int best = here.Max(l => l.Mons[dex].Rate); var seasons = here.Select(l => l.Season).Distinct().Order().ToArray();
-                return new WildMon(dex, GameData.Species(dex), here.Min(l => l.Mons[dex].Min), here.Max(l => l.Mons[dex].Max), best, lists.Any(l => !l.Mons.TryGetValue(dex, out var x) || x.Rate != best),
-                    seasons.Contains(-1) || seasons.Length == 4 ? "" : string.Join(", ", seasons.Select(s => SeasonNames[s])));
-            }).OrderByDescending(x => x.Rate)]);
+            return Merge(m.Name, lists);
         }), true);
+    }
+    /// <summary>Un seul tableau pour tous les étages d'un lieu : niveaux réunis, plus haute chance retenue.</summary>
+    /// <param name="lists">Une liste par étage et par saison (-1 : toute l'année).</param>
+    static WildGroup Merge(string name, List<(int File, int Season, Dictionary<ushort, (int Min, int Max, int Rate)> Mons)> lists) => new(name, [.. lists.SelectMany(l => l.Mons.Keys).Distinct().Select(dex =>
+    {
+        var here = lists.Where(l => l.Mons.ContainsKey(dex)).ToList(); int best = here.Max(l => l.Mons[dex].Rate); var seasons = here.Select(l => l.Season).Distinct().Order().ToArray();
+        return new WildMon(dex, GameData.Species(dex), here.Min(l => l.Mons[dex].Min), here.Max(l => l.Mons[dex].Max), best, lists.Any(l => !l.Mons.TryGetValue(dex, out var x) || x.Rate != best),
+            seasons.Contains(-1) || seasons.Length == 4 ? "" : string.Join(", ", seasons.Select(s => SeasonNames[s])));
+    }).OrderByDescending(x => x.Rate)]);
+
+    // ---- Émeraude : une fiche par carte, avec un pointeur par méthode ------------------------------------------
+    /// <summary>Place du pointeur dans la fiche, première case et chances. Les trois cannes se partagent la même liste.</summary>
+    static readonly (string Name, int Pointer, int First, int[] Chances)[] Methods3 =
+    [
+        ("Hautes herbes et grottes", 4, 0, Grass), ("Surf", 8, 0, Water), ("Éclate-Roc", 12, 0, Water), ("Canne", 16, 0, [70, 30]), ("Super Canne", 16, 2, [60, 20, 20]), ("Méga Canne", 16, 5, [40, 40, 15, 4, 1]),
+    ];
+    static WildZone? ReadEmerald(string romPath, int zone)
+    {
+        using var rom = new RomImage(romPath); return rom.Length == EmeraldRom.Size && EmeraldRom.Of(rom.At(0, EmeraldRom.Size)) is { } e && EmeraldRom.Offered(e) ? Emerald(rom, e, zone) : null;
+    }
+    /// <summary>gWildMonHeaders : groupe et numéro de la carte, puis les pointeurs ; 255 termine. Le lieu est à +20 dans l'en-tête de la carte.</summary>
+    static WildZone? Emerald(RomImage rom, EmeraldRom.Edition e, int zone)
+    {
+        var maps = new List<int>(); var seen = new HashSet<int>();
+        for (int i = 0; i < 1024 && rom.At(e.Wild + i * 20, 20) is { IsEmpty: false } h && h[0] != 255; i++)
+        {
+            uint map = rom.Gba32(rom.Gba32((uint)(0x08000000 + e.Groups + h[0] * 4)) + h[1] * 4u);
+            // La Grotte Métamorphe a neuf fiches ; sans un ancien cadeau de Nintendo, le jeu n'utilise que la première.
+            if (seen.Add(h[0] << 8 | h[1]) && rom.Gba(map, 28) is { IsEmpty: false } m && m[20] == zone) maps.Add(e.Wild + i * 20);
+        }
+        return Wrap(Methods3.Select(m =>
+        {
+            var lists = new List<(int File, int Season, Dictionary<ushort, (int Min, int Max, int Rate)> Mons)>();
+            foreach (int at in maps)
+            {
+                // Chance de rencontre, puis la liste : niveau le plus bas, niveau le plus haut, numéro de l'espèce dans le jeu.
+                if (rom.Gba(rom.U32(at + m.Pointer), 8) is not { IsEmpty: false } info || info[0] == 0) continue; uint list = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(info[4..]);
+                var l = new Dictionary<ushort, (int Min, int Max, int Rate)>();
+                for (int i = 0; i < m.Chances.Length; i++)
+                {
+                    if (rom.Gba(list + (uint)(m.First + i) * 4, 4) is not { IsEmpty: false } b) break; ushort id = (ushort)(b[2] | b[3] << 8), dex = id <= 411 ? SpeciesConverter.GetNational3(id) : (ushort)0; if (dex == 0) continue; int min = Math.Min(b[0], b[1]), max = Math.Max(b[0], b[1]);
+                    l[dex] = l.TryGetValue(dex, out var o) ? (Math.Min(o.Min, min), Math.Max(o.Max, max), o.Rate + m.Chances[i]) : (min, max, m.Chances[i]);
+                }
+                lists.Add((at, -1, l));
+            }
+            return Merge(m.Name, lists);
+        }).Append(new("Pêche, sur six cases tirées au sort", Feebas(rom, e, maps))), true);
+    }
+
+    /// <summary>Barpau n'est dans aucune fiche : le jeu le garde juste après et, sur six cases de la Route 119, le donne une fois sur deux à la canne.</summary>
+    static IReadOnlyList<WildMon> Feebas(RomImage rom, EmeraldRom.Edition e, List<int> maps)
+    {
+        if (!maps.Any(at => rom.At(at, 2) is [0, 34]) || rom.At(e.Wild + 0xD30, 4) is not { IsEmpty: false } b) return [];
+        int id = b[2] | b[3] << 8; ushort dex = id <= 411 ? SpeciesConverter.GetNational3((ushort)id) : (ushort)0;
+        return dex == 0 || b[0] is 0 or > 100 ? [] : [new(dex, GameData.Species(dex), Math.Min(b[0], b[1]), Math.Max(b[0], b[1]), 50)];
     }
 
     // ---- Générations 3 et 4 -----------------------------------------------------------------------------------

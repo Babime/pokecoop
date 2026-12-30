@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Roms;
+using Gba_ = PokeCoop.Pokemon.Gba.EmeraldRom;
 namespace PokeCoop.Pokemon.Tests;
 
 /// <summary>Mémoire de console factice : aucune ROM ni sauvegarde n'est nécessaire.</summary>
@@ -41,6 +42,24 @@ static class Synth
         var m = new byte[gen == 4 ? 236 : 220]; Put32(m, 0, pid); Put16(m, 8, species); Put32(m, 0xC, 0x00010002);
         for (int i = 0; i <= nick.Length; i++) Put16(m, 0x48 + i * 2, i == nick.Length ? 0xFFFF : gen == 4 ? 0x12B + nick[i] - 'A' : nick[i]);
         Put16(m, 0x80, met); m[0x8C] = (byte)level; Put16(m, 0x8E, hp); Put16(m, 0x90, max); return m;
+    }
+
+    /// <summary>Commande « gagner de l'XP » dans la table du combat d'Émeraude.</summary>
+    public static int EmeraldExp(string code) => (code == "BPEE" ? 0x31BD10 : 0x323880) + 0x23 * 4;
+    /// <summary>Fausse cartouche d'Émeraude : l'en-tête, la signature et de quoi accrocher chaque programme de PokeCoop.</summary>
+    public static byte[] EmeraldRom(string code)
+    {
+        var r = new byte[0x1000000]; r.AsSpan(0xE3CF64).Fill(0xFF); System.Text.Encoding.ASCII.GetBytes(code).CopyTo(r, 0xAC); Gba_.LockCode.CopyTo(r, Gba_.ByCode(code)!.LockControls); var file = code.ToLowerInvariant() + ".bin";
+        foreach (var name in new[] { "duo.", "experience.", "voyage." })
+        {
+            var p = PokeCoop.Pokemon.Gba.GbaProgram.Load(name + file);
+            for (int i = 0; i < BitConverter.ToInt32(p, 8); i++)
+            {
+                var h = p.AsSpan(16 + i * 16); int kind = BitConverter.ToInt32(h), at = (int)(BitConverter.ToUInt32(h[4..]) & 0xFFFFFE);
+                if (kind == 2) h.Slice(12, 4).CopyTo(r.AsSpan(at)); else if (kind < 2) { Put16(r, at, 0xB5F0); for (int k = 2; k < 8; k += 2) Put16(r, at + k, 0x46C0); }
+            }
+        }
+        return r;
     }
 
     public static RomIdentity Rom(GameSystem s, string code, string title = "TEST", string path = "absent.rom") => new(path, s, title, code, 0, 0x1000, new string('a', 40));

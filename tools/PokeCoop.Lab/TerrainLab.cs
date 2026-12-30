@@ -1,0 +1,92 @@
+using System.IO; using System.Runtime.CompilerServices; using System.Text;
+using PokeCoop.Core.Emulation; using PokeCoop.Core.Net; using PokeCoop.Core.Pokemon; using PokeCoop.Core.Roms; using PokeCoop.Pokemon; using PokeCoop.Pokemon.Experience; using PokeCoop.Pokemon.Gba; using PokeCoop.Pokemon.Voyage;
+
+/// <summary>
+/// Émeraude (anglaise ou française) dans une seule console, avec tous les programmes de PokeCoop : déplacements, Repousse, MultiXP et plafond.
+/// usage : lab terrain &lt;rom.gba&gt; [--core mgba|gpsp] [--sav f] [--state f] [--work d] [--quiet 1] --cores dossier --script "ordre arg …; ordre …"
+/// ordres : wait n | touche n [pause] [fois] | go groupe carte x y [regard] [niveau] | here | back | home | until phase max | free max | unstuck | repel 0/1 |
+///          xp part plafond | hunt max | mash touche max | fight max | party | where | shot nom | state nom | load nom | sram nom | poke adresse octets | peek adresse n | candy (5 Super Bonbons) | bag
+/// </summary>
+public static class TerrainLab
+{
+    [ModuleInitializer]
+    internal static void Hook()
+    {
+        var a = Environment.GetCommandLineArgs().Skip(1).ToArray(); if (a.Length == 0 || a[0] != "terrain") return;
+        Console.OutputEncoding = Encoding.UTF8; Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
+        try { Run(a[1..]); } catch (Exception e) { Console.WriteLine(e); }
+        System.Diagnostics.Process.GetCurrentProcess().Kill();
+    }
+
+    static long _f; static LibretroCore _c = null!; static ITravelGame _g = null!; static Gen3Experience? _xp; static int _share, _cap; static TravelPhase _phase; static string _where = "", _fight = ""; static IGameTracker _track = null!; static TrackerSnapshot? _snap; static TravelControl _travel = null!;
+    static void Step(InputState k = default)
+    {
+        _f++; _xp?.Apply(_c, _share, _cap); if (_travel.Busy) _travel.BeforeFrame(_c, InBattle); _c.Run(k); _snap = _track.Update(_f);
+        if ((_snap.Battle is { } bt ? $"{bt.Kind} {bt.Result} contre {string.Join(", ", bt.Foes.Select(p => $"{p.SpeciesName} N.{p.Level}"))}" : "-") is var t && t != _fight) { _fight = t; Console.WriteLine($"  {_f} combat : {t}"); }
+        if (_g.Phase(_c) is var p && p != _phase) { _phase = p; Console.WriteLine($"  {_f} phase {p}"); }
+        if (Map is var w && w != _where) { _where = w; Console.WriteLine($"  {_f} {Where}"); }
+    }
+    static bool InBattle => _snap?.Battle is { Result: BattleResult.None };
+    static uint Save => _c.U32(0x03005D8C);
+    static string Map => $"carte {_c.U8(Save + 4)}.{_c.U8(Save + 5)}";
+    static string Where { get { uint me = 0x02037350 + _c.U8(0x02037595) * 0x24u; return $"{Map} case {_c.S16(Save)},{_c.S16(Save + 2)} regard {_c.U8(me + 0x18) & 15} niveau {_c.U8(me + 0x0B):X2} allure {_c.U8(0x02037590):X2} soin {_c.U8(Save + 0x1C)}.{_c.U8(Save + 0x1D)} corde {_c.U8(Save + 0x24)}.{_c.U8(Save + 0x25)} libre={_g.Ready(_c)}"; } }
+    static byte[] Spot(int group, int map, int x, int y, int look, int level) { var b = new byte[12]; b[0] = 1; b[1] = (byte)look; b[2] = (byte)group; b[3] = (byte)map; b[4] = (byte)level; BitConverter.GetBytes((short)x).CopyTo(b, 6); BitConverter.GetBytes((short)y).CopyTo(b, 8); return b; }
+
+    /// <summary>La case demandée, ou la case libre la plus proche.</summary>
+    static byte[] Near(int group, int map, int x, int y, int look, int level)
+    {
+        for (int d = 0; d < 60; d++) for (int dy = -d; dy <= d; dy++) for (int dx = -d; dx <= d; dx++) if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == d && Spot(group, map, x + dx, y + dy, look, level) is var b && _g.Valid(b)) return b;
+        return Spot(group, map, x, y, look, level);
+    }
+
+    static void Run(string[] args)
+    {
+        var o = new Dictionary<string, string>(); var pos = new List<string>(); for (int i = 0; i < args.Length; i++) if (args[i].StartsWith("--")) o[args[i][2..]] = args[++i]; else pos.Add(args[i]);
+        var rom = Path.GetFullPath(pos[0]); var work = Path.GetFullPath(o.GetValueOrDefault("work") ?? Path.Combine(Path.GetTempPath(), "terrain")); Directory.CreateDirectory(Path.Combine(work, "saves"));
+        var info = CoreCatalog.Get(o.GetValueOrDefault("core") ?? "mgba");
+        using var core = _c = new LibretroCore(info, Path.GetFullPath(Path.Combine(o["cores"], info.FileName)), Path.Combine(work, "system"), Path.Combine(work, "saves"), null);
+        core.Load(rom, GameSystem.GameBoyAdvance, r => EmeraldRom.Install(r, !o.ContainsKey("quiet"), out _xp)); Console.WriteLine($"copie préparée : {core.Prepared} ; expérience : {_xp != null}");
+        if (o.TryGetValue("sav", out var sav)) Console.WriteLine($"sauvegarde : {core.SetSaveRam(File.ReadAllBytes(sav)[..Math.Min((int)new FileInfo(sav).Length, 0x20000)])}");
+        var id = RomFile.Identify(rom); _g = TravelGames.Create(id) ?? throw new InvalidDataException("jeu non pris en charge"); _track = GameTrackers.Create(core, id);
+        _travel = new(null, null, _g, _ => null, () => Console.WriteLine($"  {_f} copie de secours")); _travel.Notice += n => Console.WriteLine($"  {_f} message : {n.Text}");
+        if (o.TryGetValue("state", out var st)) Console.WriteLine($"état : {core.LoadState(File.ReadAllBytes(st))}"); byte[]? kept = null;
+        foreach (var line in o["script"].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var w = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); int N(int i, int d = 0) => i < w.Length ? int.Parse(w[i]) : d; string File_(string ext) => Path.Combine(work, w[1] + ext);
+            void Leave(byte[]? spot) => Console.WriteLine($"  {_f} valable={spot == null || _g.Valid(spot)} libre={_g.Ready(core)} bloqué={_g.Stuck(core) ?? "non"} centre={_g.HasHome(core)} demandé={_g.Go(core, spot)}");
+            switch (w[0])
+            {
+                case "wait": for (int i = 0; i < N(1); i++) Step(); break;
+                case "go": Leave(Near(N(1), N(2), N(3), N(4), N(5, 1), N(6))); break;
+                case "here": kept = _g.Here(core, out var why); Console.WriteLine($"  {_f} ici : {(kept == null ? why ?? "pas libre" : Convert.ToHexString(kept))} ; {Where}"); break;
+                case "back": Leave(kept!); break;
+                case "home": Leave(null); break;
+                case "unstuck": _travel.Unstuck(); break;
+                case "until": { var want = Enum.Parse<TravelPhase>(w[1]); int i = 0; while (_g.Phase(core) != want && i++ < N(2, 1200)) Step(); Console.WriteLine($"  {_f} {(_g.Phase(core) == want ? "atteint" : "PAS ATTEINT")} : {want} en {i} images"); if (want == TravelPhase.Arrived) _g.Clear(core); break; }
+                case "free": { int i = 0; while (!_g.Ready(core) && i++ < N(1, 1200)) Step(); Console.WriteLine($"  {_f} après {i} images : {Where}"); break; }
+                case "mash": { var k = Enum.Parse<PadButtons>(w[1]); int i = 0; while (!_g.Ready(core) && i++ < N(2, 3000)) Step(i % 16 < 6 ? new(k) : default); Console.WriteLine($"  {_f} après {i} images : {Where}"); break; }
+                case "hunt": { int i = 0; while (!InBattle && i++ < N(1, 3000)) Step(new(i / 40 % 2 == 0 ? PadButtons.Left : PadButtons.Right)); Console.WriteLine($"  {_f} combat={InBattle} après {i} images"); break; }
+                case "fight": { int i = 0; while (InBattle && i++ < N(1, 6000)) Step(i % 16 < 6 ? new(PadButtons.A) : default); Console.WriteLine($"  {_f} combat={InBattle} après {i} images"); break; }
+                case "repel": { var rp = new PermanentRepel { Enabled = N(1) != 0 }; rp.Sync(core); Console.WriteLine($"  {_f} repousse : {core.U8(0x0203FF48)}"); break; }
+                case "xp": (_share, _cap) = (N(1), N(2)); break;
+                case "party": Console.WriteLine($"  {_f} " + string.Join(" | ", _snap!.Party.Select(p => $"{p.SpeciesName} N.{p.Level} {p.Hp}/{p.MaxHp} exp {Exp(p)} bonheur {p.Friendship}"))); break;
+                case "candy": { uint key = core.U16(core.U32(0x03005D90) + 0xAC); core.Write(Save + 0x560, [68, 0, (byte)(5 ^ key), (byte)(key >> 8)]); break; }
+                case "bag": Console.WriteLine($"  {_f} premier objet {core.U16(Save + 0x560)} x{core.U16(Save + 0x562) ^ core.U16(core.U32(0x03005D90) + 0xAC)}"); break;
+                case "where": Console.WriteLine($"  {_f} {Where}"); break;
+                case "shot": File.WriteAllBytes(File_(".png"), Png.Encode(core.Frame, core.Width, core.Height)); break;
+                case "state": File.WriteAllBytes(File_(".state"), core.SaveState()!); break;
+                case "load": Console.WriteLine($"  {_f} rechargé : {core.LoadState(File.ReadAllBytes(File_(".state")))}"); break;
+                case "sram": File.WriteAllBytes(File_(".sav"), core.GetSaveRam()!); break;
+                case "poke": core.Write(Convert.ToUInt32(w[1], 16), Convert.FromHexString(w[2])); break;
+                case "peek": Console.WriteLine($"  {w[1]} : {Convert.ToHexString(core.Bytes(Convert.ToUInt32(w[1], 16), N(2, 4)) ?? [])}"); break;
+                default: { var k = Enum.Parse<PadButtons>(w[0].Replace('+', ',')); for (int r = 0; r < N(3, 1); r++) { for (int i = 0; i < N(1, 8); i++) Step(new(k)); for (int i = 0; i < N(2); i++) Step(); } break; }
+            }
+        }
+        Console.WriteLine($"  {_f} fin : {Where} ; phase {_g.Phase(core)}");
+    }
+    static uint Exp(PartyMon p)
+    {
+        for (uint i = 0; i < 6; i++) { var raw = _c.Bytes(0x020244EC + i * 100, 100)!; if (BitConverter.ToUInt32(raw) == p.Key) { var d = new byte[48]; if (MonCodec.TryDecodeGen3(raw, d, out _)) return BitConverter.ToUInt32(d, 4); } }
+        return 0;
+    }
+}

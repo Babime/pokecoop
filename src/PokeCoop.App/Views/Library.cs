@@ -195,6 +195,7 @@ public sealed class GamePage(GameEntry g) : Page
             null => "IV indisponibles"
         };
         card.Child = Ui.V(2, Ui.G("", "*,Auto", name.At(0, 0), level.At(0, 1)), new HpBar(p.Hp, p.MaxHp), Ui.T(values, 15, Ui.Muted, wrap: true));
+        if (p.Friendship is { } f) ((Panel)card.Child).Children.Add(Ui.T($"Bonheur {f} / 255", 15, Ui.Muted));
         return card;
     }
 
@@ -275,7 +276,7 @@ public static class ChallengeEditor
             Title("DIFFICULTÉ");
             o.Children.Add(Ui.Row("Limite de niveau", () => CapsText(r), async () =>
             {
-                var k = await w.Pick("Limite de niveau", ["Aucune", "Celles du jeu — le niveau du meilleur Pokémon du prochain champion", "Ma liste…"], r.LevelCaps switch { "" => 0, LevelCaps.Auto => 1, _ => 2 }, "Le gain d'XP en combat est bloqué au niveau limite sur Émeraude (USA/Europe, BPEE v0) et Noir 2 (USA/Europe, IREO v0), en solo et en monde partagé. Sur les autres jeux, la limite est indicative."); if (k is 0 or 1) r = r with { LevelCaps = k == 0 ? "" : LevelCaps.Auto }; if (k != 2) return;
+                var k = await w.Pick("Limite de niveau", ["Aucune", "Celles du jeu — le niveau du meilleur Pokémon du prochain champion", "Ma liste…"], r.LevelCaps switch { "" => 0, LevelCaps.Auto => 1, _ => 2 }, "Le gain d'XP en combat est bloqué au niveau limite sur Émeraude française et Noir 2 anglaise, randomisées ou non, et sur Émeraude anglaise d'origine, en solo et en monde partagé. Sur les autres jeux, la limite est indicative."); if (k is 0 or 1) r = r with { LevelCaps = k == 0 ? "" : LevelCaps.Auto }; if (k != 2) return;
                 var t = await w.Prompt("Ma liste", "Un niveau par badge, dans l'ordre, puis celui de la Ligue.", r.LevelCaps is "" or LevelCaps.Auto ? "14, 22, 26, 32, 37, 41, 44, 50, 62" : r.LevelCaps, max: 100); if (t == null) return; if (LevelCaps.Parse(t) is { } l) r = r with { LevelCaps = string.Join(", ", l) }; else w.Toast("Écris des nombres de 1 à 100, séparés par des virgules.", NoticeKind.Warn);
             }, room ? "En salon, la limite suit le joueur qui a le moins de badges." : "Aucun Pokémon au-dessus de l'as du prochain champion."));
             o.Children.Add(Ui.Toggle("Pas d'objet en combat", () => r.NoBattleItems, v => r = r with { NoBattleItems = v }, "Sur l'honneur : PokeCoop rappelle la règle mais ne peut pas la vérifier."));

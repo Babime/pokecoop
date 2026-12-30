@@ -87,24 +87,25 @@ public static class MatchupPanel
 /// <summary>Multiplicateur posé sur chaque bouton d'attaque du jeu, à la taille de la fenêtre pour rester lisible.</summary>
 public sealed class MoveLayer(GameScreen screen) : FrameworkElement
 {
-    IReadOnlyList<MatchupMove>? _moves; Rect _at;
+    IReadOnlyList<MatchupMove>? _moves; Rect _at; bool _gba;
     static readonly Typeface Face = new(Ui.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal); static readonly Brush Back = Ui.Hex("#F00B1226");
     /// <param name="moves">Attaques dans l'ordre des boutons ; null pour ne rien montrer.</param>
     /// <param name="buttons">Boutons vus à l'écran : il en faut un par attaque, sinon ce n'est pas encore le bon menu.</param>
-    public void Show(IReadOnlyList<MatchupMove>? moves, int buttons)
+    /// <param name="gba">Le menu est en bas de l'écran unique, et non sur l'écran tactile.</param>
+    public void Show(IReadOnlyList<MatchupMove>? moves, int buttons, bool gba)
     {
-        if (moves != null && (moves.Count == 0 || buttons != (1 << moves.Count) - 1)) moves = null; var at = moves == null ? default : screen.Bottom;
-        if (ReferenceEquals(moves, _moves) && at == _at) return; _moves = moves; _at = at; InvalidateVisual();
+        if (moves != null && (moves.Count == 0 || buttons != (1 << moves.Count) - 1)) moves = null; var at = moves == null ? default : gba ? screen.Top : screen.Bottom;
+        if (ReferenceEquals(moves, _moves) && at == _at) return; _moves = moves; _at = at; _gba = gba; InvalidateVisual();
     }
     protected override void OnRender(DrawingContext dc)
     {
-        if (_moves == null || _at.IsEmpty || _at.Width < 80) return; double k = _at.Width / MoveMenu.Width, size = Math.Max(13, 13 * k);
+        if (_moves == null || _at.IsEmpty || _at.Width < 80) return; double k = _at.Width / (_gba ? MoveMenu.GbaWidth : MoveMenu.Width);
         for (int i = 0; i < _moves.Count; i++)
         {
-            if (_moves[i].Against is not { Length: > 0 } against) continue; var (x, y, w, _) = MoveMenu.Button(i);
+            if (_moves[i].Against is not { Length: > 0 } against) continue; var (right, middle, text) = MoveMenu.Tag(_gba, i); double size = Math.Max(13, text * k);
             var texts = against.Select(a => new FormattedText(MatchupPanel.Label(a), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, size, MatchupPanel.Color(a), null, TextFormattingMode.Display, 1)).ToArray();
-            double gap = 4 * k, pad = 4 * k, width = texts.Sum(t => t.Width) + gap * (texts.Length - 1) + pad * 2, height = texts[0].Height; var r = new Rect(_at.X + (x + w - 3) * k - width, _at.Y + (y + 1) * k - height / 2, width, height);
-            dc.DrawRoundedRectangle(Back, new Pen(MatchupPanel.Color(against.Max()), Math.Max(1, k)), r, 2 * k, 2 * k); double left = r.X + pad; foreach (var t in texts) { dc.DrawText(t, new(left, r.Y)); left += t.Width + gap; }
+            double gap = (_gba ? 2 : 4) * k, pad = (_gba ? 1.5 : 4) * k, width = texts.Sum(t => t.Width) + gap * (texts.Length - 1) + pad * 2, height = texts[0].Height; var r = new Rect(_at.X + right * k - width, _at.Y + middle * k - height / 2, width, height);
+            dc.DrawRoundedRectangle(Back, new Pen(MatchupPanel.Color(against.Max()), Math.Max(1, _gba ? k / 2 : k)), r, 2 * k, 2 * k); double left = r.X + pad; foreach (var t in texts) { dc.DrawText(t, new(left, r.Y)); left += t.Width + gap; }
         }
     }
 }

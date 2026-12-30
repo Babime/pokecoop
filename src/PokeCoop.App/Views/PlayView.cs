@@ -25,7 +25,7 @@ public sealed class PlayView : Grid
     readonly Border _pace = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(10), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     readonly Border _watch = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(10), Visibility = Visibility.Collapsed }; readonly Image _watchImage = new() { Width = 340, Stretch = Stretch.Uniform }; WriteableBitmap? _watchBitmap;
     readonly Border _ask = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(12), Visibility = Visibility.Collapsed };
-    readonly Border _effects = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false }; readonly MoveLayer _moves; (Matchup? M, bool Side, FoeSheet Show, bool English, bool Icons) _shown; int _moveButtons; bool _moveMenuSeen, _nativeDs, _iconsAsked;
+    readonly Border _effects = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false }; readonly MoveLayer _moves; (Matchup? M, bool Side, FoeSheet Show, bool English, bool Icons) _shown; int _moveButtons; bool _moveMenuSeen, _nativeDs, _nativeGba, _iconsAsked;
     readonly DispatcherTimer _second = new() { Interval = TimeSpan.FromSeconds(1) }, _dirtyTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     readonly List<ChatLine> _chat = []; readonly StackPanel _chatLines = new(); readonly ScrollViewer _chatScroll; readonly TextBox _say; readonly ContentControl _tabBody = new() { Focusable = false, VerticalContentAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     string _tab; bool _dirty = true, _closed, _keyFast, _padFast; int _partyOf = -1; long _version; int[] _buffer = []; int _fh; double _speed = 1; long _hudUntil;
@@ -69,7 +69,9 @@ public sealed class PlayView : Grid
             _tags.FrameAllowsOverlay = allowsOverlay;
             _screen.Show(_buffer, w, h, Session.Game.System == GameSystem.NintendoDS);
             _nativeDs = Session.Game.System == GameSystem.NintendoDS && w == MoveMenu.Width && h == MoveMenu.Height;
-            _moveButtons = _nativeDs && Session.Game.GameCode is ['I', 'R', 'E' or 'D', _] && Session.Coop.Snapshot?.Matchup != null ? MoveMenu.Read(_buffer, w, h) : 0; _moveMenuSeen |= _moveButtons != 0;
+            _nativeGba = Session.Game.System == GameSystem.GameBoyAdvance && w == MoveMenu.GbaWidth && h == MoveMenu.GbaHeight;
+            var fight = MoveMenu.Searched(Session.Game.GameCode) ? Session.Coop.Snapshot?.Matchup : null; int gba = fight is { Mine: [{ } mine, ..] } ? (1 << mine.Moves.Count) - 1 : 0;
+            _moveButtons = fight == null ? 0 : _nativeDs ? MoveMenu.Read(_buffer, w, h) : _nativeGba && MoveMenu.ReadGba(_buffer, w, h) ? gba : 0; _moveMenuSeen |= _moveButtons != 0;
         }
         ShowMatchup(); _tags.Tick(); if (_hudUntil != 0 && Environment.TickCount64 > _hudUntil) { _hudUntil = 0; _hud.Visibility = Visibility.Collapsed; }
     }
@@ -78,7 +80,7 @@ public sealed class PlayView : Grid
         var s = AppState.Settings; var m = Session.Coop.Snapshot?.Matchup; double left = Math.Min(_screen.Top.X, _screen.Bottom.IsEmpty ? double.MaxValue : _screen.Bottom.X);
         bool side = left >= (MatchupPanel.SideWidth + 16) * _scale.ScaleX;
         // Sur les boutons du jeu quand on sait les reconnaître. À plusieurs sur le terrain, rien ne dit lequel choisit : la fiche reste à côté.
-        bool buttons = s.ShowMatchup && _nativeDs && _moveMenuSeen && m is { Mine.Count: 1 }; _moves.Show(buttons ? m!.Mine[0].Moves : null, _moveButtons);
+        bool buttons = s.ShowMatchup && (_nativeDs || _nativeGba) && _moveMenuSeen && m is { Mine.Count: 1 }; _moves.Show(buttons ? m!.Mine[0].Moves : null, _moveButtons, _nativeGba);
         if (m != null && !_iconsAsked && NeedDsIcons) { _iconsAsked = true; _ = AskDsIcons(); }
         var now = (m, side, new FoeSheet(s.ShowMatchup && !buttons, s.FoeTypes, s.FoeWeaknesses, s.FoeStats, s.FoeEvolutions), s.EnglishNames, _dsIconsChecked);
         if (!ReferenceEquals(m, _shown.M) || now != _shown)
@@ -268,7 +270,7 @@ public sealed class PlayView : Grid
     async Task Unstuck()
     {
         if (Session.Coop.Snapshot?.Battle is { Result: BattleResult.None }) { await MainWindow.Current.Ask("Unstuck", "Impossible pendant un combat. Termine-le d'abord.", "Fermer"); return; }
-        if (await MainWindow.Current.Ask("Revenir au dernier Centre Pokémon ?", "Tu seras déplacé dans le dernier Centre Pokémon, sans soin et sans perdre d'argent. Une copie de secours de ta sauvegarde est faite avant.", "Rester ici", "Revenir") != 1 || _closed) return;
+        if (await MainWindow.Current.Ask("Revenir au dernier Centre Pokémon ?", "Tu seras ramené au dernier Centre Pokémon, sans soin et sans perdre d'argent. Une copie de secours de ta sauvegarde est faite avant.", "Rester ici", "Revenir") != 1 || _closed) return;
         if (_menu.Visibility == Visibility.Visible) ToggleMenu(); Session.Coop.Travel.Unstuck();
     }
     bool Asked => Session.Coop.Team is { Asked: true } || Session.Coop.Duo is { Question.Kind: not PartnerQuestion.None };
