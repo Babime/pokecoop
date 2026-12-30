@@ -65,12 +65,16 @@ public static class DuoLab
             var c = new LibretroCore(info, dll, Path.Combine(dir, "systeme"), Path.Combine(dir, "moteur")); Gen3Experience? xp = null; c.Load(rom, GameSystem.GameBoyAdvance, o.ContainsKey("nu") || i == 1 && o.ContainsKey("temoin") ? null : r => EmeraldRom.Prepare(r, true, out xp)); c.SetSaveRam(File.ReadAllBytes(savs[Math.Min(i, savs.Length - 1)])); var set = o.GetValueOrDefault("xp")?.Split(',')[i].Split(':').Select(int.Parse).ToArray() ?? [0, 0]; _s.Add(new(tag, c) { Xp = xp, Share = set[0], Cap = set[1] });
             if (i == 0) Console.WriteLine($"{c.LibraryName} {c.LibraryVersion}, ROM préparée : {c.Prepared}");
         }
-        _rom = File.ReadAllBytes(rom); var text = File.Exists(o["script"]) ? File.ReadAllText(o["script"]) : o["script"]; var t0 = Environment.TickCount64;
+        _rom = File.ReadAllBytes(rom); English = _rom[0xAF] == 'E'; var text = File.Exists(o["script"]) ? File.ReadAllText(o["script"]) : o["script"]; var t0 = Environment.TickCount64;
         foreach (var l in text.Split('\n', ';').Select(x => x.Split('#')[0].Trim()).Where(x => x != ""))
             try { Exec(l); } catch (Exception e) { code = 1; Console.WriteLine($"ÉCHEC à « {l} » : {e.Message}"); foreach (var s in _s) Console.WriteLine(Info(s)); for (int i = 0; i < 8; i++) { foreach (var s in _s) Shot(s, "echec" + i); Step(90); } break; }
         Console.WriteLine($"{(code == 0 ? "RÉUSSI" : "RATÉ")} : {_f} images en {(Environment.TickCount64 - t0) / 1000.0:F1} s"); foreach (var s in _s) s.Core.Dispose(); if (_bad > 0) Console.WriteLine($"{_bad} combat(s) raté(s)"); return _bad > 0 ? 1 : code;
     }
 
+    /// <summary>Le seul réglage du banc qui change d'une langue à l'autre : ces adresses de la cartouche. La mémoire vive est la même.</summary>
+    internal static bool English;
+    internal static uint PartyMenu => English ? 0x081B01B0u : 0x081AFDECu; static uint Commands => English ? 0x081DB67Cu : 0x081DB39Cu; static uint CommandsEnd => English ? 0x081DBA08u : 0x081DB728u;
+    static int Trainers => English ? 0x310030 : 0x317B60; static int Scripts => English ? 0x1DBA08 : 0x1DB000;
     const uint PartyAt = 0x020244EC, Script = 0x0203FF80; static int _cutAt;
     /// <summary>Lance le combat de script contre un ou deux dresseurs donnés, là où l'on est.</summary>
     internal static void Trainer(LibretroCore c, int a, int b, int mode)
@@ -78,9 +82,9 @@ public static class DuoLab
         uint defeat = Script + 0x50, end = 0;
         if (mode < 0) // la commande « trainerbattle » de ce champion dans la cartouche : [5C][mode][n°][perso][intro][défaite](refus)[suite]
         {
-            int i = 0x1DB000; uint P(int at) => BitConverter.ToUInt32(_rom, at);
-            for (; ; i++) if (_rom[i] == 0x5C && _rom[i + 1] == 3 && _rom[i + 2] == (a & 255) && _rom[i + 3] == a >> 8 && P(i + 6) >> 24 == 8) { Console.WriteLine($"  dresseur {a} : mode 3 en {i:X}, {_rom[0x317B60 + a * 40 + 32]} Pokémon"); Go(c, 0x08000000u + (uint)i); return; } else if (_rom[i] == 0x5C && _rom[i + 1] is 1 or 2 or 6 or 8 && _rom[i + 2] == (a & 255) && _rom[i + 3] == a >> 8 && P(i + 6) >> 24 == 8 && P(i + 10) >> 24 == 8 && P(i + 14) >> 24 == 8) break;
-            mode = _rom[i + 1]; defeat = P(i + 10); end = P(i + (mode >= 6 ? 18 : 14)); Console.WriteLine($"  dresseur {a} : mode {mode}, suite {end:X8}, {_rom[0x317B60 + a * 40 + 32]} Pokémon, classe {_rom[0x317B61 + a * 40]:X}");
+            int i = Scripts; uint P(int at) => BitConverter.ToUInt32(_rom, at);
+            for (; ; i++) if (_rom[i] == 0x5C && _rom[i + 1] == 3 && _rom[i + 2] == (a & 255) && _rom[i + 3] == a >> 8 && P(i + 6) >> 24 == 8) { Console.WriteLine($"  dresseur {a} : mode 3 en {i:X}, {_rom[Trainers + a * 40 + 32]} Pokémon"); Go(c, 0x08000000u + (uint)i); return; } else if (_rom[i] == 0x5C && _rom[i + 1] is 1 or 2 or 6 or 8 && _rom[i + 2] == (a & 255) && _rom[i + 3] == a >> 8 && P(i + 6) >> 24 == 8 && P(i + 10) >> 24 == 8 && P(i + 14) >> 24 == 8) break;
+            mode = _rom[i + 1]; defeat = P(i + 10); end = P(i + (mode >= 6 ? 18 : 14)); Console.WriteLine($"  dresseur {a} : mode {mode}, suite {end:X8}, {_rom[Trainers + a * 40 + 32]} Pokémon, classe {_rom[Trainers + 1 + a * 40]:X}");
         }
         c.Write(Script + 0x50, [0xC9, 0xC5, 0xAB, 0xFF]); c.Write(Script, end != 0 ? [0x5D, 0x5E] : [0x5D, 0x6C, 2]); c.Write(0x02038BC8, new byte[0x30]);
         void W2(uint at, int v) => c.Write(at, BitConverter.GetBytes((ushort)v)); void W4(uint at, uint v) => c.Write(at, BitConverter.GetBytes(v));
@@ -90,7 +94,7 @@ public static class DuoLab
     internal static void Warp(LibretroCore c, int g, int n, int x, int y) { c.Write(Script, [0x69, 0x39, (byte)g, (byte)n, 0xFF, (byte)x, 0, (byte)y, 0, 0x27, 0x6C, 2]); Go(c, Script); }
     static void Go(LibretroCore c, uint script)
     {
-        c.Write(0x03000E40 + 0x5C, BitConverter.GetBytes(0x081DB39Cu)); c.Write(0x03000E40 + 0x60, BitConverter.GetBytes(0x081DB728u)); c.Write(0x03000E40 + 8, BitConverter.GetBytes(script)); c.Write(0x03000E40, [0, 1]); c.Write(0x03000E38, [0]); c.Write(0x03000F2C, [1]);
+        c.Write(0x03000E40 + 0x5C, BitConverter.GetBytes(Commands)); c.Write(0x03000E40 + 0x60, BitConverter.GetBytes(CommandsEnd)); c.Write(0x03000E40 + 8, BitConverter.GetBytes(script)); c.Write(0x03000E40, [0, 1]); c.Write(0x03000E38, [0]); c.Write(0x03000F2C, [1]);
     }
 
     static byte[] Plain(byte[] m) { uint k = BitConverter.ToUInt32(m) ^ BitConverter.ToUInt32(m, 4); var p = (byte[])m.Clone(); for (int i = 32; i < 80; i += 4) BitConverter.TryWriteBytes(p.AsSpan(i), BitConverter.ToUInt32(m, i) ^ k); return p; }
@@ -124,7 +128,7 @@ public static class DuoLab
         byte[]? guest = null, there = null; foreach (var x in _s) x.Auto = q =>
         {
             if (DuoMailbox.State(q.Core) == DuoPhase.Free && (q.Cb2 & ~1u) != 0x08038420) return _f % 16 >= 4 || DuoMailbox.Ready(q.Core) ? PadButtons.None : seen.Contains(q) ? PadButtons.B : mode == -2 ? PadButtons.A : PadButtons.None;
-            if (_f % 12 == 0) { int r = rnd[q].Next(100); key[q] = _items && (q.Cb2 & ~1u) is not (0x081AFDEC or 0x08038420) && DuoMailbox.State(q.Core) == DuoPhase.Battle ? r < 65 ? PadButtons.A : r < 95 ? PadButtons.Down : PadButtons.B : (q.Cb2 & ~1u) == 0x081AFDEC ? r < 40 ? PadButtons.A : r < 58 ? PadButtons.Down : r < 72 ? PadButtons.Right : PadButtons.B : (q.Cb2 & ~1u) != 0x08038420 && r < 50 ? PadButtons.B : r < 68 ? PadButtons.A : r < 72 ? PadButtons.B : r < 76 ? PadButtons.Down : r < (_items ? 87 : 80) ? PadButtons.Right : r < 89 ? PadButtons.Up : r < 98 ? PadButtons.Left : r < 99 ? PadButtons.Select : PadButtons.Start; }
+            if (_f % 12 == 0) { int r = rnd[q].Next(100); key[q] = _items && (q.Cb2 & ~1u) != PartyMenu && (q.Cb2 & ~1u) != 0x08038420 && DuoMailbox.State(q.Core) == DuoPhase.Battle ? r < 65 ? PadButtons.A : r < 95 ? PadButtons.Down : PadButtons.B : (q.Cb2 & ~1u) == PartyMenu ? r < 40 ? PadButtons.A : r < 58 ? PadButtons.Down : r < 72 ? PadButtons.Right : PadButtons.B : (q.Cb2 & ~1u) != 0x08038420 && r < 50 ? PadButtons.B : r < 68 ? PadButtons.A : r < 72 ? PadButtons.B : r < 76 ? PadButtons.Down : r < (_items ? 87 : 80) ? PadButtons.Right : r < 89 ? PadButtons.Up : r < 98 ? PadButtons.Left : r < 99 ? PadButtons.Select : PadButtons.Start; }
             return _f % 12 >= 4 ? PadButtons.None : _calm && DuoMailbox.State(q.Core) == DuoPhase.Ending ? PadButtons.A : key[q];
         };
         if (mode != -2) Trainer(s.Core, a, b, mode); bool bad = false; void Fail(string m) { bad = true; Console.WriteLine($"  !! {m}"); }
