@@ -2,20 +2,40 @@
 
 # PokeCoop
 
-Jouer à ses jeux Pokémon GBA, Game Boy et Nintendo DS à plusieurs, à distance, dans un programme Windows léger.
+Jouer à ses jeux Pokémon GBA, Game Boy et Nintendo DS à plusieurs, à distance, dans un programme léger pour Windows et Ubuntu.
 **Aucun jeu n'est fourni** : chaque joueur ajoute ses propres ROM.
 
 ## Démarrer
 
-1. Télécharge `PokeCoopApp-win-Setup.exe` sur la [page des versions](https://github.com/Babime/pokecoop/releases/latest) et lance-le (Windows 10 ou 11, 64 bits). Windows peut afficher un avertissement, car le programme n'est pas signé : **Informations complémentaires → Exécuter quand même**.
+1. Télécharge `PokeCoopApp-win-Setup.exe` sur la [page des versions](https://github.com/Babime/pokecoop/releases/latest) et lance-le (Windows 10 ou 11, 64 bits). Windows peut afficher un avertissement, car le programme n'est pas signé : **Informations complémentaires → Exécuter quand même**. Sous Linux, voir [Installer sur Ubuntu](#installer-sur-ubuntu).
 2. Ajoute une ROM (`.gba`, `.gb`, `.gbc`, `.nds` ou `.zip`), ou glisse-la dans la fenêtre. Un patch (`.ips`, `.bps`, `.ups`, `.xdelta`) ou une sauvegarde (`.sav`, `.dsv`) se glisse pareil.
 3. **Mondes → Nouveau monde** pour commencer une aventure, ou **À plusieurs → Ouvrir le salon** : envoie le code à tes amis, ils le collent dans **Rejoindre un ami**.
 
 Tout le monde doit avoir le même fichier de ROM. PokeCoop vérifie l'empreinte et n'envoie jamais la ROM.
 
+## Installer sur Ubuntu
+
+Il faut Ubuntu 24.04 ou plus récent, sur un PC 64 bits (Intel ou AMD). C'est le même programme que sous Windows, lancé avec **Wine**. Les joueurs Linux et Windows peuvent jouer ensemble, avec la même version de PokeCoop.
+
+1. Télécharge le fichier `pokecoop_…_amd64.deb` sur la [page des versions](https://github.com/Babime/pokecoop/releases/latest).
+2. Ouvre un terminal dans le dossier du téléchargement (clic droit → **Ouvrir dans un terminal**) et tape :
+   ```bash
+   sudo apt install ./pokecoop_*_amd64.deb
+   ```
+   Wine s'installe tout seul s'il manque. Prévois environ 130 Mo pour PokeCoop, 150 à 250 Mo de plus pour Wine et ses dépendances, et 2 Go de place.
+3. Ouvre **PokeCoop** depuis le menu des applications. Le premier lancement prend jusqu'à une demi-minute.
+
+- **Trouver une ROM** : dans la fenêtre « Ajouter des jeux », clique sur **My Computer**, puis sur **H:**. C'est ton dossier personnel.
+- **Mettre à jour** : sous Linux, PokeCoop n'annonce pas les nouvelles versions. Regarde la page des versions de temps en temps, ou si un ami a une « version différente ». Télécharge le nouveau `.deb`, supprime l'ancien fichier, puis refais l'étape 2.
+- **Tes parties** sont dans `~/.local/share/PokeCoop`.
+- **Désinstaller** : `sudo apt remove pokecoop`. Tes parties restent. Le dossier `~/.local/share/PokeCoop-wine` ne sert plus : tu peux l'effacer.
+- **Si PokeCoop ne s'ouvre plus** : ferme-le, efface `~/.local/share/PokeCoop-wine` et relance. Ce dossier se refait tout seul, sans toucher à tes parties.
+
+Essayé sur des Ubuntu 24.04 et 26.04 neufs, dans une machine virtuelle. Pas encore vérifié : les salons par Internet, les manettes, une vraie carte graphique et le son sur de vrais haut-parleurs. Détails dans [docs/linux.md](docs/linux.md).
+
 ## Mises à jour
 
-PokeCoop cherche une nouvelle version à chaque lancement et l'annonce sur l'écran titre. **Installer et redémarrer** la télécharge, vérifie son empreinte, ferme PokeCoop et le rouvre. Rien ne s'installe sans ton accord, ni pendant une partie. Tes parties et tes réglages ne bougent pas.
+Sous Windows, PokeCoop cherche une nouvelle version à chaque lancement et l'annonce sur l'écran titre. **Installer et redémarrer** la télécharge, vérifie son empreinte, ferme PokeCoop et le rouvre. Rien ne s'installe sans ton accord, ni pendant une partie. Tes parties et tes réglages ne bougent pas.
 
 - **Chercher tout de suite** : **Réglages → À propos → Mise à jour**.
 - **Coupure en plein téléchargement** : ta version reste en place, il suffit de réessayer.
@@ -138,7 +158,7 @@ Clique sur une commande, puis appuie sur la touche ou le bouton voulu.
 
 ## Où sont mes parties ?
 
-Dans `%LOCALAPPDATA%\PokeCoop`. Les sauvegardes sont des `.sav` standard, avec 12 copies de secours par monde. Les presets sont dans `Presets`.
+Dans `%LOCALAPPDATA%\PokeCoop` sous Windows, et dans `~/.local/share/PokeCoop` sous Ubuntu. Les sauvegardes sont des `.sav` standard, avec 12 copies de secours par monde. Les presets sont dans `Presets`.
 Désinstaller PokeCoop ne les efface pas.
 
 Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-le et crée un fichier vide `portable.txt` à côté de `Update.exe`. Tout est alors gardé dans le dossier `Données`, au même endroit.
