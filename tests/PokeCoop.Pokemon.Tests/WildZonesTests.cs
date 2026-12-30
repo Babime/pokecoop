@@ -27,7 +27,7 @@ public class WildZonesTests
         var surf = z.Groups[1].Mons; Assert.Equal(new(118, "Poissirène", 5, 5, 60, true, "printemps, été, automne"), surf.Single(m => m.Dex == 118)); Assert.Equal("hiver", surf.Single(m => m.Dex == 119).Seasons); Assert.Equal(new(550, "Bargantua", 6, 9, 40), surf.Single(m => m.Dex == 550));
         Assert.Null(Read(GameData.Location(5, other + 1), headers, Zone(0, 0, 12, 504, 519), Zone(0, 0, 12, 1, 2), Zone(0, 0, 12, 1, 2)));
     }
-    [Theory, InlineData("BPEE", false), InlineData("BPEF", false), InlineData("BPEF", true)]
+    [Theory, InlineData("BPEE", false), InlineData("BPEE", true), InlineData("BPEF", false), InlineData("BPEF", true)]
     public void Emeraude_se_lit_dans_la_ROM_melangee_ou_non(string code, bool mixed)
     {
         var e = PokeCoop.Pokemon.Gba.EmeraldRom.ByCode(code)!; var r = Synth.EmeraldRom(code); int place = Enumerable.Range(1, 200).First(i => GameData.Location(3, i) == "Route 101"); int free = 0xF00000; int New(int n) { int at = free; free += n; return at; }
@@ -42,7 +42,8 @@ public class WildZonesTests
         var path = Path.GetTempFileName();
         try
         {
-            File.WriteAllBytes(path, r); var z = WildZones.Read(path, code, "Route 101", mixed)!; Assert.True(z.Exact); Assert.Equal(["Hautes herbes et grottes", "Canne", "Super Canne", "Méga Canne"], z.Groups.Select(g => g.Method));
+            File.WriteAllBytes(path, r); if (code == "BPEE") { Assert.Equal(mixed ? null : false, WildZones.Read(path, code, "Route 101", mixed)?.Exact); return; } // l'anglaise n'a pas été essayée : journal ou tables, comme en 0.5.0
+            var z = WildZones.Read(path, code, "Route 101", mixed)!; Assert.True(z.Exact); Assert.Equal(["Hautes herbes et grottes", "Canne", "Super Canne", "Méga Canne"], z.Groups.Select(g => g.Method));
             Assert.Equal([new(25, "Pikachu", 4, 4, 80), new(263, "Zigzaton", 2, 3, 20)], z.Groups[0].Mons); Assert.Equal([new(129, "Magicarpe", 5, 10, 100)], z.Groups[1].Mons); Assert.Equal([new(130, "Léviator", 20, 25, 100)], z.Groups[3].Mons);
         }
         finally { File.Delete(path); }

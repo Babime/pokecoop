@@ -45,7 +45,7 @@ public static class TerrainLab
         var rom = Path.GetFullPath(pos[0]); var work = Path.GetFullPath(o.GetValueOrDefault("work") ?? Path.Combine(Path.GetTempPath(), "terrain")); Directory.CreateDirectory(Path.Combine(work, "saves"));
         var info = CoreCatalog.Get(o.GetValueOrDefault("core") ?? "mgba");
         using var core = _c = new LibretroCore(info, Path.GetFullPath(Path.Combine(o["cores"], info.FileName)), Path.Combine(work, "system"), Path.Combine(work, "saves"), null);
-        core.Load(rom, GameSystem.GameBoyAdvance, r => EmeraldRom.Prepare(r, !o.ContainsKey("quiet"), out _xp)); Console.WriteLine($"copie préparée : {core.Prepared} ; expérience : {_xp != null}");
+        core.Load(rom, GameSystem.GameBoyAdvance, r => EmeraldRom.Install(r, !o.ContainsKey("quiet"), out _xp)); Console.WriteLine($"copie préparée : {core.Prepared} ; expérience : {_xp != null}");
         if (o.TryGetValue("sav", out var sav)) Console.WriteLine($"sauvegarde : {core.SetSaveRam(File.ReadAllBytes(sav)[..Math.Min((int)new FileInfo(sav).Length, 0x20000)])}");
         var id = RomFile.Identify(rom); _g = TravelGames.Create(id) ?? throw new InvalidDataException("jeu non pris en charge"); _track = GameTrackers.Create(core, id);
         _travel = new(null, null, _g, _ => null, () => Console.WriteLine($"  {_f} copie de secours")); _travel.Notice += n => Console.WriteLine($"  {_f} message : {n.Text}");

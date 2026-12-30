@@ -19,6 +19,7 @@ public class NativeFieldOverlayTests
     public void Emeraude_masque_pendant_le_verrouillage_des_controles(string code)
     {
         var rom = Emerald(code, $"menus-{code}.gba");
+        if (code == "BPEE") { Assert.Equal(0u, NativeFieldOverlay.EmeraldLock(rom)); rom = rom with { Sha1 = "F3AE088181BF583E55DAF962A92BB46F4F1D07B7" }; } // l'anglaise : seulement celle d'origine, comme en 0.5.0
         var memory = FakeMemory.Gba();
         uint controls = NativeFieldOverlay.EmeraldLock(rom);
 
@@ -81,9 +82,13 @@ public class NativeFieldOverlayTests
         var unknownEmerald = GameTrackers.Create(gba, Emerald("BPEE", "overlay-autre.gba", true));
         Assert.True(unknownEmerald.Update(1).FieldOverlayClear);
 
-        var vanillaEmerald = GameTrackers.Create(gba, Emerald("BPEE", "overlay.gba"));
-        Assert.False(vanillaEmerald.Update(1).FieldOverlayClear);
-        gba.Set(0x03000F2C, 0);
-        Assert.True(vanillaEmerald.Update(2).FieldOverlayClear);
+        foreach (var known in new[] { Emerald("BPEF", "overlay.gba"), Emerald("BPEE", "overlay-us.gba") with { Sha1 = "f3ae088181bf583e55daf962a92bb46f4f1d07b7" } })
+        {
+            gba.Set(0x03000F2C, 1);
+            var emerald = GameTrackers.Create(gba, known);
+            Assert.False(emerald.Update(1).FieldOverlayClear);
+            gba.Set(0x03000F2C, 0);
+            Assert.True(emerald.Update(2).FieldOverlayClear);
+        }
     }
 }

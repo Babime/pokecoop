@@ -14,8 +14,11 @@ internal static class NativeFieldOverlay
     /// <summary>Noir 2 anglais rév. 0, randomisé ou non : le randomizer garde ces adresses, et le Repousse vérifie le code avant d'y toucher.</summary>
     internal static bool IsBlack2(RomIdentity rom) => rom is { System: GameSystem.NintendoDS, GameCode: "IREO", Revision: 0 };
 
-    /// <summary>Émeraude anglaise ou française, randomisée ou non : l'adresse est relue dans le code du jeu.</summary>
-    internal static uint EmeraldLock(RomIdentity rom) => EmeraldRom.Is(rom) ? EmeraldControls : 0;
+    /// <summary>Émeraude française, randomisée ou non : l'adresse est relue dans le code du jeu. L'anglaise d'origine est reconnue à son empreinte.</summary>
+    internal static uint EmeraldLock(RomIdentity rom) => EmeraldRom.Is(rom) || IsOriginalEnglish(rom) ? EmeraldControls : 0;
+
+    static bool IsOriginalEnglish(RomIdentity rom) => rom is { System: GameSystem.GameBoyAdvance, GameCode: "BPEE", Revision: 0 } &&
+        string.Equals(rom.Sha1, "f3ae088181bf583e55daf962a92bb46f4f1d07b7", StringComparison.OrdinalIgnoreCase);
 
     internal static bool EmeraldIsClear(IGameMemory memory, uint controls)
     {

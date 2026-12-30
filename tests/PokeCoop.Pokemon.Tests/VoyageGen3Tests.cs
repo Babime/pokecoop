@@ -71,9 +71,10 @@ public class VoyageGen3Tests
         m = Start(); m.Set32(Sb1 + 0x20, 0); Assert.False(g.HasHome(m)); m = Start(); m.Set16(Sb1 + 0x20, 300); Assert.False(g.HasHome(m));
     }
 
-    [Theory, InlineData("BPEE"), InlineData("BPEF")]
-    public void Les_cartes_viennent_de_la_cartouche(string code)
+    [Fact]
+    public void Les_cartes_viennent_de_la_cartouche()
     {
+        const string code = "BPEF";
         var e = EmeraldRom.ByCode(code)!; var rom = Synth.EmeraldRom(code); const uint list = 0x08400000, header = 0x08410000, layout = 0x08420000, blocks = 0x08430000; void P(uint at, uint v) => Synth.Put32(rom, (int)(at & 0xFFFFFF), v);
         for (int g = 0; g < 34; g++) Synth.Put32(rom, e.Groups + g * 4, list); for (uint i = 0; i < 120; i++) P(list + i * 4, header);
         P(header, layout); rom[0x410017] = 3; P(layout, 40); P(layout + 4, 140); P(layout + 12, blocks); Synth.Put16(rom, 0x430000 + (139 * 40 + 39) * 2, 0x0400);

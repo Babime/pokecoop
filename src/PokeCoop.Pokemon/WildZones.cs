@@ -13,7 +13,7 @@ public sealed record WildGroup(string Method, IReadOnlyList<WildMon> Mons);
 public sealed record WildZone(IReadOnlyList<WildGroup> Groups, bool Exact);
 
 /// <summary>
-/// Pokémon sauvages d'un lieu. Génération 5 et Émeraude anglaise ou française : lus dans la ROM, mélangée ou non. Autres jeux des générations 3 et 4 : journal du randomizer pour un jeu mélangé, tables de PKHeX pour les autres.
+/// Pokémon sauvages d'un lieu. Génération 5 et Émeraude française : lus dans la ROM, mélangée ou non. Autres jeux des générations 3 et 4 : journal du randomizer pour un jeu mélangé, tables de PKHeX pour les autres.
 /// </summary>
 public static class WildZones
 {
@@ -81,7 +81,7 @@ public static class WildZones
     ];
     static WildZone? ReadEmerald(string romPath, int zone)
     {
-        using var rom = new RomImage(romPath); return rom.Length == EmeraldRom.Size && EmeraldRom.Of(rom.At(0, EmeraldRom.Size)) is { } e ? Emerald(rom, e, zone) : null;
+        using var rom = new RomImage(romPath); return rom.Length == EmeraldRom.Size && EmeraldRom.Of(rom.At(0, EmeraldRom.Size)) is { } e && EmeraldRom.Offered(e) ? Emerald(rom, e, zone) : null;
     }
     /// <summary>gWildMonHeaders : groupe et numéro de la carte, puis les pointeurs ; 255 termine. Le lieu est à +20 dans l'en-tête de la carte.</summary>
     static WildZone? Emerald(RomImage rom, EmeraldRom.Edition e, int zone)

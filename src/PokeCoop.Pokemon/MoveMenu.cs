@@ -9,9 +9,9 @@ public static class MoveMenu
 {
     public const int Width = 256, Height = 384, GbaWidth = 240, GbaHeight = 160;
     /// <summary>Les jeux où la mention a été vérifiée ; ailleurs, on attend de l'avoir vue une fois.</summary>
-    public static bool Known(string gameCode) => gameCode is "IREO" or "BPEE" or "BPEF";
+    public static bool Known(string gameCode) => gameCode is "IREO" or "BPEF";
     /// <summary>Jeux dont le menu est cherché.</summary>
-    public static bool Searched(string gameCode) => gameCode is ['I', 'R', 'E' or 'D', _] or ['B', 'P', 'E' or 'R' or 'G', _] or ['A', 'X', 'V' or 'P', _];
+    public static bool Searched(string gameCode) => gameCode is ['I', 'R', 'E' or 'D', _] or "BPEF";
 
     /// <summary>Où poser le multiplicateur d'une attaque : bord droit et milieu, en pixels de l'écran du jeu qui porte le menu, avec la taille du texte.</summary>
     public static (double Right, double Middle, double Size) Tag(bool gba, int i) =>

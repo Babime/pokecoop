@@ -55,7 +55,7 @@ public class ExperienceTests
         var rom = Synth.EmeraldRom(code);
         var xp = Gen3Experience.Prepare(rom, true, out _)!;
         uint award = BinaryPrimitives.ReadUInt32LittleEndian(xp.AsSpan(Synth.EmeraldExp(code)));
-        var all = EmeraldRom.Prepare(rom, true, out var experience)!;
+        var all = EmeraldRom.Install(rom, true, out var experience)!;
         Assert.NotNull(experience);
         uint first = BinaryPrimitives.ReadUInt32LittleEndian(all.AsSpan(Synth.EmeraldExp(code)));
         Assert.InRange(first, 0x08FF4000u, 0x08FF7FFFu);
@@ -64,7 +64,7 @@ public class ExperienceTests
         Assert.Equal(award, BinaryPrimitives.ReadUInt32LittleEndian(all.AsSpan((int)(BinaryPrimitives.ReadUInt32LittleEndian(all.AsSpan(hook + 12)) & 0xFFFFFF))));
         Assert.Equal(0x31524554u, BinaryPrimitives.ReadUInt32LittleEndian(all.AsSpan(0xFFA000)));
 
-        var quiet = EmeraldRom.Prepare(rom, false, out _)!;
+        var quiet = EmeraldRom.Install(rom, false, out _)!;
         Assert.True(quiet.AsSpan(0, 0xFF4000).SequenceEqual(rom.AsSpan(0, 0xFF4000)));
     }
 

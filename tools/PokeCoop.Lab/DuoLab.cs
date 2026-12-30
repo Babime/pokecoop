@@ -62,7 +62,7 @@ public static class DuoLab
         for (int i = 0; i < 2; i++)
         {
             var tag = i == 0 ? "a" : "b"; var dir = Path.Combine(_work, info.Id + tag); Directory.CreateDirectory(dir); var dll = Path.Combine(dir, info.FileName); File.Copy(Path.Combine(cores, info.FileName), dll, true);
-            var c = new LibretroCore(info, dll, Path.Combine(dir, "systeme"), Path.Combine(dir, "moteur")); Gen3Experience? xp = null; c.Load(rom, GameSystem.GameBoyAdvance, o.ContainsKey("nu") || i == 1 && o.ContainsKey("temoin") ? null : r => EmeraldRom.Prepare(r, true, out xp)); c.SetSaveRam(File.ReadAllBytes(savs[Math.Min(i, savs.Length - 1)])); var set = o.GetValueOrDefault("xp")?.Split(',')[i].Split(':').Select(int.Parse).ToArray() ?? [0, 0]; _s.Add(new(tag, c) { Xp = xp, Share = set[0], Cap = set[1] });
+            var c = new LibretroCore(info, dll, Path.Combine(dir, "systeme"), Path.Combine(dir, "moteur")); Gen3Experience? xp = null; c.Load(rom, GameSystem.GameBoyAdvance, o.ContainsKey("nu") || i == 1 && o.ContainsKey("temoin") ? null : r => EmeraldRom.Install(r, true, out xp)); c.SetSaveRam(File.ReadAllBytes(savs[Math.Min(i, savs.Length - 1)])); var set = o.GetValueOrDefault("xp")?.Split(',')[i].Split(':').Select(int.Parse).ToArray() ?? [0, 0]; _s.Add(new(tag, c) { Xp = xp, Share = set[0], Cap = set[1] });
             if (i == 0) Console.WriteLine($"{c.LibraryName} {c.LibraryVersion}, ROM préparée : {c.Prepared}");
         }
         _rom = File.ReadAllBytes(rom); English = _rom[0xAF] == 'E'; var text = File.Exists(o["script"]) ? File.ReadAllText(o["script"]) : o["script"]; var t0 = Environment.TickCount64;

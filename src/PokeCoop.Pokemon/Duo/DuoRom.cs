@@ -13,7 +13,7 @@ public static class DuoRom
     // Jeu -> programme.
     static readonly Dictionary<string, string> Programs = new() { ["BPEF"] = "bpef.bin", ["BPEE"] = "bpee.bin" };
 
-    public static bool Known(string code) => Programs.ContainsKey(code);
+    public static bool Known(string code) => Programs.ContainsKey(code) && EmeraldRom.ByCode(code) is { } e && EmeraldRom.Offered(e);
     public static string? CodeOf(ReadOnlySpan<byte> rom) => rom.Length < 0xC0 ? null : Encoding.ASCII.GetString(rom.Slice(0xAC, 4));
     /// <summary>Le jeu est pris en charge et contient bien le code attendu aux points d'accroche.</summary>
     public static bool Supports(byte[] rom) => Prepare(rom) != null;

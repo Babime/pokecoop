@@ -5,8 +5,10 @@
     <PackageReference Include="PKHeX.Core" Version="24.11.11" />
     <InternalsVisibleTo Include="PokeCoop.Pokemon.Tests" />
     <InternalsVisibleTo Include="PokeCoop.Lab" />
+    <InternalsVisibleTo Include="PokeCoop.UiLab" />
     <EmbeddedResource Include="Duo\*.bin" LogicalName="duo.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Experience\bpe?.bin" LogicalName="experience.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Experience\anglais.bin" LogicalName="experience.anglais.bin" />
     <EmbeddedResource Include="Experience\ireo.bin" LogicalName="experience.ireo.bin" />
     <EmbeddedResource Include="Voyage\bpe?.bin" LogicalName="voyage.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Voyage\ireo.bin" LogicalName="voyage.ireo.bin" />

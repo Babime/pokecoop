@@ -2,14 +2,16 @@
 
 | Jeu et mode | MultiXP | Plafond |
 |---|---|---|
-| Pokémon Émeraude, éditions anglaise (BPEE v0) et française (BPEF v0), randomisées ou non, en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
+| Pokémon Émeraude, édition française (BPEF v0), randomisée ou non, et édition anglaise USA/Europe d'origine (BPEE v0), en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
 | Pokémon Noir 2, édition anglaise USA/Europe, IREO v0, randomisée ou non, en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
-| Autres éditions d'Émeraude, jeux reconstruits à partir de son code et autres jeux | Indisponible | Indicatif si le suivi du jeu le permet |
+| Émeraude anglaise mélangée ou modifiée, autres éditions d'Émeraude, jeux reconstruits à partir de son code et autres jeux | Indisponible | Indicatif si le suivi du jeu le permet |
 | Partie partagée synchrone | Indisponible | Indisponible |
 
 En monde partagé, l'hôte peut fixer un réglage commun (Off ou 50 à 100 %). Il remplace le réglage personnel de chaque joueur tant qu'il est en place, et ce réglage personnel revient quand l'hôte le retire.
 
-Les révisions BPEE v0 et BPEF v0 sont reconnues par la taille, le code et la révision de l'en-tête, puis par une routine du jeu à sa place exacte (`EmeraldRom`). Une ROM randomisée garde tout cela ; un hack reconstruit a d'autres adresses et est refusé. Les points d'accroche et l'espace d'injection sont vérifiés avant de charger une copie temporaire dans mGBA ou gpSP. Le menu indique quand le réglage est indisponible.
+La révision BPEF v0 est reconnue par la taille, le code et la révision de l'en-tête, puis par une routine du jeu à sa place exacte (`EmeraldRom`). Une ROM randomisée garde tout cela ; un hack reconstruit a d'autres adresses et est refusé. Les points d'accroche et l'espace d'injection sont vérifiés avant de charger une copie temporaire dans mGBA ou gpSP. Le menu indique quand le réglage est indisponible.
+
+L'édition anglaise garde le programme de la version 0.5.0 (`EnglishEmeraldExperience`) : elle est reconnue par le SHA-1 de l'image complète `f3ae088181bf583e55daf962a92bb46f4f1d07b7`. Son nouveau programme existe mais n'a pas été essayé sur une vraie cartouche. [Empreinte de référence](https://github.com/pret/pokeemerald/blob/master/README.md)
 
 ## Attribution en combat
 
@@ -22,11 +24,11 @@ Les révisions BPEE v0 et BPEF v0 sont reconnues par la taille, le code et la r�
 
 - Sur la révision couverte, un Super Bonbon peut faire atteindre le plafond. Dès que la cible est au niveau limite ou au-dessus, le jeu refuse l'utilisation et conserve l'objet. La pension, les Pokémon reçus par échange ou par événement et les codes de triche sont hors du contrôle de niveau.
 - Les sauvegardes de cartouche restent au format du jeu. Avant la prochaine image, une reprise ou un état rapide retrouve les réglages de la séance. Un gain déjà préparé par le contrôleur est borné s'il est encore en attente. Un niveau acquis avant la sauvegarde est conservé.
-- En partie partagée synchrone, le programme est posé dans la copie mais aucune accroche n'est active : chaque joueur exécute exactement le jeu d'origine.
+- En partie partagée synchrone, le programme est posé dans la copie mais aucune accroche n'est active : chaque joueur exécute exactement le jeu d'origine. Sur l'édition anglaise, l'accroche reste chargée sans bonus ni plafond, et le protocole d'état vérifie que tous les participants utilisent la même variante du programme.
 
 ## Implémentation et vérification
 
-Le code ARM/Thumb de PokeCoop est dans `tools/experience-gba`. `tools\experience-gba\compiler.ps1` régénère les deux binaires embarqués avec GNU Arm Embedded ; les adresses de chaque édition sont dans `jeux/*.ld`. `dotnet test PokeCoop.sln` couvre notamment la détection stricte, la sélection du plafond et les gains déjà transmis à un état rapide. Pour simuler les callbacks du jeu et tester l'attribution unique, le plafond et les Super Bonbons, compile `tests/experience-gba/native.c` avec un compilateur C99 et exécute le programme.
+Le code ARM/Thumb de PokeCoop est dans `tools/experience-gba`. `tools\experience-gba\compiler.ps1` régénère `bpee.bin` et `bpef.bin` avec GNU Arm Embedded ; `anglais.bin` est celui de la 0.5.0, gardé tel quel ; les adresses de chaque édition sont dans `jeux/*.ld`. `dotnet test PokeCoop.sln` couvre notamment la détection stricte, la sélection du plafond et les gains déjà transmis à un état rapide. Pour simuler les callbacks du jeu et tester l'attribution unique, le plafond et les Super Bonbons, compile `tests/experience-gba/native.c` avec un compilateur C99 et exécute le programme.
 
 [Symboles BPEE](https://github.com/pret/pokeemerald/tree/symbols)
 
