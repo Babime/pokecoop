@@ -42,4 +42,17 @@ public abstract class KantoGba : GameSupport
     }
 
     public override IMoveMenu Moves { get; } = new KantoMoveMenu();
+
+    public override byte[]? Prepare(byte[] rom, bool active) => active ? KantoRepel.Prepare(rom) : null;
+
+    public override string? RepelReason(RomIdentity rom, CoreInfo core, bool hasCheats)
+    {
+        if (hasCheats) return "Indisponible avec des codes de triche actifs.";
+        if (core.Id is not ("mgba" or "gpsp")) return "Indisponible avec ce moteur.";
+        return KantoRepel.Supports(rom) ? null : "Indisponible sur cette copie du jeu.";
+    }
+
+    public override void SyncRepel(LibretroCore core, bool enabled) => KantoRepel.Sync(core, enabled);
+
+    public override byte[]? CleanSaveState(LibretroCore core, bool enabled) => KantoRepel.CleanSaveState(core, enabled);
 }

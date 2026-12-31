@@ -48,6 +48,7 @@ public abstract class GameSupport
 
     /// <summary>Pourquoi le Repousse permanent n'existe pas ici ; null : il marche.</summary>
     public virtual string? RepelReason(CoreInfo core, bool hasCheats) => "Indisponible pour ce jeu.";
+    public virtual string? RepelReason(RomIdentity rom, CoreInfo core, bool hasCheats) => RepelReason(core, hasCheats);
     /// <summary>À chaque image : met le jeu dans l'état demandé.</summary>
     public virtual void SyncRepel(LibretroCore core, bool enabled) { }
     /// <summary>État rapide sans trace du Repousse permanent.</summary>
