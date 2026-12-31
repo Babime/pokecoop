@@ -41,6 +41,10 @@ Sans les outils de T3 Code, fais les étapes l'une après l'autre dans la même 
 | 5 | Combats de dresseur à deux | à écrire pour le jeu |
 | 6 | Vérification complète et pull request | tous |
 
+Le tableau des mécaniques de [ajouter-un-jeu.md](ajouter-un-jeu.md) fait foi. Une mécanique qui y figure sans être ici va dans l'étape la plus proche ; écris-la alors aussi dans ce tableau.
+
+**Mettre à niveau un jeu déjà fait** (« mets Émeraude à niveau », « mets tous les jeux à niveau ») : même méthode, avec seulement les étapes où il manque une mécanique, puis l'étape 6.
+
 ## Travailler sur une étape
 
 Tu n'as pas vu les étapes précédentes. Lis [ajouter-un-jeu.md](ajouter-un-jeu.md), puis les commits de ta branche (`git log origin/master..HEAD`) : leur texte donne les adresses trouvées et ce qui a été écarté. Si les deux pages se contredisent, celle-ci passe avant.
@@ -62,7 +66,7 @@ La plus longue. Lis « combats à deux » dans le README, puis `src/PokeCoop.Pok
 
 ### Étape 6 : vérification et pull request
 
-1. Compare la `fiche` du jeu avec celle du jeu modèle. Un oubli simple se termine ici ; une mécanique écartée après trois pistes ne se recommence pas.
+1. Compare la `fiche` du jeu avec celle du jeu modèle, et avec le tableau des mécaniques de `origin/master` : une fonction a pu s'y ajouter pendant la série. Fais-la si elle est simple, sinon signale-la à la fin. Un oubli simple se termine ici ; une mécanique écartée après trois pistes ne se recommence pas.
 2. Relis tout le changement une fois : code en double, autre jeu modifié sans raison, version inconnue qui doit rester normale, ROM mélangée.
 3. Mets à jour les listes de jeux du README, le guide et, pour l'XP, `docs/experience.md`.
 4. `tools\essayer-jeux.ps1` en entier et `dotnet test PokeCoop.sln`, une fois chacun. Après une correction, relance seulement la partie touchée.

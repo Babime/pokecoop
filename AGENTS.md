@@ -10,6 +10,14 @@ Ne change pas `<Version>`, ne lance pas `tools\livrer.ps1 -Publier` et ne crée 
 
 Suis [docs/jeu-entier.md](docs/jeu-entier.md) : un thread pour le jeu, toutes ses étapes mises en file d'un coup, une seule pull request à la fin. La demande autorise ce thread ; l'utilisateur n'a rien à relancer ni à préciser.
 
+## Une fonction nouvelle doit suivre dans les prochains jeux
+
+Sans que l'utilisateur ait à le préciser, demande-toi si la fonction dépend du jeu (adresses, programme ajouté, lecture de la mémoire ou de la ROM).
+
+- **Non** (interface, salon, réglages…) : elle marche partout, il n'y a rien à ajouter.
+- **Oui** : fais-la pour les jeux déjà pris en charge que la demande vise. Dans la même pull request, ajoute une ligne au tableau des mécaniques de [docs/ajouter-un-jeu.md](docs/ajouter-un-jeu.md), son essai commun dans `_commun.txt`, et sa place dans une étape de [docs/jeu-entier.md](docs/jeu-entier.md). Les prochains jeux l'auront alors d'office. Dis à l'utilisateur quels jeux l'ont et lesquels ne l'ont pas encore.
+- **Propre à un seul jeu** par nature : dis-le dans la pull request et n'ajoute rien aux listes.
+
 ## Vérifier un changement
 
 - `dotnet test PokeCoop.sln` : les tests sans jeu. GitHub les relance sur chaque pull request ; ne fusionne pas s'ils sont rouges.
