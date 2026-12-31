@@ -43,7 +43,7 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
     Action? _netPump;
     NetpacketSend? _netSend;
     int _pixelFormat;
-    bool _optionsDirty, _loaded, _disposed;
+    bool _optionsDirty, _loaded; volatile bool _disposed;
     InputState _input;
     int[] _frame = new int[256 * 384];
     short[] _audio = new short[8192];
@@ -90,6 +90,7 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
         _lib = NativeLibrary.Load(dllPath);
         SysInfo si = default;
         ((delegate* unmanaged[Cdecl]<SysInfo*, void>)Sym("retro_get_system_info"))(&si);
+        _readsFile = si.NeedFullpath != 0;
         LibraryName = Marshal.PtrToStringUTF8(si.Name) ?? info.Id;
         LibraryVersion = Marshal.PtrToStringUTF8(si.Version) ?? "?";
         Set("retro_set_environment", new EnvironmentCb(OnEnvironment));
@@ -110,7 +111,9 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
     public void Load(string romPath, GameSystem system, Func<byte[], byte[]?>? prepare = null)
     {
         System = system;
-        var data = File.ReadAllBytes(romPath); Prepared = false;
+        // Une ROM DS pèse jusqu'à 512 Mo. DeSmuME lit lui-même le fichier et rien n'est changé dans la ROM : inutile de la garder en mémoire.
+        bool direct = _readsFile && system == GameSystem.NintendoDS;
+        var data = direct ? [] : File.ReadAllBytes(romPath); Prepared = false;
         if (prepare?.Invoke(data) is { } other)
         {
             // gpSP relit le fichier lui-même : la copie est posée dans le dossier de travail, jamais à côté de la ROM du joueur.
@@ -118,9 +121,12 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
             romPath = _tempRom = Path.Combine(dir, Path.GetFileName(romPath)); File.WriteAllBytes(romPath, data);
         }
         var gi = new GameInfo { Path = Utf8(romPath), Size = (nuint)data.Length };
-        gi.Data = Marshal.AllocHGlobal(data.Length); // certains moteurs lisent la ROM sur place : à garder en vie
-        _romCopy = gi.Data;
-        Marshal.Copy(data, 0, gi.Data, data.Length);
+        if (data.Length > 0)
+        {
+            gi.Data = _romCopy = Marshal.AllocHGlobal(data.Length); // certains moteurs lisent la ROM sur place : à garder en vie
+            Marshal.Copy(data, 0, gi.Data, data.Length);
+        }
+        else Warm(romPath);
         if (((delegate* unmanaged[Cdecl]<GameInfo*, byte>)Sym("retro_load_game"))(&gi) == 0)
             throw new CoreException($"{LibraryName} refuse cette ROM.");
         _loaded = true;
@@ -130,7 +136,17 @@ public sealed unsafe class LibretroCore : IDisposable, IGameMemory
         ((delegate* unmanaged[Cdecl]<uint, uint, void>)Sym("retro_set_controller_port_device"))(0, 1);
         BuildFallbackMaps();
     }
-    nint _romCopy; readonly string _saves; string? _tempRom;
+    /// <summary>Fait passer la ROM une fois dans le cache de Windows, sans la garder : sur un disque lent, le jeu n'attend pas à chaque nouvelle zone.</summary>
+    void Warm(string path) => Task.Run(() =>
+    {
+        try
+        {
+            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+            var b = new byte[1 << 16]; while (!_disposed && f.Read(b) > 0) { }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    });
+    readonly bool _readsFile; nint _romCopy; readonly string _saves; string? _tempRom;
     /// <summary>Le moteur joue une copie transformée de la ROM.</summary>
     public bool Prepared { get; private set; }
 
