@@ -1,0 +1,105 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using PokeCoop.Core.Emulation;
+using PokeCoop.Core.Pokemon;
+using PokeCoop.Core.Roms;
+using PokeCoop.Pokemon;
+using PokeCoop.Pokemon.Jeux;
+
+/// <summary>lab rr mgba|gpsp rom.gba --work dossier --sav copie.sav [--route 1] --script "boot; info; hunt 1500; wait 400; A 6 30; info"</summary>
+public static class RadicalRedLab
+{
+    [ModuleInitializer]
+    internal static void Hook()
+    {
+        var a = Environment.GetCommandLineArgs().Skip(1).ToArray();
+        if (a.FirstOrDefault() != "rr") return;
+        Console.OutputEncoding = Encoding.UTF8;
+        try { Run(a); }
+        catch (Exception e) { Console.WriteLine(e); Environment.Exit(1); }
+        Environment.Exit(0);
+    }
+
+    static void Run(string[] args)
+    {
+        var options = new Dictionary<string, string>();
+        for (int i = 3; i < args.Length; i += 2) options.Add(args[i], args[i + 1]);
+        var work = Path.GetFullPath(options["--work"]);
+        Directory.CreateDirectory(Path.Combine(work, "saves"));
+        var info = CoreCatalog.Get(args[1]);
+        var rom = RomFile.Identify(Path.GetFullPath(args[2]));
+        var game = GameSupports.For(rom) as RadicalRed ?? throw new InvalidDataException();
+        using var c = new LibretroCore(info, Path.Combine(Environment.GetEnvironmentVariable("POKECOOP_CORES")!, info.FileName),
+            Path.Combine(work, "system"), Path.Combine(work, "saves"), null);
+        c.Load(rom.Path, rom.System, r => game.Prepare(r, true));
+        var sav = File.ReadAllBytes(options["--sav"]);
+        if (options.ContainsKey("--route"))
+            sav = TradeLab.Prepare(sav, "TEST", 0x12345678, [
+                new(25, "PIKA", 0x23355541, [85, 33, 45, 98], 28),
+                new(35, "FAIRY", 0x53992437, [1], 28),
+                new(1200, "BUG", 0x9898EE11, [33], 26)], (3, 19, 14, 26));
+        if (!c.SetSaveRam(sav[..0x20000])) throw new InvalidDataException();
+        var tracker = GameTrackers.Create(c, rom);
+        TrackerSnapshot? s = null;
+        BattleResult? last = null;
+        void Step(PadButtons k = PadButtons.None)
+        {
+            c.Run(new(k));
+            s = tracker.Update(c.FrameCount);
+            if (s.Battle?.Result == last) return;
+            last = s.Battle?.Result;
+            Console.WriteLine($"{c.FrameCount} {s.Battle?.Kind} {last} {s.Battle?.Foes.FirstOrDefault()?.SpeciesName}");
+        }
+        void Keys(PadButtons k, int count, int gap = 0, int repeat = 1)
+        {
+            for (int r = 0; r < repeat; r++)
+            {
+                for (int i = 0; i < count; i++) Step(k);
+                for (int i = 0; i < gap; i++) Step();
+            }
+        }
+        foreach (var line in options["--script"].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var w = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int N(int n, int d = 0) => n < w.Length ? int.Parse(w[n]) : d;
+            string FileName(string ext) => Path.Combine(work, w[1] + ext);
+            switch (w[0])
+            {
+                case "boot":
+                    Keys(PadButtons.None, 180); Keys(PadButtons.Start, 6, 40, 6); Keys(PadButtons.A, 6, 40, 4); Keys(PadButtons.None, 240);
+                    if (options.ContainsKey("--route"))
+                    {
+                        // Le laboratoire câble donne des niveaux 20, au-dessus du premier plafond.
+                        for (uint j = 0; j < 3; j++)
+                        {
+                            uint at = 0x02024284 + j * 100;
+                            c.Write(at + 0x24, BitConverter.GetBytes(j == 1 ? 800 : 1000));
+                            c.Write(at + 0x54, [10]);
+                        }
+                        c.Write(c.U32(0x0203989C), [1, 0, 5, 0]); // Master Balls
+                        c.Write(c.U32(0x0203988C), [68, 0, 5, 0]); // Super Bonbons
+                        Step();
+                    }
+                    break;
+                case "info":
+                    Console.WriteLine($"{c.FrameCount} {s} avatar={tracker.CaptureAvatar()?.Width}");
+                    for (int j = 0; j < s!.Party.Count; j++)
+                    {
+                        var mon = s.Party[j];
+                        Console.WriteLine($"{mon.Species} #{mon.NationalDex} {mon.SpeciesName} {string.Join('/', mon.Types)} N.{mon.Level} PV={mon.Hp} XP={c.U32(0x020242A8 + (uint)j * 100)}");
+                    }
+                    break;
+                case "hunt":
+                    for (int i = 0; i < N(1, 2000) && s?.Battle == null; i++) Step(i / 42 % 2 == 0 ? PadButtons.Left : PadButtons.Right);
+                    break;
+                case "wait": Keys(PadButtons.None, N(1)); break;
+                case "shot": File.WriteAllBytes(FileName(".png"), Png.Encode(c.Frame, c.Width, c.Height)); break;
+                case "state": File.WriteAllBytes(FileName(".st"), c.SaveState()!); break;
+                case "load": if (!c.LoadState(File.ReadAllBytes(FileName(".st")))) throw new InvalidDataException(); break;
+                case "poke": c.Write(Convert.ToUInt32(w[1], 16), Convert.FromHexString(w[2])); break;
+                case "peek": Console.WriteLine($"{w[1]} {Convert.ToHexString(c.Bytes(Convert.ToUInt32(w[1], 16), N(2, 4))!)}"); break;
+                default: Keys(Enum.Parse<PadButtons>(w[0]), N(1, 6), N(2), N(3, 1)); break;
+            }
+        }
+    }
+}
