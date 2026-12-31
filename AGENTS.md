@@ -6,12 +6,16 @@ PokeCoop : application Windows (.NET 8, WPF). Le [README](README.md) décrit le 
 
 Ne change pas `<Version>`, ne lance pas `tools\livrer.ps1 -Publier` et ne crée ni tag ni release, sauf si l'utilisateur demande de sortir une version. Une version publiée est aussitôt proposée à tous les joueurs.
 
+## « Fais Pokémon X en entier » (ou « ajoute le jeu X », « comme Noir »)
+
+Suis [docs/jeu-entier.md](docs/jeu-entier.md) : un thread pour le jeu, toutes ses étapes mises en file d'un coup, une seule pull request à la fin. La demande autorise ce thread ; l'utilisateur n'a rien à relancer ni à préciser.
+
 ## Vérifier un changement
 
 - `dotnet test PokeCoop.sln` : les tests sans jeu. GitHub les relance sur chaque pull request ; ne fusionne pas s'ils sont rouges.
 - `powershell -ExecutionPolicy Bypass -File tools\essayer-jeux.ps1` : les essais dans les vrais jeux (environ 3 minutes, `-Jeu` ou `-Essai` pour n'en faire qu'une partie). Lance-le quand un changement touche au jeu en marche, et lis seulement son résumé : ne refais pas ces essais à la main avec des captures.
 - Pas de doublon : ce que le script vérifie déjà ne se reteste pas à la main. Pendant le travail, lance seulement `-Jeu` ou `-Essai` ; le script entier une fois, à la fin. Les essais à la main servent à découvrir ce qui n'a pas encore d'essai (adresses, valeurs attendues d'un nouveau jeu) ; dès qu'une fonction marche, écris son essai et passe par le script.
-- Un jeu en plus, ou une mécanique existante dans un autre jeu : suis [docs/ajouter-un-jeu.md](docs/ajouter-un-jeu.md), une mécanique par conversation.
+- Une seule mécanique existante dans un autre jeu : suis [docs/ajouter-un-jeu.md](docs/ajouter-un-jeu.md).
 - Une fonction ou un jeu en plus : ajoute ses essais dans `tools/PokeCoop.Lab/essais` (un fichier par jeu, format expliqué en tête de `EssaisLab.cs`). Vérifie une première fois à la main que les valeurs attendues sont justes, puis que l'essai échoue quand la fonction est cassée. Le hasard des jeux DS et de Radical Red suit l'horloge : n'attends pas une espèce ou une XP précise.
 - Les ROM, les sauvegardes et `sauvegardes-essais` ne vont jamais sur GitHub.
 
