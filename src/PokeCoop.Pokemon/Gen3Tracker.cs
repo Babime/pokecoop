@@ -63,9 +63,9 @@ sealed class Gen3Tracker : IGameTracker
         return new(m, fam, name, rom.Path, rom.Sha1, false, rom.GameCode) { _fieldControls = NativeFieldOverlay.EmeraldLock(rom) };
     }
 
-    internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly, string code = "", Gen3Map? known = null)
+    internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly, string code = "", Func<RomImage, ushort, ushort>? dex = null, Func<RomImage, IBattleRules>? rules = null, Gen3Map? known = null)
     {
-        _m = m; _fam = fam; _known = known ?? fam.Known; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers); _matchups = new(_rom, 3, code, false); _a = searchOnly ? new() : _known; _ = GameData.Species(1);
+        _m = m; _fam = fam; _known = known ?? fam.Known; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers, dex == null ? null : s => dex(_rom, s)); _matchups = new(_rom, 3, code, false, rules); _a = searchOnly ? new() : _known; _ = GameData.Species(1);
     }
     internal Gen3Map Addresses => _a;
 
@@ -196,7 +196,14 @@ sealed class Gen3Tracker : IGameTracker
     void ReadPosition()
     {
         _shown = default;
-        bool ok = FindPlayer(out var ob) && _a.Sprites != 0; _overworld = ok && !_inBattle && OnField(); if (!ok || _inBattle) return;
+        bool ok = FindPlayer(out var ob) && _a.Sprites != 0; _overworld = ok && !_inBattle && OnField();
+        if (_inBattle && _pos == null && _a.Header != 0 && _a.Sb1Ptr != 0)
+        {
+            // Reprise directe en combat, sans image sur la carte pour initialiser le lieu.
+            uint save = Sb1; int z = _m.U8(_a.Header + 0x14);
+            _pos = new(_world, _m.U8(save + 4), _m.U8(save + 5), _m.S16(save), _m.S16(save + 2), Facing.Down, false, z, GameData.Location(3, z));
+        }
+        if (!ok || _inBattle) return;
         uint sb1 = Sb1; int group = (sbyte)_m.U8(sb1 + 4), map = _m.U8(sb1 + 5); if (group < 0) return;
         int cx = S(ob, 0x10) - 7, cy = S(ob, 0x12) - 7, px = S(ob, 0x14) - 7, py = S(ob, 0x16) - 7; float x = cx, y = cy;
         // Pendant un pas, la caméra avance de 1 à 15 pixels entre la case de départ et la case d'arrivée.

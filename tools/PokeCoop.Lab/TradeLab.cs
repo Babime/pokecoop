@@ -23,7 +23,7 @@ public static class TradeLab
 
     // ---- Sauvegarde de départ -----------------------------------------------------------------------------
 
-    sealed record Mon(ushort Species, string Name, uint Pid, ushort[] Moves, int Hp = 50);
+    internal sealed record Mon(ushort Species, string Name, uint Pid, ushort[] Moves, int Hp = 50);
     const uint Party = 0x02024284, PartyCount = 0x02024029, Main = 0x030030F0, Sb1 = 0x03005008;
     static byte[] Text(string s, int n) { var b = new byte[n]; b.AsSpan().Fill(0xFF); for (int i = 0; i < Math.Min(s.Length, n); i++) b[i] = s[i] switch { ' ' => 0, >= '0' and <= '9' and var c => (byte)(0xA1 + c - '0'), >= 'a' and var c => (byte)(0xD5 + c - 'a'), var c => (byte)(0xBB + c - 'A') }; return b; }
     static string Text(ReadOnlySpan<byte> b) { var s = new StringBuilder(); foreach (var c in b) { if (c == 0xFF) break; s.Append(c switch { 0 => ' ', >= 0xA1 and <= 0xAA => (char)('0' + c - 0xA1), >= 0xBB and <= 0xD4 => (char)('A' + c - 0xBB), >= 0xD5 and <= 0xEE => (char)('a' + c - 0xD5), _ => '?' }); } return s.ToString(); }
@@ -39,7 +39,7 @@ public static class TradeLab
         W2(0x56, m.Hp); W2(0x58, 50); for (int o = 0x5A; o < 0x64; o += 2) W2(o, 30); return b;
     }
 
-    static byte[] Prepare(byte[] sav, string name, uint tid, Mon[] team, (byte G, byte N, short X, short Y) at)
+    internal static byte[] Prepare(byte[] sav, string name, uint tid, Mon[] team, (byte G, byte N, short X, short Y) at)
     {
         var d = sav.ToArray(); uint R4(int o) => BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(o)); ushort R2(int o) => BinaryPrimitives.ReadUInt16LittleEndian(d.AsSpan(o));
         var good = Enumerable.Range(0, 28).Where(s => R4(s * 4096 + 0xFF8) == 0x08012025).ToArray(); if (good.Length == 0) throw new InvalidDataException("sauvegarde vide");

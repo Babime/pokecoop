@@ -36,6 +36,10 @@ public static class Icons
         ["ecran"] = "KKKKKKKKKKK|KBBBBBBBBBK|KBWWBBBBBBK|KBWBBBBBBBK|KBBBBBBBBBK|KbbbbbbbbbK|KKKKKKKKKKK|....KSK....|..KKKSKKK..|..KSSSSSK..|..KKKKKKK..",
         ["son"] = "....KK...K.|...KWK....K|KKKWWK.K..K|KWWWWK..K.K|KWWWWK..K.K|KWWWWK..K.K|KKKWWK.K..K|...KWK....K|....KK...K.",
         ["duo"] = "KKK.....KKK|KWWK...KWWK|KWwWK.KWwWK|.KWwWKWwWK.|..KWwWwWK..|...KWwWK...|KK.KwWwK.KK|KYKwWKWwKYK|.KYYK.KYYK.|KRKYYKYYKRK|KRRKK.KKRRK|.KK.....KK.",
+        ["oui"] = ".........KK|........KGK|.......KGGK|KK....KGGK.|KGK..KGGK..|KGGKKGGK...|.KGGGGK....|..KGGK.....|...KK......",
+        ["non"] = "KK......KK|KsK....KsK|KssK..KssK|.KssKKssK.|..KssssK..|..KssssK..|.KssKKssK.|KssK..KssK|KsK....KsK|KK......KK",
+        ["loupe"] = "..KKKK.....|.KwwwwK....|KwBBBBwK...|KwBWBBwK...|KwBBBBwK...|KwBBBBwK...|.KwwwwKK...|..KKKKyYK..|......KYYK.|.......KYYK|........KK.",
+        ["seul"] = "...KKKKK...|..KRRRRRK..|..KRRRRRK..|..KKKKKKK..|...KWWWK...|...KWWWK...|..KKKKKKK..|.KBBBBBBBK.|KBBBBBBBBBK|KbbbbbbbbbK|KKKKKKKKKKK",
         ["dossier"] = ".KKKK......|KYYYYK.....|KYYYYYKKKKK|KYYYYYYYYYK|KyyyyyyyyyK|KYYYYYYYYYK|KYYYYYYYYYK|KYYYYYYYYYK|KKKKKKKKKKK",
     };
     static readonly Dictionary<string, BitmapSource> Cache = [];

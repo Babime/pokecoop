@@ -1,8 +1,9 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PokeCoop.Core\PokeCoop.Core.csproj" />
     <ProjectReference Include="..\..\src\PokeCoop.Pokemon\PokeCoop.Pokemon.csproj" />
+    <ProjectReference Include="..\..\src\PokeCoop.Bank\PokeCoop.Bank.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

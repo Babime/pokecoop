@@ -14,68 +14,154 @@ using PokeCoop.Pokemon;
 using PokeCoop.Randomizer;
 namespace PokeCoop.App.Views;
 
-public sealed class HomePage : Page
-{
-    public override string Menu => "accueil";
-    public override string Hint => AppState.Library.Count == 0 ? "Commence par ajouter une ROM : bouton ci-dessus, ou glisse le fichier dans la fenêtre." : "CONTINUER relance ton dernier monde.";
-    public override void Refresh()
-    {
-        var w = MainWindow.Current; var last = Worlds.Last(); var s = AppState.Settings;
-        var scene = new Grid { Height = 176, ClipToBounds = true };
-        var land = Ui.Pic(PixelArt.Landscape(288, 60, DateTime.Now.DayOfYear + 7, DateTime.Now.TimeOfDay.TotalHours), 1); land.Width = land.Height = double.NaN; land.Stretch = Stretch.UniformToFill; scene.Children.Add(land);
-        var team = Ui.H(10, Ui.Avatar(s.Look, 4)); team.HorizontalAlignment = HorizontalAlignment.Right; team.VerticalAlignment = VerticalAlignment.Bottom; team.Margin = new(0, 0, 90, 8); scene.Children.Add(team);
-        var go = last == null ? null : Ui.Btn(last.Started ? "Continuer" : "Commencer", w.Continue, $"Lance « {last.Name} ».", "Main", "jouer", 26).M(-4, 10); if (go != null) { go.HorizontalAlignment = HorizontalAlignment.Left; go.Width = 230; }
-        scene.Children.Add(Ui.V(2, Ui.T(last == null ? s.PlayerName : last.LastPlace != "" ? Names.Place(last.LastPlace) : last.Game.Title, 34), Ui.T(last == null ? (AppState.Library.Count == 0 ? "Ajoute un jeu pour commencer l'aventure." : "Crée ton premier monde.") : last.Party.Count > 0 ? $"Équipe : {string.Join(", ", last.Party.Take(3).Select(p => Names.Mon(p.Nickname, p.SpeciesName, p.NationalDex)))}{(last.Party.Count > 3 ? "…" : "")}" : last.Started ? "Prêt pour la suite ?" : "Une nouvelle aventure t'attend.", 24, Ui.Yellow), go).M(16, 10));
-        var right = last == null ? null : Ui.H(20, Ui.T("TEMPS", 16, Ui.Muted), Ui.T(last.PlayTimeText, 23).M(-12), last.Badges < 0 ? null : Ui.T("BADGES", 16, Ui.Muted), last.Badges < 0 ? null : Ui.T(last.Badges.ToString(), 23).M(-12));
-        var banner = Ui.Panel(last?.Name ?? "BIENVENUE", "coeur", scene, right, green: true, pad: new(0));
-
-        UIElement body;
-        if (AppState.Library.Count == 0)
-            body = Ui.Panel("Pour commencer", "etoile", Ui.V(8, Ui.T("PokeCoop ne fournit aucun jeu. Utilise les copies de tes propres cartouches : .gba, .gb, .gbc, .nds ou .zip.", 20, wrap: true), Ui.Btn("Ajouter une ROM", Library.Browse, "Choisis un ou plusieurs fichiers sur ton PC.", "Main", "plus", 24), Ui.Btn("Rejoindre un ami", () => w.Open("coop"), "Tu as reçu un code d'invitation ? C'est par ici.", "Card", "coop", 24)), pad: new(14));
-        else
-        {
-            var all = Worlds.All(); var grid = new UniformGrid { Columns = 2, VerticalAlignment = VerticalAlignment.Top }; grid.Children.Add(Ui.Btn("Nouveau monde", () => w.Go(new NewWorldPage()), "Un jeu, des règles, un mélange ou un de tes presets.", "Card", "plus", 23));
-            foreach (var x in all.Where(x => x.Key != last?.Key).Take(5)) { var b = WorldsPage.Line(x); b.Click += (_, _) => w.Go(new WorldsPage(x.Key)); grid.Children.Add(b); }
-            body = Ui.Panel("Mes mondes", "globe", Ui.Scroll(grid), Ui.T(all.Count.ToString(), 21));
-        }
-        Content = Ui.G("Auto,Auto,*", "", UpdateFlow.Banner(Refresh)?.At(0), banner.At(1), ((FrameworkElement)body).M(0, 12).At(2));
-    }
-}
-
+/// <summary>L'écran principal : une carte par jeu du dossier du joueur, la dernière partie à portée de clic, et de quoi rejoindre un ami.</summary>
 public sealed class Library : Page
 {
     public override string Menu => "jeux";
-    public override string Hint => "Glisse une ROM, un patch (.ips, .bps, .ups, .xdelta) ou une sauvegarde dans la fenêtre pour l'ajouter.";
+    public override string Hint => AppState.Games.Any() ? "Clique sur un jeu pour voir tout ce que tu peux y faire. Une ROM glissée dans la fenêtre s'ajoute aussi." : "Choisis le dossier où tu ranges tes ROM : chaque jeu aura sa carte ici.";
+    public override UIElement? Start => _start;
+    Button? _start; TextBox? _code; string _typed = "", _search = ""; readonly ContentControl _status = new() { Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch }; ContentControl _games = new();
+
     public override void Refresh()
     {
-        var grid = new UniformGrid { Columns = 2, VerticalAlignment = VerticalAlignment.Top };
-        // Une copie mélangée appartient à son monde : elle se retrouve dans Mondes, pas ici.
-        var games = AppState.Library.Where(g => !g.Randomized).OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); foreach (var g in games) grid.Children.Add(Card(g, false));
-        var top = Ui.H(4, Ui.Btn("Ajouter une ROM", Browse, "Ajoute un ou plusieurs jeux : .gba, .gb, .gbc, .nds ou .zip.", "Main", "plus"), Ui.Btn("Appliquer un patch", () => Patch(null, null), "Crée un nouveau jeu à partir d'une ROM et d'un patch de fan.", "Card", "note"));
-        var (mixes, bytes) = Mixes.OnDisk(true); var space = mixes == 0 ? null : Ui.Row("Jeux mélangés de tes mondes", () => $"{mixes} · {Mixes.Size(bytes)}", Free, "PokeCoop garde une copie du jeu par mélange, et retire celles dont plus aucun monde ne se sert. Clique pour libérer toute la place.");
-        Content = Ui.Panel("Mes jeux", "jeux", Ui.G("Auto,*,Auto", "", top.At(0), space?.At(2), (games.Count == 0 ? (UIElement)Ui.T("Aucun jeu pour l'instant.", 22, Ui.Muted).M(10, 20) : Ui.Scroll(grid)).At(1)), Ui.T(games.Count.ToString(), 21));
+        _start = null; var games = AppState.Games.ToList(); if (_status.Parent is Panel p) p.Children.Remove(_status);
+        var top = Ui.G("", "*,372", Hero(games.Count > 0).At(0, 0), Join().M(10).At(0, 1)); top.Height = 136;
+        _games = new() { Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch }; Fill(games); Status();
+        Content = Ui.G("Auto,Auto,*", "", UpdateFlow.Banner(Refresh)?.At(0), top.At(1), Ui.Panel("Mes jeux", "jeux", Ui.G("*,Auto", "", _games.At(0), _status.At(1)), Tools(games.Count), pad: new(6, 4, 6, 4)).M(0, 10).At(2));
     }
-    async Task Free()
+
+    // ---- Dernière partie et invitation ---------------------------------------------------------
+    FrameworkElement Hero(bool any)
     {
-        var w = MainWindow.Current; var (n, bytes) = Mixes.OnDisk(true);
-        if (await w.Ask("Libérer la place ?", $"{(n == 1 ? "La copie mélangée est effacée" : $"Les {n} copies mélangées sont effacées")} : {Mixes.Size(bytes)} en moins sur ton disque.\n\nTes mondes et tes sauvegardes ne bougent pas. PokeCoop refait la même copie quand tu rejoues à un monde : ce lancement-là est un peu plus long.", "Libérer", "Annuler") != 0) return;
-        var done = Mixes.Free(); w.Toast(done.Count == 0 ? "Rien n'a pu être effacé : le jeu est peut-être ouvert." : $"{Mixes.Size(done.Bytes)} libérés.", done.Count == 0 ? NoticeKind.Warn : NoticeKind.Good); Refresh();
+        var w = MainWindow.Current; var last = Worlds.Last(); var s = AppState.Settings; var scene = new Grid { ClipToBounds = true };
+        var land = Ui.Pic(PixelArt.Landscape(288, 60, DateTime.Now.DayOfYear + 7, DateTime.Now.TimeOfDay.TotalHours), 1); land.Width = land.Height = double.NaN; land.Stretch = Stretch.UniformToFill; scene.Children.Add(land);
+        scene.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(120, 11, 18, 38)) });
+        if (last == null)
+        {
+            scene.Children.Add(Ui.G("", "Auto,*", Ui.Avatar(s.Look, 4).M(22, 0, 0, 0).At(0, 0), Centered(Ui.V(4, Ui.T($"Bonjour {s.PlayerName} !", 30), Ui.T(any ? "Choisis un jeu ci-dessous pour commencer ta première partie." : "Dis à PokeCoop où sont tes ROM, et ta bibliothèque se remplit toute seule.", 20, Ui.Yellow, true))).M(22, 0, 16).At(0, 1)));
+            return Ui.Frame(scene, Ui.Green);
+        }
+        var img = Ui.Load(File.Exists(last.Cover) ? last.Cover : AppState.CoverPath(last.Game), 320); FrameworkElement pic = img == null ? CoverArt.Show(last.Game) : new Image { Source = img, Stretch = Stretch.UniformToFill }; if (img != null) RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
+        var shot = new Border { Width = 160, Height = 112, BorderBrush = Ui.Outline, BorderThickness = new(3), ClipToBounds = true, Child = pic, VerticalAlignment = VerticalAlignment.Center };
+        var facts = Ui.H(14, last.Badges < 0 ? null : Ui.T($"{last.Badges} badge{(last.Badges > 1 ? "s" : "")}", 18), Ui.T(last.PlayTimeText, 18), Ui.T(WorldsPage.Day(last.LastPlayed), 18, Ui.Muted), WorldsPage.Tags(last));
+        var place = last.LastPlace != "" ? Names.Place(last.LastPlace) : last.Started ? "Prêt pour la suite ?" : "Une nouvelle aventure t'attend.";
+        _start = Ui.Btn(last.Started ? "Continuer" : "Commencer", w.Continue, $"Reprend « {last.Name} » là où tu t'es arrêté.", "Main", "jouer", 27); _start.Width = 196; _start.Height = 74; _start.VerticalAlignment = VerticalAlignment.Center;
+        scene.Children.Add(Ui.G("", "Auto,*,Auto", shot.M(9).At(0, 0), Centered(Ui.V(3, Ui.T(last.Name, 27), Ui.T(GameNames.Short(last.Game.Title) == GameNames.Short(last.Name) ? place : $"{GameNames.Short(last.Game.Title)} · {place}", 20, Ui.Yellow), facts)).M(16, 0, 8).At(0, 1), _start.M(0, 0, 10).At(0, 2)));
+        return Ui.Frame(scene, Ui.Green);
     }
+    static T Centered<T>(T e) where T : FrameworkElement { e.VerticalAlignment = VerticalAlignment.Center; return e; }
+
+    FrameworkElement Join()
+    {
+        var w = MainWindow.Current; _code = Ui.Field(_typed, null, "Colle le code reçu d'un ami, puis Rejoindre.", 200); _code.Name("Code d'invitation"); _code.FontSize = 19; _code.Height = 36;
+        var code = _code; code.TextChanged += (_, _) => _typed = code.Text; LookForInvite();
+        async Task Enter() { if (_typed.Trim() == "") { w.Toast("Colle d'abord le code reçu de ton ami."); code.Focus(); return; } await CoopPage.Join(_typed); }
+        code.KeyDown += async (_, e) => { if (e.Key != System.Windows.Input.Key.Return) return; e.Handled = true; try { await Enter(); } catch (OperationCanceledException) { } catch (Exception x) { AppState.Log("[rejoindre] " + x); w.Toast(x.Message, NoticeKind.Bad); } };
+        return Ui.Frame(Ui.V(3, Ui.H(9, Ui.Icon("coop", 1.8), Ui.T("Rejoindre un ami", 20)).M(3), Ui.Hinted(code, "Colle ici le code reçu").M(3, 0, 3), Ui.G("", "*,*", Slim(Ui.Btn("Rejoindre", Enter, "Entre dans le salon de ton ami avec ce code.", "Main", size: 19)).At(0, 0), Slim(Ui.Btn("Créer un salon", () => w.Open("coop"), "Choisis un jeu et reçois un code à envoyer à tes amis.", size: 19)).At(0, 1))), pad: new(9, 5, 9, 2));
+    }
+    static Button Slim(Button b) { b.Padding = new(9, 4, 9, 5); b.Margin = new(3); return b; }
+    /// <summary>Un code d'invitation dans le presse-papiers se pose tout seul dans le champ.</summary>
+    public void LookForInvite()
+    {
+        try { if (_typed == "" && Invite.TryParse(AppState.Paste(), out var i)) { _typed = i.ToString(); if (_code != null) _code.Text = _typed; } } catch (System.Runtime.InteropServices.COMException) { }
+    }
+
+    // ---- Les cartes ----------------------------------------------------------------------------
+    static readonly (LibrarySort Value, string Label)[] Sorts = [(LibrarySort.Recent, "Joués récemment"), (LibrarySort.Name, "Nom"), (LibrarySort.Console, "Console")];
+    /// <summary>Trier n'a de sens qu'à partir de quelques jeux ; chercher, quand ils ne tiennent plus à l'écran.</summary>
+    UIElement? Tools(int count)
+    {
+        var s = AppState.Settings; if (count < 4) return count == 0 ? null : Ui.T(count == 1 ? "1 jeu" : $"{count} jeux", 18, Ui.Muted); TextBox? find = null;
+        if (count > 12) { find = Ui.Field(_search, t => { _search = t; Fill([.. AppState.Games]); }, "Écris une partie du nom, une console ou une langue.", 40); find.Name("Chercher un jeu"); find.Width = 210; find.Height = 30; find.FontSize = 18; find.Padding = new(0); }
+        var sort = Ui.Btn(Ui.T($"Tri : {Sorts.First(x => x.Value == s.Sort).Label} ►", 18, Ui.Yellow), () => { s.Sort = Sorts[(Array.FindIndex(Sorts, x => x.Value == s.Sort) + 1) % Sorts.Length].Value; AppState.SaveSettings(); Refresh(); }, "Change l'ordre des jeux : joués récemment, nom ou console.", "Line").Name("Tri");
+        return Ui.H(8, Ui.T($"{count} jeux", 18, Ui.Muted), find == null ? null : Ui.Icon("loupe", 1.7), find, sort);
+    }
+    static string Fold(string s) => new([.. s.Normalize(System.Text.NormalizationForm.FormD).Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).Select(char.ToLowerInvariant)]);
+    void Fill(List<GameEntry> all)
+    {
+        var w = MainWindow.Current; var s = AppState.Settings; if (all.Count == 0) { _games.Content = Empty(); return; }
+        var words = Fold(_search).Split(' ', StringSplitOptions.RemoveEmptyEntries); var by = StringComparer.CurrentCultureIgnoreCase; var games = all.Where(g => words.Length == 0 || Fold(g.Title + " " + GameNames.Kind(g)) is var t && words.All(t.Contains)).Select(g => (Game: g, Worlds: Worlds.OfFamily(g)));
+        DateTime Last((GameEntry Game, IReadOnlyList<World> Worlds) x) => x.Worlds.Select(z => z.LastPlayed).Append(x.Game.LastPlayed).Max();
+        games = s.Sort switch { LibrarySort.Name => games.OrderBy(x => x.Game.Title, by), LibrarySort.Console => games.OrderBy(x => x.Game.System == GameSystem.NintendoDS ? 0 : x.Game.System == GameSystem.GameBoyAdvance ? 1 : 2).ThenBy(x => x.Game.Title, by), _ => games.OrderByDescending(Last).ThenBy(x => x.Game.Title, by) };
+        var grid = new CardGrid(all.Count switch { <= 3 => 320, <= 8 => 250, <= 12 => 200, _ => 172 }, 370, 10) { Margin = new(6) }; foreach (var (g, l) in games) grid.Children.Add(Card(g, l));
+        _games.Content = grid.Children.Count == 0 ? Ui.T($"Aucun jeu ne correspond à « {_search} ».", 21, Ui.Muted).M(12, 20) : View(grid); if (_start == null && grid.Children.Count > 0) _start = (Button)grid.Children[0];
+    }
+    static ScrollViewer View(CardGrid grid) { var v = Ui.Scroll(grid); v.SizeChanged += (_, e) => grid.Room = e.NewSize.Height; return v; }
+    public static Brush Shell(GameSystem s) => s switch { GameSystem.GameBoyAdvance => Gba, GameSystem.NintendoDS => Ds, GameSystem.GameBoyColor => Gbc, _ => Gb };
+    static readonly Brush Gba = Ui.Hex("#5A48B8"), Ds = Ui.Hex("#2F6B8F"), Gbc = Ui.Hex("#2E8447"), Gb = Ui.Hex("#6A7A35"), Hack = Ui.Hex("#B4481E"), Lost = Ui.Hex("#A3202F"), Veil = new SolidColorBrush(Color.FromArgb(150, 11, 18, 38));
+    /// <summary>L'affiche d'un jeu avec ses étiquettes : console, langue, hack, fichier absent.</summary>
+    public static Grid Poster(GameEntry g)
+    {
+        var tags = Ui.H(4, Ui.Tag(g.System switch { GameSystem.GameBoyAdvance => "GBA", GameSystem.NintendoDS => "DS", GameSystem.GameBoyColor => "GBC", _ => "GB" }, Shell(g.System)), GameNames.Language(g).Tag is { Length: > 0 } l ? Ui.Tag(l, Ui.NavyDark) : null, GameNames.IsHack(g) ? Ui.Tag("HACK", Hack) : g.Randomized ? Ui.Tag("MÉLANGÉ", Hack) : null).M(6, 6); tags.HorizontalAlignment = HorizontalAlignment.Left; tags.VerticalAlignment = VerticalAlignment.Top;
+        var art = Ui.G("", "", CoverArt.Show(g)); if (g.Missing) { art.Children.Add(new Border { Background = Veil }); var gone = Ui.Tag("FICHIER ABSENT", Lost); gone.HorizontalAlignment = HorizontalAlignment.Center; gone.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(gone); } art.Children.Add(tags); return art;
+    }
+    static Button Card(GameEntry g, IReadOnlyList<World> worlds)
+    {
+        var last = worlds.Where(x => x.LastPlayed > DateTime.MinValue).MaxBy(x => x.LastPlayed); double time = Worlds.Family(g).Sum(x => x.PlaySeconds + x.Runs.Where(r => r.OwnSave).Sum(r => r.PlaySeconds)); int badges = last?.Badges ?? -1;
+        var when = last == null ? worlds.Count > 0 ? "Partie prête à commencer" : "Jamais joué" : WorldsPage.ShortDay(last.LastPlayed);
+        var line = string.Join(" · ", new[] { when, badges > 0 ? $"{badges} badge{(badges > 1 ? "s" : "")}" : "", time >= 60 ? GameEntry.Time(time) : "" }.Where(x => x != ""));
+        var body = Ui.G("Auto,Auto", "", new Art { Child = Poster(g) }.At(0), Ui.V(0, Ui.T(GameNames.Short(g.Title), 21), Ui.T(line, 16, last == null ? Ui.Muted : Ui.Yellow)).M(9, 3, 7, 5).At(1));
+        var b = Ui.Btn(body, () => MainWindow.Current.Go(new GamePage(g)), $"{g.Title} — {GameNames.Kind(g)}. {(g.Missing ? "Son fichier est absent : " : "Fichier : ")}{Path.GetFileName(g.Source != "" ? g.Source : g.RomPath)}{(last?.LastPlace is { Length: > 0 } z ? $". Dernier lieu : {Names.Place(z)}" : "")}."); b.Name(g.Title); b.Padding = new(0); b.Margin = new(0); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Top; return b;
+    }
+    /// <summary>Une affiche fait toujours deux fois plus de large que de haut.</summary>
+    sealed class Art : Decorator
+    {
+        protected override Size MeasureOverride(Size a) { double w = double.IsInfinity(a.Width) ? CoverArt.Width : a.Width; var s = new Size(w, Math.Round(w / 2)); Child.Measure(s); return s; }
+        protected override Size ArrangeOverride(Size a) { Child.Arrange(new(a)); return a; }
+    }
+
+    // ---- Le dossier ----------------------------------------------------------------------------
+    static string Near(string path) { if (path.Length <= 46) return path; var parts = path.Split('\\'); return parts.Length > 3 ? $"{parts[0]}\\…\\{string.Join('\\', parts[^2..])}" : "…" + path[^44..]; }
+    FrameworkElement Empty()
+    {
+        var w = MainWindow.Current; var s = AppState.Settings; var state = RomFolder.State; Button Choose(string text) => _start = Ui.Btn(text, () => ChooseFolder(), "PokeCoop lit ce dossier et montre un jeu par ROM. Il n'y change rien.", "Main", "dossier", 24);
+        var (title, text, buttons) = state switch
+        {
+            FolderState.Reading => ("Lecture de ton dossier…", "Chaque ROM est reconnue une seule fois : la prochaine ouverture sera immédiate.", (UIElement?)null),
+            FolderState.Absent => ("Dossier introuvable", $"{s.RomFolder}\nIl a peut-être été déplacé, ou son disque est débranché. PokeCoop réessaie tout seul.", Choose("Choisir un autre dossier")),
+            FolderState.Ready => ("Aucun jeu dans ce dossier", $"{s.RomFolder}\nPokeCoop lit les fichiers .gba, .gb, .gbc, .nds et .zip, sous-dossiers compris. Ajoutes-en un : il apparaîtra ici tout seul.", Choose("Choisir un autre dossier")),
+            _ => ("Où sont tes ROM ?", "Choisis leur dossier : chaque jeu aura sa carte ici, et ceux que tu ajouteras plus tard apparaîtront tout seuls. PokeCoop ne fournit aucun jeu et ne modifie jamais tes fichiers.", Choose("Choisir mon dossier de ROM")),
+        };
+        if (buttons is Button b) { b.HorizontalAlignment = HorizontalAlignment.Center; b.Padding = new(22, 10, 22, 12); }
+        var box = Ui.V(14, Ui.T(title, 32, align: TextAlignment.Center), Ui.T(text, 20, Ui.Muted, true, TextAlignment.Center), buttons); foreach (FrameworkElement e in box.Children) e.HorizontalAlignment = HorizontalAlignment.Center; box.MaxWidth = 720; box.VerticalAlignment = VerticalAlignment.Center; return box;
+    }
+    /// <summary>Ligne du bas : l'état du dossier. Redessinée seule pendant une lecture, sans toucher aux cartes.</summary>
+    public void Status()
+    {
+        var s = AppState.Settings; int games = AppState.Games.Count(); var r = RomFolder.Last; Button Small(string text, Func<Task> a, string help, string style = "Card") { var b = Slim(Ui.Btn(text, a, help, style, size: 17)); return b; }
+        FrameworkElement left = RomFolder.State switch
+        {
+            FolderState.Reading => Ui.H(9, Ui.Icon("dossier", 1.7), Ui.T("Lecture du dossier… " + RomFolder.Progress, 17, Ui.Yellow)).M(8),
+            FolderState.Absent => games == 0 ? new Grid() : Ui.G("", "Auto,*", Small("Changer de dossier", () => ChooseFolder(), s.RomFolder, "Main").At(0, 0), Ui.T($"Dossier introuvable : {Near(s.RomFolder)}. Tes jeux et tes parties restent là.", 17, Ui.Yellow).M(8).At(0, 1)),
+            FolderState.Ready => Ui.H(4, Ui.Btn(Ui.H(9, Ui.Icon("dossier", 1.7), Ui.T(Near(s.RomFolder), 17, Ui.Muted)), () => MainWindow.Current.Go(new SettingsPage("Bibliothèque")), $"Ton dossier de ROM : {s.RomFolder}. Clique pour en changer ou le relire.", "Line").Name("Dossier de ROM"),
+                r.Skipped.Count == 0 ? null : Ui.Btn(Ui.T(r.Skipped.Count == 1 ? "1 fichier laissé de côté" : $"{r.Skipped.Count} fichiers laissés de côté", 17, r.Skipped.Any(x => x.Broken) ? Ui.Yellow : Ui.Muted), ShowSkipped, "Des fichiers que PokeCoop ne sait pas lancer. Clique pour savoir lesquels et pourquoi.", "Line").Name("Fichiers laissés de côté")),
+            _ => games == 0 ? new Grid() : Ui.G("", "Auto,*", Small("Choisir mon dossier de ROM", () => ChooseFolder(), "PokeCoop y trouvera tes jeux tout seul. Ceux que tu as déjà gardent leurs parties.", "Main").At(0, 0), Ui.T("Tes jeux y seront trouvés tout seuls.", 17, Ui.Muted).M(8).At(0, 1)),
+        };
+        _status.Content = Ui.G("", "*,Auto", left.At(0, 0), Ui.H(0, Small("Ajouter une ROM", Browse, "Un jeu rangé ailleurs que dans ton dossier : .gba, .gb, .gbc, .nds ou .zip."), Small("Appliquer un patch", () => Patch(null, null), "Crée un nouveau jeu à partir d'une ROM et d'un patch de fan.")).At(0, 1));
+    }
+    public static async Task<bool> ChooseFolder(string? folder = null)
+    {
+        var w = MainWindow.Current; folder ??= Dialogs.Folder("Où sont tes ROM ?", AppState.Settings.RomFolder); if (folder == null) return false;
+        if (RomFolder.Refuse(folder) is { } why) { await w.Ask("Ce dossier ne convient pas", why, "D'accord"); return false; }
+        RomFolder.Choose(folder); return true;
+    }
+    public static Task ShowSkipped()
+    {
+        var l = RomFolder.Last.Skipped; var o = new StackPanel(); foreach (var f in l.OrderByDescending(f => f.Broken)) o.Children.Add(Ui.V(0, Ui.T(Path.GetFileName(f.Path), 19), Ui.T(f.Why, 17, f.Broken ? Ui.Yellow : Ui.Muted, true)).M(8, 5, 8, 5)); var s = Ui.Scroll(o); s.MaxHeight = 400;
+        return MainWindow.Current.Sheet("Fichiers laissés de côté", _ => Ui.V(8, Ui.T("PokeCoop lit les jeux Game Boy, Game Boy Color, GBA et DS. Ces fichiers restent dans ton dossier, intacts.", 19, wrap: true), s), 760);
+    }
+    /// <summary>Efface les copies mélangées qui peuvent être refaites.</summary>
+    public static async Task Free()
+    {
+        var w = MainWindow.Current; var (n, bytes) = Mixes.OnDisk(true); if (n == 0) { w.Toast("Aucune copie mélangée à effacer."); return; }
+        if (await w.Ask("Libérer la place ?", $"{(n == 1 ? "La copie mélangée est effacée" : $"Les {n} copies mélangées sont effacées")} : {Mixes.Size(bytes)} en moins sur ton disque.\n\nTes mondes et tes sauvegardes ne bougent pas. PokeCoop refait la même copie quand tu rejoues à un monde : ce lancement-là est un peu plus long.", "Libérer", "Annuler") != 0) return;
+        var done = Mixes.Free(); w.Toast(done.Count == 0 ? "Rien n'a pu être effacé : le jeu est peut-être ouvert." : $"{Mixes.Size(done.Bytes)} libérés.", done.Count == 0 ? NoticeKind.Warn : NoticeKind.Good); w.Shown?.Refresh();
+    }
+
+    // ---- Actions communes ----------------------------------------------------------------------
     /// <summary>Prévient avant de télécharger l'outil, si la copie d'un monde doit être refaite sans lui.</summary>
     static async Task<bool> CanStart(GameEntry g) => !Mixes.Absent(g) || !Mixes.CanRemake(g) || PlaySession.Randomizer.IsInstalled
         || await MainWindow.Current.Ask("Module à télécharger", "Le mélange de ce monde doit être refait. PokeCoop va télécharger Universal Pokémon Randomizer FVX, un logiciel libre, depuis GitHub (41 Mo, une seule fois).", "Télécharger", "Annuler") == 0;
-
-
-    public static Button Card(GameEntry g, bool play)
-    {
-        var img = Ui.Load(AppState.CoverPath(g), 128); double w = 96, h = g.System == GameSystem.NintendoDS ? 72 : 64;
-        FrameworkElement pic = img == null ? new Border { Width = w, Height = h, Background = Ui.NavyDark, Child = Ui.Icon("jeux", 3) } : new Image { Source = img, Width = w, Height = h, Stretch = Stretch.UniformToFill };
-        RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.NearestNeighbor); pic.VerticalAlignment = VerticalAlignment.Center;
-        var tags = Ui.H(8, Ui.T(g.SystemName, 16, Ui.Muted), g.Randomized ? Ui.T("RANDOMISÉ", 15, Ui.Hex("#C9A0FF")) : null, g.Challenge is { Mode: not ChallengeMode.None } ? Ui.T("NUZLOCKE", 15, Ui.Red) : null, g.Missing ? Ui.T("FICHIER ABSENT", 15, Ui.Red) : null);
-        var b = Ui.Btn(Ui.G("", "Auto,*", new Border { BorderBrush = Ui.Outline, BorderThickness = new(2), Child = pic, VerticalAlignment = VerticalAlignment.Center }.At(0, 0), Ui.V(1, Ui.T(g.Title, 23), tags, Ui.T(g.PlayTimeText, 16, Ui.Muted)).M(12).At(0, 1)),
-            () => MainWindow.Current.Go(new GamePage(g)), $"{g.Title} — {g.SystemName}, {g.PlayTimeText.ToLower()}.{(g.LastPlace != "" ? " Dernier lieu : " + Names.Place(g.LastPlace) + "." : "")}"); b.Name(g.Title); b.MinHeight = 98; return b;
-    }
-
     public static Task Browse()
     {
         var d = new OpenFileDialog { Multiselect = true, Title = "Ajouter des jeux", Filter = "Jeux et archives|*.gba;*.gb;*.gbc;*.nds;*.zip|Tous les fichiers|*.*" };
@@ -89,6 +175,7 @@ public sealed class Library : Page
             var ext = Path.GetExtension(f).ToLowerInvariant();
             try
             {
+                if (Directory.Exists(f)) { if (await w.Ask("Ton dossier de ROM ?", $"{f}\n\nPokeCoop peut lire ce dossier et montrer chacun de ses jeux. Il n'y changera rien.", "Utiliser ce dossier", "Annuler") == 0) await ChooseFolder(f); continue; }
                 if (RomFile.PatchExtensions.Contains(ext)) { await Patch(null, f); continue; }
                 if (ext is ".sav" or ".dsv" or ".srm") { if (await PickGame("Pour quel jeu est cette sauvegarde ?") is { } g) { await ImportSave(g, f); last = g; } continue; }
                 if (ext == ".rnqs") { w.Go(new RandomizerPage(null, f)); return; }
@@ -98,13 +185,13 @@ public sealed class Library : Page
             catch (Exception e) when (e is not OperationCanceledException) { AppState.Log("[ajout] " + e); w.Toast($"{Path.GetFileName(f)} : {e.Message}", NoticeKind.Bad); }
         }
         if (added > 0) w.Toast(added == 1 ? $"{last!.Title} est dans ta bibliothèque." : $"{added} jeux ajoutés.", NoticeKind.Good);
-        w.UpdateWho(); if (last != null && added <= 1) w.Go(new GamePage(last)); else if (added > 0) w.Go(new Library());
+        w.UpdateWho(); if (last != null && added <= 1) w.Go(new GamePage(last)); else if (added > 0) w.Home();
     }
     public static async Task<GameEntry?> PickGame(string title, Func<GameEntry, bool>? filter = null, string? text = null)
     {
-        var l = AppState.Library.Where(g => !g.Missing && !g.Randomized && (filter == null || filter(g))).OrderByDescending(g => g.LastActivity).ToList();
+        var l = AppState.Games.Where(g => !g.Missing && (filter == null || filter(g))).OrderByDescending(g => g.LastActivity).ToList();
         if (l.Count == 0) { await MainWindow.Current.Ask(title, "Aucun jeu compatible dans ta bibliothèque. Ajoute d'abord une ROM.", "D'accord"); return null; }
-        var i = await MainWindow.Current.Pick(title, l.Select(g => $"{g.Title}  ({g.SystemName})").ToList(), -1, text); return i < 0 ? null : l[i];
+        var i = await MainWindow.Current.Pick(title, l.Select(g => $"{g.Title}  ({GameNames.Kind(g)})").ToList(), -1, text); return i < 0 ? null : l[i];
     }
     public static Task ImportSave(GameEntry g, string? file = null) => ImportSave(new World(g, null), file);
     public static async Task ImportSave(World x, string? file = null)
@@ -140,87 +227,6 @@ public sealed class Library : Page
         if (!await CanStart(g)) return;
         try { MainWindow.Current.StartPlay(await MainWindow.Current.Busy("Démarrage", (st, p, ct) => { st.Report(run?.Name ?? g.Title); return PlaySession.Solo(g, resume, run, st, p, ct); })); }
         catch (PokeCoop.Randomizer.RandomizerException e) { AppState.Log("[randomizer] " + e.Message + "\n" + e.Details); await MainWindow.Current.Ask("Le mélange a échoué", e.Message, "D'accord"); }
-    }
-}
-
-public sealed class GamePage(GameEntry g) : Page
-{
-    public override string Menu => "jeux";
-    public override string Hint => $"{g.Title} — {g.SystemName}, {g.PlayTimeText.ToLower()}.";
-    public override void Refresh()
-    {
-        var w = MainWindow.Current; var saves = AppState.Saves(g); var core = AppState.CoreFor(g, false, RoomMode.SharedWorld);
-        var resume = File.Exists(saves.ResumePath(core.Id)); var original = g.BaseSha1 == null ? g : AppState.Library.FirstOrDefault(x => x.Sha1 == g.BaseSha1);
-        var pic = Ui.Load(AppState.CoverPath(g)); FrameworkElement cover = pic == null ? new Border { Height = 180, Background = Ui.NavyDark, Child = Ui.Icon("jeux", 7) } : new Image { Source = pic, Height = 210, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(cover, BitmapScalingMode.NearestNeighbor);
-        var party = new UniformGrid { Columns = 1 }; foreach (var p in g.Party.Take(6)) party.Children.Add(MonLine(p));
-        var left = Ui.V(10, Ui.Frame(cover, back: Ui.NavyDark), Ui.Btn(resume ? "Reprendre" : "Jouer", () => Library.Play(g), resume ? "Reprend exactement là où tu t'es arrêté." : "Lance le jeu.", "Main", "jouer", 27), Ui.Btn("Jouer avec des amis", () => { w.Go(new CoopPage(g)); }, "Ouvre un salon avec ce jeu.", "Card", "coop", 23), party);
-        var o = new StackPanel();
-        void Add(UIElement e) => o.Children.Add(e); void Title(string t) => Add(Ui.T(t, 17, Ui.Muted).M(12, 10, 0, 2));
-        Title("PARTIE");
-        if (resume) Add(Ui.Row("Redémarrer depuis la sauvegarde", () => "", () => Library.Play(g, false), "Ignore la reprise automatique et passe par l'écran titre."));
-        Add(Ui.Row("Défi Nuzlocke (solo)", () => g.Challenge is { Mode: ChallengeMode.Nuzlocke } c ? ChallengeEditor.Describe(c) : "Désactivé", Solo, "Une seule capture par zone, et un Pokémon K.O. est perdu. PokeCoop tient le tableau pour toi."));
-        Add(Ui.Row("Codes de triche", () => g.Cheats.Count == 0 ? "Aucun" : $"{g.Cheats.Count(c => c.Enabled)}/{g.Cheats.Count} actifs", Cheats, "GameShark, Action Replay ou CodeBreaker."));
-        Add(Ui.Choice("Moteur d'émulation", [((string?)null, "Automatique (conseillé)"), .. CoreCatalog.For(g.System).Select(c => ((string?)c.Id, c.DisplayName))], () => g.CoreId, v => { g.CoreId = v; AppState.SaveLibrary(); }, "Automatique choisit le plus fidèle en solo, et celui qui gère le câble link en salon."));
-        Title("MONDES DE CE JEU");
-        Add(Ui.Row("Nouveau monde", () => "", () => { w.Go(new NewWorldPage(null, g)); return Task.CompletedTask; }, "Une aventure neuve sur ce jeu, avec sa propre sauvegarde. Celle d'ici ne bouge pas."));
-        foreach (var r in g.Runs.OrderByDescending(r => r.LastPlayed)) Add(Ui.Row(r.Name, () => $"{(r.Rules.Mode == ChallengeMode.None ? "Sans défi" : ChallengeEditor.Describe(r.Rules))}{(r.Badges > 0 ? $" · {r.Badges} badge{(r.Badges > 1 ? "s" : "")}" : "")}", () => { w.Go(new WorldsPage(new World(g, r).Key)); return Task.CompletedTask; }, $"{(r.OwnSave ? "Partie à part" : "Sur ta partie habituelle")}. {(r.LastPlayed == default ? "Pas encore commencé" : $"Dernière séance : {r.LastPlayed:d MMMM}")}{(r.LastPlace != "" ? ", " + Names.Place(r.LastPlace) : "")}."));
-        Title("SAUVEGARDE");
-        Add(Ui.Row("Importer une sauvegarde", () => ".sav, .dsv", async () => { await Library.ImportSave(g); Refresh(); }, "Continue une partie commencée ailleurs. L'ancienne est gardée en secours."));
-        if (File.Exists(saves.SavPath))
-        {
-            Add(Ui.Row("Exporter la sauvegarde", () => ".sav", () => Library.ExportSave(new(g, null)), "Format standard, lu par tous les émulateurs."));
-            Add(Ui.Row("Copies de secours", () => saves.Backups().Count.ToString(), async () => { await Library.Backups(new(g, null)); Refresh(); }, "PokeCoop garde les 12 dernières versions de ta sauvegarde."));
-            Add(Ui.Row("Supprimer cette partie", () => "", () => WorldsPage.Delete(new(g, null)), "Retire la partie habituelle et sa sauvegarde. Tu pourras la récupérer dans Mondes."));
-        }
-        Title("JEU");
-        if (g.Randomized) Add(Ui.Row("Version randomisée", () => $"Graine {g.Seed:X}", async () => { var i = await w.Ask("Version randomisée", $"Graine : {g.Seed}\nJeu d'origine : {original?.Title ?? "plus dans ta bibliothèque"}\n\nTes amis obtiennent exactement la même version en rejoignant ton salon : rien à leur envoyer.", "Copier la graine", "Refaire un mélange", "Fermer"); if (i == 0) AppState.Copy(g.Seed.ToString()); else if (i == 1 && original != null) w.Go(new RandomizerPage(original, null, g.RandomizerJson)); }, "Voir la graine ou relancer un autre mélange avec les mêmes réglages."));
-        else Add(Ui.Row("Randomiser ce jeu", () => "", () => { w.Go(new RandomizerPage(g)); return Task.CompletedTask; }, "Crée une copie mélangée. Le jeu d'origine ne change pas."));
-        Add(Ui.Row("Appliquer un patch", () => "", () => Library.Patch(g, null), "Pour jouer à un hack : .ips, .bps, .ups ou .xdelta."));
-        Add(Ui.Row("Renommer", () => "", async () => { var n = await w.Prompt("Renommer", "", g.Title, max: 60); if (!string.IsNullOrWhiteSpace(n)) { g.Title = n.Trim(); AppState.SaveLibrary(); Refresh(); } }));
-        Add(Ui.Row("Ouvrir le dossier de la partie", () => "", () => { Directory.CreateDirectory(AppState.GameDir(g)); System.Diagnostics.Process.Start("explorer.exe", $"\"{AppState.GameDir(g)}\""); return Task.CompletedTask; }));
-        Add(Ui.Row("Retirer de la bibliothèque", () => "", async () => { if (await w.Ask("Retirer ce jeu ?", $"{g.Title} et ses mondes disparaissent des listes. La ROM et tes sauvegardes restent sur ton PC : ajoute la même ROM pour tout retrouver.", "Retirer", "Annuler") == 0) { AppState.Remove(g); w.Open("jeux"); } }));
-        Content = Ui.G("", "330,*", Ui.Scroll(left).At(0, 0), Ui.Panel(g.Title, "jeux", Ui.Scroll(o), Ui.T(g.SystemName, 18, Ui.Muted), pad: new(4, 2, 4, 6)).M(14).At(0, 1));
-    }
-    public static FrameworkElement MonLine(PartyMon p)
-    {
-        var card = new Border { Background = Ui.Navy, BorderBrush = Ui.BlueDeep, BorderThickness = new(2), Padding = new(9, 4, 9, 5), Margin = new(0, 0, 0, 4) };
-        if (p.Egg) { card.Child = Ui.T("Œuf", 18); return card; }
-
-        var name = Ui.T((p.Shiny ? "★ " : "") + Names.Mon(p.Nickname, p.SpeciesName, p.NationalDex), 19, p.Hp == 0 ? Ui.Red : null);
-        var level = Ui.T($"N.{p.Level}  {p.Hp}/{p.MaxHp}", 16, Ui.Muted);
-        string values = p.IVs switch
-        {
-            { UsesDvs: true } dv => $"DV / 15 · PV {dv.Hp} · Atq {dv.Attack} · Déf {dv.Defense} · Spé {dv.SpecialAttack} · Vit {dv.Speed}",
-            { } iv => $"IV / 31 · PV {iv.Hp} · Atq {iv.Attack} · Déf {iv.Defense} · Atq Spé {iv.SpecialAttack} · Déf Spé {iv.SpecialDefense} · Vit {iv.Speed}",
-            null => "IV indisponibles"
-        };
-        card.Child = Ui.V(2, Ui.G("", "*,Auto", name.At(0, 0), level.At(0, 1)), new HpBar(p.Hp, p.MaxHp), Ui.T(values, 15, Ui.Muted, wrap: true));
-        if (p.Friendship is { } f) ((Panel)card.Child).Children.Add(Ui.T($"Bonheur {f} / 255", 15, Ui.Muted));
-        return card;
-    }
-
-    /// <summary>Défi solo. Le tableau d'un défi coupé est gardé : on demande avant de le reprendre ou d'en commencer un autre.</summary>
-    async Task Solo()
-    {
-        var w = MainWindow.Current; var r = await ChallengeEditor.Edit(g.Challenge ?? new(ChallengeMode.Nuzlocke), false); if (r == null) return; var file = PlaySession.ChallengeFile(g);
-        if (g.Challenge == null && r.Mode != ChallengeMode.None && File.Exists(file))
-        {
-            var k = await w.Ask("Un tableau existe déjà", "Ce jeu a déjà un tableau de défi. Veux-tu le reprendre, ou repartir d'un tableau vide ? L'ancien sera gardé dans le dossier de la partie.", "Reprendre", "Repartir de zéro", "Annuler");
-            if (k is not (0 or 1)) return; if (k == 1) File.Move(file, Path.Combine(AppState.GameDir(g), $"defi {DateTime.Now:yyyy-MM-dd_HH-mm-ss}.json"));
-        }
-        g.Challenge = r.Mode == ChallengeMode.None ? null : r; AppState.SaveLibrary(); Refresh();
-    }
-    async Task Cheats()
-    {
-        var w = MainWindow.Current; var list = new StackPanel();
-        void Fill()
-        {
-            list.Children.Clear(); if (g.Cheats.Count == 0) list.Children.Add(Ui.T("Aucun code. Ils s'activent au prochain lancement du jeu.", 19, Ui.Muted, true).M(8, 8));
-            foreach (var c in g.Cheats) list.Children.Add(Ui.G("", "*,Auto", Ui.Toggle(c.Name, () => c.Enabled, v => { c.Enabled = v; AppState.SaveLibrary(); }, c.Code.ReplaceLineEndings(" ")).At(0, 0), Ui.Btn("Supprimer", () => { g.Cheats.Remove(c); AppState.SaveLibrary(); Fill(); }, size: 16).At(0, 1)));
-        }
-        Fill();
-        await w.Sheet("Codes de triche", _ => { var s = Ui.Scroll(list); s.MaxHeight = 380; return Ui.V(8, s, Ui.Btn("Ajouter un code", async () => { var n = await w.Prompt("Nom du code", "", "", max: 40); if (string.IsNullOrWhiteSpace(n)) return; var c = await w.Prompt(n, "Colle le code, une ligne par ligne.", "", max: 4000, lines: true); if (string.IsNullOrWhiteSpace(c)) return; g.Cheats.Add(new() { Name = n.Trim(), Code = c.Trim() }); AppState.SaveLibrary(); Fill(); }, null, "Main", "plus"), Ui.T("Dans une partie partagée, les codes sont coupés pour que tout le monde garde la même partie.", 16, Ui.Muted, true)); });
-        Refresh();
     }
 }
 
@@ -276,7 +282,7 @@ public static class ChallengeEditor
             Title("DIFFICULTÉ");
             o.Children.Add(Ui.Row("Limite de niveau", () => CapsText(r), async () =>
             {
-                var k = await w.Pick("Limite de niveau", ["Aucune", "Celles du jeu — le niveau du meilleur Pokémon du prochain champion", "Ma liste…"], r.LevelCaps switch { "" => 0, LevelCaps.Auto => 1, _ => 2 }, "Le gain d'XP en combat est bloqué au niveau limite sur Émeraude française et Noir 2 anglaise, randomisées ou non, et sur Émeraude anglaise d'origine, en solo et en monde partagé. Sur les autres jeux, la limite est indicative."); if (k is 0 or 1) r = r with { LevelCaps = k == 0 ? "" : LevelCaps.Auto }; if (k != 2) return;
+                var k = await w.Pick("Limite de niveau", ["Aucune", "Celles du jeu — le niveau du meilleur Pokémon du prochain champion", "Ma liste…"], r.LevelCaps switch { "" => 0, LevelCaps.Auto => 1, _ => 2 }, "Selon le jeu, PokeCoop bloque le gain d'XP au niveau limite ou l'indique seulement. La fiche de chaque jeu le dit, dans « Ce que PokeCoop ajoute »."); if (k is 0 or 1) r = r with { LevelCaps = k == 0 ? "" : LevelCaps.Auto }; if (k != 2) return;
                 var t = await w.Prompt("Ma liste", "Un niveau par badge, dans l'ordre, puis celui de la Ligue.", r.LevelCaps is "" or LevelCaps.Auto ? "14, 22, 26, 32, 37, 41, 44, 50, 62" : r.LevelCaps, max: 100); if (t == null) return; if (LevelCaps.Parse(t) is { } l) r = r with { LevelCaps = string.Join(", ", l) }; else w.Toast("Écris des nombres de 1 à 100, séparés par des virgules.", NoticeKind.Warn);
             }, room ? "En salon, la limite suit le joueur qui a le moins de badges." : "Aucun Pokémon au-dessus de l'as du prochain champion."));
             o.Children.Add(Ui.Toggle("Pas d'objet en combat", () => r.NoBattleItems, v => r = r with { NoBattleItems = v }, "Sur l'honneur : PokeCoop rappelle la règle mais ne peut pas la vérifier."));

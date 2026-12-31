@@ -138,10 +138,8 @@ public sealed class BankTransaction
 
         var save = Save(to);
         if (save.IsReadOnly) throw new BankException("Sauvegarde en lecture seule : " + save.ReadOnlyReason);
-        if (from.Container == to.Container) return entry;
+        if (from.Container == to.Container) return InParty(entry, to);
 
-        var sav = save.Sav;
-        var pk = entry.ToPkm();
         if (entry.Origin != save.Origin)
         {
             if (!allowOriginMismatch)
@@ -149,6 +147,15 @@ public sealed class BankTransaction
             warnings.Add($"{Name(entry)} entre dans une partie différente de sa partie d'origine.");
             entry = entry with { Origin = save.Origin };
         }
+        if (entry.IsHack || save.Hack != null)
+        {
+            if (!entry.IsHack) throw new BankException($"{Name(entry)} ne peut pas entrer dans Radical Red : ce jeu a son propre format et ses propres espèces.");
+            if (save.Hack == null) throw new BankException($"{Name(entry)} vient de Radical Red et ne peut aller que dans une partie de ce jeu.");
+            return InParty(entry, to);
+        }
+
+        var sav = save.Sav;
+        var pk = entry.ToPkm();
 
         int source = pk.Format, target = sav.Generation;
         if (source != target)
@@ -177,6 +184,10 @@ public sealed class BankTransaction
         return Entry.From(pk, entry.Origin);
     }
 
+    /// <summary>Les boîtes de Radical Red ne gardent ni PV ni statistiques : seul le jeu sait les refaire, selon ses propres réglages de difficulté.</summary>
+    static Entry InParty(Entry entry, SlotRef to) => to.IsParty && entry.IsHack && entry.Raw.Length != RadicalRedMon.PartySize
+        ? throw new BankException($"Pose {Name(entry)} dans une boîte, puis prends-le au PC dans le jeu : Radical Red calcule lui-même ses statistiques.") : entry;
+
     // ----- État -----
 
     static BankResult Run(Func<BankResult> action)
@@ -200,7 +211,7 @@ public sealed class BankTransaction
             var packed = box.Where(e => e is not null).ToArray();
             Array.Resize(ref packed, 6);
             next[key] = packed;
-            static bool Fighter(Entry?[] p) => p.Any(e => e is not null && !e.ToPkm().IsEgg);
+            static bool Fighter(Entry?[] p) => p.Any(e => e is not null && !e.IsEgg);
             if (packed.All(e => e is null) || (Fighter(Box(new SlotRef(key.Item1, key.Item2, 0))) && !Fighter(packed)))
                 return BankResult.Fail("L'équipe ne peut pas rester vide (il faut au moins un Pokémon qui ne soit pas un œuf).");
         }
@@ -251,7 +262,7 @@ public sealed class BankTransaction
             }
             else
             {
-                if (slot.Box < 0 || slot.Box >= save.Sav.BoxCount) throw new BankException("Boîte inexistante.");
+                if (slot.Box < 0 || slot.Box >= save.BoxCount) throw new BankException("Boîte inexistante.");
                 original = save.ReadBox(slot.Box);
             }
         }

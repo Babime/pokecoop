@@ -28,7 +28,7 @@ public abstract class KantoGba : GameSupport
     {
         using var image = new RomImage(rom.Path);
         return HasFieldLoop(image)
-            ? new Gen3Tracker(memory, Gen3Tracker.FrLg, Name, rom.Path, rom.Sha1, false, rom.GameCode, Addresses)
+            ? new Gen3Tracker(memory, Gen3Tracker.FrLg, Name, rom.Path, rom.Sha1, false, rom.GameCode, known: Addresses)
             : null;
     }
 

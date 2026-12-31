@@ -15,9 +15,9 @@ public sealed class CoopPage : Page
     GameEntry? _game; string _name; RoomMode _mode = RoomMode.SharedWorld; HostAccess _access; RoomAccess _listing = RoomAccess.Invite; ChallengeRules _rules = new(); string _code = "";
     bool _mix, _same = true, _own, _sameSpeed; RunEntry? _run; SpeedRule _speed = SpeedRule.Vote; int _top = 3, _multiXp = PlaySession.OwnShare; RandomizerEditor _ed = new(AppState.Settings.LastRandomizer); string _seed = Seeds.New().ToString();
 
-    public CoopPage(GameEntry? g = null, RunEntry? run = null)
+    public CoopPage(GameEntry? g = null, RunEntry? run = null, RoomMode mode = RoomMode.SharedWorld)
     {
-        _game = g ?? (AppState.Library.Where(x => !x.Missing).OrderByDescending(x => x.LastActivity).FirstOrDefault() is { } l ? Mixes.Original(l) ?? l : null); _access = AppState.Settings.Access; _name = "Salon de " + AppState.Settings.PlayerName; Take(run);
+        _mode = mode; _game = g ?? (AppState.Library.Where(x => !x.Missing).OrderByDescending(x => x.LastActivity).FirstOrDefault() is { } l ? Mixes.Original(l) ?? l : null); _access = AppState.Settings.Access; _name = "Salon de " + AppState.Settings.PlayerName; Take(run);
         try { if (Invite.TryParse(AppState.Paste(), out var i)) _code = i.ToString(); } catch (System.Runtime.InteropServices.COMException) { }
     }
     /// <summary>Reprend une course : ses règles et sa sauvegarde ne changent plus.</summary>
@@ -45,7 +45,7 @@ public sealed class CoopPage : Page
         var w = MainWindow.Current; var s = AppState.Settings;
         // ---- Rejoindre
         var code = Ui.Field(_code, t => _code = t, "Le code reçu de l'hôte, par exemple « mot-mot-mot-mot/ABC123 ».", 200); code.FontSize = 21; code.KeyDown += async (_, e) => { if (e.Key == System.Windows.Input.Key.Return) try { await Join(_code); } catch (Exception x) { if (x is not OperationCanceledException) w.Toast(x.Message, NoticeKind.Bad); } };
-        var join = Ui.Panel("Rejoindre un ami", "bulle", Ui.G("", "*,Auto,Auto", code.M(4).At(0, 0), Ui.Btn("Rejoindre", () => Join(_code), "Entre dans le salon de ton ami.", "Main", "jouer", 22).At(0, 1), Ui.Btn("Salons publics", Public, "Liste des salons ouverts à tous sur ton relais.", "Card", "globe").At(0, 2)));
+        var join = Ui.Panel("Rejoindre un ami", "bulle", Ui.G("", "*,Auto,Auto", Ui.Hinted(code, "Colle ici le code reçu").M(4).At(0, 0), Ui.Btn("Rejoindre", () => Join(_code), "Entre dans le salon de ton ami.", "Main", "jouer", 22).At(0, 1), Ui.Btn("Salons publics", Public, "Liste des salons ouverts à tous sur ton relais.", "Card", "globe").At(0, 2)));
         // ---- Héberger
         var o = new StackPanel();
         o.Children.Add(Ui.Row("Jeu", () => _game?.Title ?? "Choisir…", async () => { if (await Library.PickGame("À quoi jouez-vous ?") is { } g) { if (_run != null && g != _game) { _run = null; _rules = new(); _own = false; } _game = g; Refresh(); } }, "Chaque joueur doit avoir sa propre copie de ce jeu. PokeCoop n'envoie jamais la ROM."));
@@ -80,7 +80,12 @@ public sealed class CoopPage : Page
             }
         }
         if (_run == null && _mode == RoomMode.SharedWorld) o.Children.Add(Ui.Row("Garder ces réglages comme preset", () => "", () => PresetsPage.SaveAs(new() { Name = _name, Rules = _rules, Mix = _mix ? _ed.Settings.Clone() : null, SameMixForAll = _same, Speed = _speed, TopSpeed = _top, SameSpeed = _sameSpeed }), "Pour rouvrir plus tard un salon pareil sans tout refaire."));
-        var host = Ui.Panel("Créer un salon", "coop", Ui.G("*,Auto", "", Ui.Scroll(o).At(0), Ui.Btn("Ouvrir le salon", Host, "Lance le jeu et te donne le code à envoyer.", "Main", "coop", 25).At(1)));
+        // À droite : ce qu'on s'apprête à ouvrir, en clair.
+        var art = _game == null ? null : Library.Poster(_game); if (art != null) art.Height = 150;
+        var recap = Ui.V(8, art == null ? null : new Border { BorderBrush = Ui.Outline, BorderThickness = new(3), Child = art }, Ui.T(_run?.Name ?? _game?.Title ?? "Choisis d'abord un jeu", 23, wrap: true, maxLines: 2),
+            Ui.T(_mode == RoomMode.SharedWorld ? "Chacun joue sa partie, avec sa sauvegarde, dans le même monde." : "Tout le monde joue la même partie et tient la manette.", 18, Ui.Muted, true), Ui.T("Tes amis te rejoignent avec un code. Chacun doit avoir ce jeu chez lui.", 18, Ui.Muted, true));
+        var open = Ui.Btn("Ouvrir le salon", Host, "Lance le jeu et te donne le code à envoyer.", "Main", "coop", 25); open.IsEnabled = _game is { Missing: false };
+        var host = Ui.Panel("Créer un salon", "coop", Ui.G("", "*,312", Ui.Scroll(o).At(0, 0), Ui.G("*,Auto", "", Ui.Scroll(recap).M(6, 4, 6).At(0), open.At(1)).M(10).At(0, 1)));
         Content = Ui.G("Auto,*", "", join.At(0), host.M(0, 12).At(1));
     }
 
@@ -167,7 +172,7 @@ public sealed class CoopPage : Page
     static async Task Public()
     {
         var w = MainWindow.Current; var s = AppState.Settings;
-        if (s.RelayUrl == "") { await w.Ask("Aucun relais", "Les salons publics passent par un relais dédié, hébergé par une communauté ou par toi. Indique son adresse dans Réglages, partie Réseau.\n\nPour jouer entre amis, le code d'invitation suffit.", "D'accord"); return; }
+        if (s.RelayUrl == "") { await w.Ask("Aucun relais", "Les salons publics passent par un relais dédié, hébergé par une communauté ou par toi. Indique son adresse dans Réglages, onglet Multijoueur.\n\nPour jouer entre amis, le code d'invitation suffit.", "D'accord"); return; }
         var uri = PlaySession.RelayUri(s.RelayUrl); IReadOnlyList<PublicRoom> l;
         try { l = await w.Busy("Salons publics", (_, _, ct) => RoomClient.ListAsync(uri, ct)); } catch (System.Net.Http.HttpRequestException) { w.Toast("Le relais ne répond pas.", NoticeKind.Bad); return; }
         if (l.Count == 0) { w.Toast("Aucun salon public pour le moment. Crée le tien !"); return; }
