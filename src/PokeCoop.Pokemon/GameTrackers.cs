@@ -40,6 +40,8 @@ sealed class NullTracker(string name) : IGameTracker
 /// <summary>Le suivi est un confort : une donnée de jeu inattendue ne doit jamais interrompre l'émulation.</summary>
 sealed class SafeTracker(IGameTracker inner, string name, GameSupport? support = null, IGameMemory? memory = null) : IGameTracker
 {
+    /// <summary>Pour les essais.</summary>
+    internal IGameTracker Inner => inner;
     TrackerSnapshot _last = GameTrackers.Empty(name);
     int _faults;
     public TrackerSnapshot Update(long frame)

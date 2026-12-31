@@ -15,6 +15,7 @@ using System.Text.RegularExpressions;
 /// « compte: 0 motif » ou « compte: >=3 motif », « moteurs: », « duree: secondes », « banc: ». [préparer] fabrique « depart.sav », qui devient la sauvegarde si elle manque.
 /// {rom} {roms} {moteur} {moteurs} (leur dossier) {work} {sav} {sauvegardes} sont remplacés. Une ligne qui commence par deux espaces continue la précédente.
 /// « commun: voyage xp … » ajoute les essais de _commun.txt qui portent ces noms ([voyage : …]) : ils marchent pour tous les jeux, sur le banc « jeu ».
+/// « options: … », avant « commun: », ajoute ces arguments au banc des essais communs.
 /// « herbes: octets » donne l'endroit où ils se jouent (affiché par « here ») si la sauvegarde n'est pas déjà dans les hautes herbes.
 /// </remarks>
 internal static class EssaisLab
@@ -28,7 +29,7 @@ internal static class EssaisLab
     }
     sealed class Game
     {
-        public string Title = "", Code = "", Save = "", Bench = "", Grass = "", With = ""; public int Megabytes; public string[] Cores = [""];
+        public string Title = "", Code = "", Save = "", Bench = "", Grass = "", With = "", Options = ""; public int Megabytes; public string[] Cores = [""];
         public Test? Prepare; public readonly List<Test> Tests = [];
     }
     sealed record Result(Game Game, Test Test, string Core, string State, string Detail, double Seconds);
@@ -150,10 +151,11 @@ internal static class EssaisLab
                 case "rom" when t == null: { var p = v.Split(' '); (g.Code, g.Megabytes) = (p[0], int.Parse(p[1])); break; }
                 case "avec" when t == null: g.With = v; break;
                 case "sauvegarde" when t == null: g.Save = v; break;
+                case "options" when t == null: g.Options = v; break;
                 case "herbes" when t == null: g.Grass = v; break;
                 case "commun" when t == null:
                 {
-                    var all = Read(Path.Combine(Path.GetDirectoryName(file)!, "_commun.txt")); foreach (var x in all.Tests) x.Bench = all.Bench;
+                    var all = Read(Path.Combine(Path.GetDirectoryName(file)!, "_commun.txt")); foreach (var x in all.Tests) x.Bench = all.Bench.Replace("{rom}", $"{{rom}} {g.Options}".TrimEnd());
                     foreach (var word in v.Split(' ', StringSplitOptions.RemoveEmptyEntries)) { var mine = all.Tests.Where(x => x.Name.StartsWith(word + " : ")).ToList(); if (mine.Count == 0) throw new InvalidDataException($"{Path.GetFileName(file)} : essai commun inconnu : {word}"); g.Tests.AddRange(mine); }
                     break;
                 }

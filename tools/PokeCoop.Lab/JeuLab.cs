@@ -107,6 +107,7 @@ internal static class JeuLab
             if (s.Party.Count == 0) throw new InvalidDataException("ERREUR équipe vide");
             for (int again = 0; again < 60; again++, Step())
             {
+                if ((tracker as SafeTracker)?.Inner is DsTracker { PartyAt: > 0 and var main }) foreach (uint skip in (ReadOnlySpan<uint>)[0, 8]) if (At(main + skip) is { } real) { party = main + skip; return real; } // la vraie, jamais une vieille copie
                 if (party != 0 && At(party) is { } same) return same;
                 foreach (var r in c.Regions.Where(r => r.Start is 0x02000000 or 0x03000000)) if (c.Bytes(r.Start, r.Length) is { } ram) for (int i = 0; i + size * s.Party.Count <= ram.Length; i += 4) if (BitConverter.ToUInt32(ram, i) == s.Party[0].Key && At(r.Start + (uint)i) is { } found) { party = r.Start + (uint)i; return found; }
             }
@@ -185,6 +186,11 @@ internal static class JeuLab
                     Until(() => s.Matchup is { Mine.Count: > 0, Foes.Count: > 0 }, N(1, 1500), _ => PadButtons.None); var mine = s.Matchup?.Mine.FirstOrDefault();
                     Say($"{(mine == null ? "EFFETS INCONNUS" : "EFFETS")} {mine?.SpeciesName} contre {s.Matchup?.Foes.FirstOrDefault()?.SpeciesName} : {string.Join(", ", mine?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break;
                 }
+                case "adverse": // la fiche de l'adversaire, comme PokeCoop la montre
+                {
+                    Until(() => s.Matchup is { Foes.Count: > 0 }, 1500, _ => PadButtons.None); var foe = s.Matchup?.Foes.FirstOrDefault();
+                    Say($"ADVERSE {foe?.SpeciesName} n°{foe?.Dex} {string.Join('/', foe?.Types ?? [])} stats {string.Join(' ', foe?.BaseStats ?? [])} évolue {string.Join(", ", foe?.Evolutions?.Select(e => $"{e.SpeciesName} ({e.How})") ?? [])} craint {string.Join(", ", foe?.Taken?.Where(e => e.Times > 1).Select(e => $"{e.Type} ×{e.Times}") ?? [])}"); break;
+                }
                 case "menu":
                 {
                     int seen = 0; Until(() => (seen = Buttons()) != 0, 3000, i => i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None);
@@ -215,6 +221,14 @@ internal static class JeuLab
                 case "state": File.WriteAllBytes(Out(".state"), (repel != null ? repel.CleanSaveState(c) : c.SaveState())!); break;
                 case "load": if (!c.LoadState(File.ReadAllBytes(Out(".state")))) throw new InvalidDataException("ERREUR état refusé"); tracker = GameTrackers.Create(c, id); s = tracker.Update(f); break; // le suivi croirait encore au combat d'avant
                 case "sram": File.WriteAllBytes(Out(".sav"), Saved()); break;
+                case "banque": // la banque doit refuser cette partie, avec sa ROM comme sans, et ne rien changer au fichier
+                    foreach (var own in new[] { path, null })
+                    {
+                        var kept = Path.Combine(work, "banque.sav"); File.WriteAllBytes(kept, sav!); File.SetLastWriteTimeUtc(kept, DateTime.UnixEpoch);
+                        try { PokeCoop.Bank.SaveSession.Open(kept, romPath: own); Say("BANQUE OUVERTE"); }
+                        catch (PokeCoop.Bank.BankException e) { Say($"BANQUE REFUSÉE {(own == null ? "sans" : "avec")} la ROM, fichier {(File.ReadAllBytes(kept).AsSpan().SequenceEqual(sav) && File.GetLastWriteTimeUtc(kept) == DateTime.UnixEpoch ? "intact" : "CHANGÉ")} : {e.Message}"); }
+                    }
+                    break;
                 case "partie": { var (made, note) = Partie.Make(Saved(), path, string.Join(' ', w[3..]), N(2)); File.WriteAllBytes(Out(".sav"), made); Say($"PARTIE : {note}"); break; }
                 case "verser": foreach (var (at, data) in Partie.Pour(File.ReadAllBytes(o["verser"]), (at, n) => c.Bytes(at, n))) if (!c.Write(at, data)) throw new InvalidOperationException("ERREUR écriture refusée"); party = 0; Step(); break;
                 case "apprend": // « apprend place attaque… » : les attaques d'un Pokémon DS de l'équipe, trois au plus pour « coup », dont le deuxième appui tombe sur la quatrième

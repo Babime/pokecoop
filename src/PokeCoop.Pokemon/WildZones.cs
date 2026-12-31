@@ -42,10 +42,11 @@ public static class WildZones
     ];
     static WildZone? ReadGen5(string romPath, int zone, bool b2w2)
     {
-        using var rom = new RomImage(romPath); return rom.NdsFile("a/0/1/2") is { } headers && rom.NdsFile(b2w2 ? "a/1/2/7" : "a/1/2/6") is { } wild ? Gen5(headers, wild, zone) : null;
+        using var rom = new RomImage(romPath); return rom.NdsFile("a/0/1/2") is { } headers && rom.NdsFile(b2w2 ? "a/1/2/7" : "a/1/2/6") is { } wild ? Gen5(headers, wild, zone, b2w2 ? TousPokemon.Noir2Numeros.Of(romPath) : null) : null;
     }
     /// <param name="zones">En-têtes des zones : 48 octets, fichier des rencontres à +20 (255 : aucune), nom du lieu à +26.</param>
-    internal static WildZone? Gen5(byte[] zones, byte[] encounters, int zone)
+    /// <param name="numbers">Noir 2 agrandi : le numéro du jeu n'y est pas toujours le numéro national.</param>
+    internal static WildZone? Gen5(byte[] zones, byte[] encounters, int zone, TousPokemon.Noir2Numeros? numbers = null)
     {
         if (RomImage.Narc(zones) is not { Count: > 0 } headers) return null; var h = headers[0]; var wild = RomImage.Narc(encounters); var files = new SortedSet<int>(); for (int i = 0; i + 48 <= h.Count; i += 48) if (h[i + 26] == zone && h[i + 20] < wild.Count) files.Add(h[i + 20]);
         return Wrap(Methods.Select((m, k) =>
@@ -57,7 +58,7 @@ public static class WildZones
                 var b = wild[f].Slice(s * Size, Size); if (b[k] == 0) continue; var l = new Dictionary<ushort, (int Min, int Max, int Rate)>();
                 for (int i = 0; i < m.Chances.Length; i++)
                 {
-                    int at = 8 + (m.First + i) * 4; ushort dex = (ushort)((b[at] | b[at + 1] << 8) & 0x7FF); if (dex == 0) continue; int min = b[at + 2], max = Math.Max(min, (int)b[at + 3]);
+                    int at = 8 + (m.First + i) * 4; ushort dex = (ushort)((b[at] | b[at + 1] << 8) & 0x7FF); if (numbers != null) dex = numbers.Dex(dex); if (dex == 0) continue; int min = b[at + 2], max = Math.Max(min, (int)b[at + 3]);
                     l[dex] = l.TryGetValue(dex, out var o) ? (Math.Min(o.Min, min), Math.Max(o.Max, max), o.Rate + m.Chances[i]) : (min, max, m.Chances[i]);
                 }
                 lists.Add((f, wild[f].Count >= 4 * Size ? s : -1, l));

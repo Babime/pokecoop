@@ -22,6 +22,14 @@ public class MatchupTests
         }
         l.AddRange([0xFF, 0xFF, 0]); return [.. l];
     }
+    [Theory]
+    [InlineData("Fée", 2, "Dragon")] [InlineData("Fée", 4, "Combat", "Ténèbres")] [InlineData("Fée", .25, "Feu", "Acier")] [InlineData("Fée", 1, "Fée")]
+    [InlineData("Dragon", 0, "Fée")] [InlineData("Poison", 2, "Fée")] [InlineData("Acier", 2, "Fée")] [InlineData("Insecte", .5, "Fée")] [InlineData("Combat", .5, "Fée")] [InlineData("Ténèbres", .5, "Fée")]
+    [InlineData("Spectre", 1, "Acier")] [InlineData("Ténèbres", 1, "Acier")] [InlineData("Électrik", 4, "Eau", "Vol")] [InlineData("Eau", 1, "Fée")]
+    public void La_table_avec_la_Fée(string attack, double want, params string[] foe) => Assert.Equal(want, TypeChart.Against(Modern(attack), foe.Select(Modern).ToArray(), true));
+    static int Modern(string name) => Enumerable.Range(0, TypeChart.ModernCount).Single(i => GameData.Type(i) == name);
+    [Fact] public void La_table_d_origine_ne_connait_pas_la_Fée() { Assert.Equal(1, TypeChart.Against(Modern("Dragon"), [Modern("Fée")])); Assert.Equal(.5, TypeChart.Against(Modern("Spectre"), [Modern("Acier")])); }
+
     [Fact] public void Une_seule_regle_changee_se_remarque()
     {
         var l = List(); Assert.True(TypeChart.IsList(l)); Assert.False(TypeChart.IsList(l.AsSpan(0, 100)));

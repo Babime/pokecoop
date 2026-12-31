@@ -47,6 +47,9 @@ public sealed class Gen5Experience : IGameExperience
                 [(0x021A2526, 0xFBE7F67A, 16), (0x021A2A68, 0xF946F67A, 16)]),
         ]);
 
+    /// <summary>Black 2 with the species of every game (<see cref="TousPokemon.Noir2Etendu"/>). The routines and the calls are those of Black 2; only the growth lookup and the items in the party menu differ.</summary>
+    internal static readonly Edition Black2All = Black2 with { Main = Black2.Main with { Sum = 0x4BA115AF }, Overlays = [Black2.Overlays[0] with { Sum = 0x5C66C9D3 }, Black2.Overlays[1] with { Sum = 0x3A70794D }] };
+
     /// <summary>The same routines as in Black 2, in overlays 93 (battle) and 91 (party menu). AddExpAndEVs keeps the same locals and registers where its calls are replaced.</summary>
     internal static readonly Edition Black = new("IRBF", "Pokémon Noir", "experience.irbf.bin", 0x021460E8, 0x21204,
         new(0x672CB11C, 0,
@@ -75,6 +78,8 @@ public sealed class Gen5Experience : IGameExperience
     }
 
     public static Gen5Experience? Create(string gameCode) => new[] { Black2, Black }.FirstOrDefault(g => g.Code == gameCode) is { } game ? new(LoadProgram(game), game) : null;
+
+    internal static Gen5Experience Create(Edition game) => new(LoadProgram(game), game);
 
     internal static byte[] LoadProgram(Edition game)
     {

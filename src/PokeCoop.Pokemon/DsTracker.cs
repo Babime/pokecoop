@@ -34,7 +34,7 @@ sealed class DsTracker : IGameTracker
         _ => null,
     };
 
-    readonly IGameMemory _m; readonly Layout _l; readonly RomImage _rom; readonly int _size, _monSize; readonly byte[] _buf;
+    readonly IGameMemory _m; readonly Layout _l; readonly RomImage _rom; readonly TousPokemon.Noir2Numeros? _numbers; readonly int _size, _monSize; readonly byte[] _buf;
     bool _black2Overlay;
     int _cursor; // prochain bloc à parcourir
     uint _main, _object, _field, _work, _camera, _zones; // adresses trouvées (0 = inconnue)
@@ -57,7 +57,8 @@ sealed class DsTracker : IGameTracker
     {
         _m = m; _l = l; _rom = new(romPath); _monSize = l.Gen == 4 ? MonCodec.Gen4Size : MonCodec.Gen5Size;
         _size = Math.Min(m.Regions.Where(r => r.Start == Ram).Select(r => r.Length).DefaultIfEmpty(0).Max(), 0x400000); _buf = new byte[ChunkBytes + Overlap];
-        _matchups = new(_rom, l.Gen, code, l.Alt); _active = new(m, l.Gen);
+        _numbers = TousPokemon.Noir2Numeros.Of(romPath);
+        _matchups = new(_rom, l.Gen, code, l.Alt, _numbers is { } n ? r => TousPokemon.Noir2Regles.Read(r, n, code) : null); _active = new(m, l.Gen, _numbers != null);
         if (l.Gen == 5) LoadGen5Zones();
         _ = GameData.Species(1); _ = GameData.Types(l.Gen, 1, 0, l.Alt);
     }
@@ -166,6 +167,8 @@ sealed class DsTracker : IGameTracker
         _maybe.Clear();
     }
 
+    /// <summary>L'équipe suivie, pour les essais : le jeu en laisse parfois de vieilles copies en mémoire.</summary>
+    internal uint PartyAt => _main;
     uint Base => _main - (uint)_l.Party;
 
     bool IsSaveParty(uint a)
@@ -185,7 +188,7 @@ sealed class DsTracker : IGameTracker
         raw = _m.Bytes(a, 8 + 6 * _monSize) ?? []; if (raw.Length == 0 || W(raw, 0) != 6 || W(raw, 4) > 6) return null;
         if (last != null && last.AsSpan().SequenceEqual(raw)) return null;
         var l = new List<PartyMon>(); int n = (int)W(raw, 4);
-        for (int i = 0; i < n; i++) { if (MonCodec.ReadDs(raw.AsSpan(8 + i * _monSize, _monSize), _l.Gen, _l.Alt) is not { } p) return null; l.Add(p); }
+        for (int i = 0; i < n; i++) { if (MonCodec.ReadDs(raw.AsSpan(8 + i * _monSize, _monSize), _l.Gen, _l.Alt, _numbers) is not { } p) return null; l.Add(p); }
         return l;
     }
 
@@ -197,8 +200,19 @@ sealed class DsTracker : IGameTracker
         var l = ReadParty(_main, _rawParty, out var raw);
         if (l != null) { _party = l; _rawParty = raw; _mainBad = 0; }
         else if (_rawParty.AsSpan().SequenceEqual(raw)) _mainBad = 0;
+        else if (_numbers != null && SameParty(raw)) _mainBad = 0;
         else if (++_mainBad > 90) { Lose(); return false; } // le jeu écrit parfois l'équipe pendant quelques images
         if (_frame % 15 == 0 && !IsSaveParty(_main)) { Lose(); return false; }
+        return true;
+    }
+    /// <summary>
+    /// Noir 2 agrandi déchiffre l'équipe si longtemps que l'image peut tomber en plein milieu des centaines de fois de suite. Les personnalités, jamais chiffrées, disent que c'est toujours elle :
+    /// la lâcher ferait prendre sa copie de secours, plus loin en mémoire, qui date de la dernière sauvegarde.
+    /// </summary>
+    bool SameParty(byte[] raw)
+    {
+        if (_party.Count == 0 || raw.Length == 0 || W(raw, 0) != 6 || W(raw, 4) != _party.Count) return false;
+        for (int i = 0; i < _party.Count; i++) if (W(raw, 8 + i * _monSize) != _party[i].Key) return false;
         return true;
     }
     void Lose() { _main = 0; _party = []; _foes.Clear(); _foeRaw.Clear(); _pairs.Clear(); _trainer = ""; _name = []; _cam = null; }
@@ -488,7 +502,7 @@ sealed class DsTracker : IGameTracker
     {
         if (_inBattle || _main == 0 || _party.Count(p => p.Hp > 0 && !p.Egg && p.Key != key) == 0) return false; // une équipe entière à zéro bloquerait le jeu
         if (_party.FirstOrDefault(p => p.Key == key) is not { Egg: false } mon) return false; if (mon.Hp == 0) return true;
-        if (!WriteFaint(key)) (_faintKey, _faintTries) = (key, 60);
+        if (!WriteFaint(key)) (_faintKey, _faintTries) = (key, _numbers != null ? 900 : 60);
         return true;
     }
     uint _faintKey; int _faintTries;
@@ -498,7 +512,7 @@ sealed class DsTracker : IGameTracker
         for (uint i = 0; i < 6; i++)
         {
             uint a = _main + 8 + i * (uint)_monSize; if (_m.U32(a) != key) continue;
-            return _m.Bytes(a, _monSize) is { } raw && MonCodec.ReadDs(raw, _l.Gen, _l.Alt) is { Egg: false } && _m.W16(a + 0x8E, MonCodec.HpKey(key));
+            return _m.Bytes(a, _monSize) is { } raw && MonCodec.ReadDs(raw, _l.Gen, _l.Alt, _numbers) is { Egg: false } && _m.W16(a + 0x8E, MonCodec.HpKey(key));
         }
         return false;
     }

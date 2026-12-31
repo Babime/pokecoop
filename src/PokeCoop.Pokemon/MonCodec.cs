@@ -100,17 +100,18 @@ static class MonCodec
     /// <summary>Masque de chiffrement des PV (0x8E) : ils ne dépendent pas de la somme de contrôle.</summary>
     public static ushort HpKey(uint pid) { uint s = pid; for (int i = 0; i < 4; i++) s = s * 0x41C64E6D + 0x6073; return (ushort)(s >> 16); }
 
-    public static PartyMon? ReadDs(ReadOnlySpan<byte> raw, int gen, bool alt)
+    /// <param name="numbers">Noir 2 agrandi : ses numéros d'espèces et ses types ; null pour tous les autres jeux.</param>
+    public static PartyMon? ReadDs(ReadOnlySpan<byte> raw, int gen, bool alt, TousPokemon.Noir2Numeros? numbers = null)
     {
         Span<byte> m = stackalloc byte[Gen4Size]; m = m[..raw.Length]; raw.CopyTo(m); if (!TryDecodeDs(m)) return null;
         ushort sp = R16(m, 8); int level = m[0x8C], hp = R16(m, 0x8E), max = R16(m, 0x90);
-        if (sp == 0 || sp > (gen == 4 ? 493 : 649) + 200 || level is 0 or > 100 || max is 0 or > 999 || hp > 999) return null; hp = Math.Min(hp, max); // le jeu recalcule parfois le maximum après un combat, sans toucher aux PV
+        if (sp == 0 || (numbers != null ? numbers.Dex(sp) == 0 : sp > (gen == 4 ? 493 : 649) + 200) || level is 0 or > 100 || max is 0 or > 999 || hp > 999) return null; hp = Math.Min(hp, max); // le jeu recalcule parfois le maximum après un combat, sans toucher aux PV
         uint iv = R32(m, 0x38); byte g = m[0x40], form = (byte)(g >> 3); bool egg = (iv >> 30 & 1) != 0;
-        ushort dex = sp <= (gen == 4 ? 493 : 649) ? sp : (ushort)0; ushort met = R16(m, 0x80);
+        ushort dex = numbers != null ? numbers.Dex(sp) : sp <= (gen == 4 ? 493 : 649) ? sp : (ushort)0; ushort met = R16(m, 0x80);
         if (gen == 4 && R16(m, 0x46) is > 0 and < 3000 and var ext) met = ext;
         string nick = gen == 4 ? StringConverter4.GetString(m.Slice(0x48, 22)) : Utf16(m.Slice(0x48, 22));
         return new(R32(m, 0), sp, dex, dex != 0 ? GameData.Species(dex) : nick, egg ? "Œuf" : nick, level, hp, max, GameData.Status(R32(m, 0x88)), R16(m, 0xA),
-            IsShiny(R32(m, 0), R32(m, 0xC)), egg, (g & 2) != 0, (g & 4) != 0, met, GameData.Types(gen, dex, form, alt)) { IVs = ReadIVs(iv), Friendship = egg ? null : m[0x14] };
+            IsShiny(R32(m, 0), R32(m, 0xC)), egg, (g & 2) != 0, (g & 4) != 0, met, numbers != null ? numbers.Types(sp, form) : GameData.Types(gen, dex, form, alt)) { IVs = ReadIVs(iv), Friendship = egg ? null : m[0x14] };
     }
 
     /// <summary>Les quatre attaques d'un Pokémon DS chiffré.</summary>

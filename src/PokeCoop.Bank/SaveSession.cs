@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using PKHeX.Core;
+using PokeCoop.Core.Roms;
 
 namespace PokeCoop.Bank;
 
@@ -47,6 +48,7 @@ public sealed class SaveSession
     {
         var session = new SaveSession(System.IO.Path.GetFullPath(savPath), origin) { _rom = romPath };
         session._rom ??= RomOf?.Invoke(session.Path);
+        if (Noir2Copie.Is(session._rom)) throw new BankException(Noir2Copie.NoBank); // Avant même de lire la sauvegarde.
         byte[] bytes;
         try { bytes = File.ReadAllBytes(session.Path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -60,6 +62,7 @@ public sealed class SaveSession
     internal void Load(byte[] bytes)
     {
         if (bytes.Length == 0) throw new BankException("Sauvegarde non reconnue : le fichier est vide.");
+        if (Noir2Copie.IsSave(bytes)) throw new BankException(Noir2Copie.NoBank);
         if (RadicalRedRom.Open(_rom) is { } rom && !bytes.All(b => b is 0 or 0xFF)) { LoadHack(bytes, rom); return; }
         SaveFile? sav;
         try { sav = SaveUtil.GetVariantSAV(bytes.ToArray()); }

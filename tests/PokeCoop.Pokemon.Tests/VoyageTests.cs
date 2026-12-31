@@ -105,7 +105,7 @@ public class VoyageTests
         Busy(m => m.Set(System + Running, 1));                      // un évènement se referme
         Busy(m => m.Set32(System + 0x20, 0));                    // combat ou sac : plus de carte
         Busy(m => m.Set32(System + 0x10, Union));           // Salle Union
-        Busy(m => { m.Set32(DuoRam.At, 0x354F5544); m.Set(DuoRam.At + 4, (byte)DuoPhase.Battle); });
+        Busy(m => { m.Set32(DuoRam.At(m), 0x354F5544); m.Set(DuoRam.At(m) + 4, (byte)DuoPhase.Battle); });
         Busy(m => m.Set(0x023FFE0F, (byte)'X')); Busy(m => m.Set(0x023FFE1E, 1));
     }
 

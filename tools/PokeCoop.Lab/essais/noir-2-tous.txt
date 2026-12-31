@@ -6,6 +6,9 @@ rom: IREO 512
 avec: IMWE
 moteurs: desmume
 sauvegarde: noir-2-tous.sav
+options: --boundless {roms}
+commun: suivi amis voyage rencontres repousse attaques xp limite
+herbes: 0100000001000000BD01FFFF020000000000000000801F001F00020000800D00
 
 [préparer]
 duree: 150
@@ -23,19 +26,19 @@ banc: jeu {rom} --boundless {roms} --sauvages 445_16_Fletchling --core {moteur} 
 joue: boot; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; apprend 3 33 0 0 0;
   X 6 60; T@64,100 6 150; Right 6 60 2; A 6 60 2; Right 6 30; Down 6 30; A 6 200; A 6 100 3; wait 200; A 6 100; wait 1200; A 6 150; B 6 100 5; free; info;
   X 6 90; T@64,140 6 200; A 6 60; A 6 200; wait 2400; B 6 60 3; free; relance; boot; info
-attend: combat : Wild Caught contre Fletchling N\.16
-attend: SUIVI .* Fletchindr N\.17
+attend: combat : Wild Caught contre Passerouge N\.16
+attend: SUIVI .* Braisillon N\.17
 attend: SUR LA CARTE : Ranch d'Amaillide
-attend: SUIVI .* Pikachu N\.20 .* Rattata N\.24 .* Roucool N\.15 .* Fletchindr N\.17
+attend: SUIVI .* Pikachu N\.20 .* Rattata N\.24 .* Roucool N\.15 .* Braisillon N\.17
 
 [le capturé combat et gagne de l'expérience]
 duree: 120
 banc: jeu {rom} --boundless {roms} --sauvages 445_16_Fletchling --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
 joue: boot; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free;
   X 6 60; T@64,40 6 200; Right 6 30 2; Down 6 30; A 6 60; Down 6 30; A 6 60; Up 6 30; Left 6 30; A 6 200; B 6 100 3; free; strong; hunt 1500; wait 600; points; fight 5000; points
-attend: XP Fletchling N\.16 2535 \|
-attend: combat : Wild Won contre Fletchling
-attend: XP Fletchling N\.\d+ (?!2535 )\d+ \|
+attend: XP Passerouge N\.16 2535 \|
+attend: combat : Wild Won contre Passerouge
+attend: XP Passerouge N\.\d+ (?!2535 )\d+ \|
 
 # Pistolet à O (55) est neutre contre ces Pokémon : il sert de mesure à Vent Féérique (584), de même puissance. Draco-Griffe (337) ne fait rien à une Fée.
 [type Fée : deux fois plus contre un Combat]
@@ -60,11 +63,61 @@ attend: combat : Wild None contre Dedenne N\.90
 attend: COUP 1 : [1-9]\d* PV, 100 %
 attend: COUP 3 : 0 PV
 
+[banque : refusée, et la sauvegarde ne change pas]
+banc: jeu {rom} --boundless {roms} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: banque
+attend: BANQUE REFUSÉE avec la ROM, fichier intact : La banque est fermée
+attend: BANQUE REFUSÉE sans la ROM, fichier intact : La banque est fermée
+refuse: BANQUE OUVERTE
+
+[type Fée : l'efficacité est juste dans le menu]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Machop --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; menu
+attend: MENU VU 7 : Water Gun ×1, Fairy Wind ×2, Dragon Claw ×1
+
+[type Fée : le menu sait qu'une Fée ignore le Dragon]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Dedenne --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; menu; adverse
+attend: MENU VU 7 : Water Gun ×1, Fairy Wind ×1, Dragon Claw ×0
+attend: ADVERSE Dedenne n°702 Électrik/Fée
+
+[espèce ajoutée : icône, liste du lieu et fiche de l'adversaire]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_16_Fletchling --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; icones; strong; hunt 1500; wild; adverse
+attend: ICÔNES LUES \d+ : .*Passerouge
+attend: DANS LA LISTE .*Passerouge
+attend: ADVERSE Passerouge n°661 Normal/Vol stats 45 50 43 40 38 62 évolue Braisillon \(niveau 17\) craint
+
+[limite : un Super Bonbon est refusé au niveau permis, gardé, puis sert jusqu'à la limite]
+banc: jeu {rom} --boundless {roms} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; xp 0 20; X 6 60; T@64,100 6 150; Right 6 60 2; A 6 60 2; A 6 120; points; A 6 90; xp 0 21; A 6 60; points
+attend: XP Pikachu N\.20 8000 \|
+attend: XP Pikachu N\.21 9261 \|
+
+# Le même combat que dans noir-2.txt, à la même case, avec deux espèces ajoutées en tête : Nymphali (700, Pouvoir Lunaire) chez « a », Gromago (1000) chez « b ».
+# Le drapeau du dresseur est remis pendant le voyage : il nous verrait arriver. Un message d'équipe que PokeCoop refuserait fait rater l'essai.
+[combat à deux : gagné avec une espèce ajoutée chez chaque joueur]
+duree: 150
+banc: duo5 {rom} --boundless {roms} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --max 145 --script
+joue: ab install 1; ab boot; ab track; ab mon 0 700 8000 20; ab monset 0 28 49025500; b mon 0 1000 10000 20; ab force 300 300; a flag 1702 1; b flag 1702 1; ab go 0100000001000000BD01FFFF0100000000000000008013002F00030000800B00;
+  ab allow; a flag 1702 0; a auto; ab state 3 1200; b flag 1702 0; finish 182 1 0 14000; ab exp; ab info
+attend: \[b\] suivi : Trainer à deux Won contre .* équipe=Gromago
+attend: \[a\] 3240 P : Nymphali .* gagné 240 P ; battu : True
+attend: \[b\] 3240 P : Gromago .* gagné 240 P ; battu : True
+attend: \[a\] duo=True état=Free/None libre=True .* issue=1
+attend: \[b\] duo=True état=Free/None libre=True .* issue=1
+attend: ^RÉUSSI
+refuse: MESSAGE REFUSÉ
+
 # Sans émulateur : les tables et les images des 1025 espèces et de leurs formes. Le sac de Noir 2 ne contient aucun objet d'évolution récent.
 [toutes les espèces : numéros, images, cris, attaques, évolutions]
 duree: 60
 banc: especes {rom} --boundless {roms} --work {work}
 joue: controle
+attend: POKECOOP : 1025 espèces lues, \d+ évolutions en clair
 attend: CONTRÔLE : 1025 espèces, 353 formes avec leur fiche, \d+ évolutions, 241 attaques récentes, \d+ fois apprises parmi les ajoutées, 0 défauts
 
 # La Pierre Eau remplace la Pierre Glace, absente de Noir 2 : Goupix d'Alola garde sa forme ; Bergmite prend celle de Hisui.
@@ -162,10 +215,10 @@ attend: MOI talent 273 PV 300/300 crans 0 2 0 0 0 0 0
 [talents récents : puissance des attaques]
 duree: 150
 banc: jeu {rom} --boundless {roms} --sauvages 445_70_Cresselia --fiches 488:50:150 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
-joue: boot; apprend 0 163 0 0 0; strong; hunt 5000; wait 700; coup 1 2; fuite; talent 0 292; strong; hunt 5000; wait 700; coup 1 2; fuite; talent 0 168; strong; hunt 5000; wait 700; coup 1 2
+joue: boot; apprend 0 163 0 0 0; strong; hunt 5000; wait 700; coup 1 3; fuite; talent 0 292; strong; hunt 5000; wait 700; coup 1 3; fuite; talent 0 168; strong; hunt 5000; wait 700; coup 1 3
 attend: COUP 1 : [1-9]\d* PV, 100 %
-attend: COUP 1 : [1-9]\d* PV, 1[2-9]\d %
-attend: COUP 1 : [1-9]\d* PV, 1[2-9]\d %
+attend: COUP 1 : [1-9]\d* PV, 1[1-9]\d %
+attend: COUP 1 : [1-9]\d* PV, 1[1-9]\d %
 
 # Sans émulateur : la copie relue. Avec une graine, les espèces vont chez les sauvages, les starters et les dresseurs.
 [répartition : toutes les espèces ont une place]

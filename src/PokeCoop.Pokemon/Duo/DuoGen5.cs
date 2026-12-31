@@ -9,7 +9,7 @@ namespace PokeCoop.Pokemon.Duo;
 /// </summary>
 public sealed class DuoGen5(string id, DuoRam.Edition game) : IDuoGame
 {
-    const int Head = DuoRam.HeadSize, Mon = MonCodec.Gen5Size, Party = 8 + 6 * Mon + 4, MaxOrder = 3000; const int Species = 649, Move = 559;
+    const int Head = DuoRam.HeadSize, Mon = MonCodec.Gen5Size, Party = 8 + 6 * Mon + 4, MaxOrder = 3000;
     /// <summary>Ce que transporte la liaison du combat : numéros du jeu, à partir de 0.</summary>
     enum Net : byte { Hello, Seed, Team, Ready, FoeTeam, Card, Foe, Order, Choice }
     public string Id => id;
@@ -77,7 +77,7 @@ public sealed class DuoGen5(string id, DuoRam.Edition game) : IDuoGame
     static bool Whole(ReadOnlySpan<byte> raw, DuoRam.Edition game)
     {
         Span<byte> m = stackalloc byte[Mon]; raw.CopyTo(m); if (!MonCodec.TryDecodeDs(m)) return false;
-        for (int i = 0; i < 4; i++) if (R2(m, 0x28 + i * 2) > Move) return false;
-        return R2(m, 8) is > 0 and <= Species && R2(m, 0x0A) <= game.Items && R2(m, 0x28) != 0 && (R4(m, 0x38) >> 30 & 1) == 0 && m[0x40] >> 3 < 28 && m[0x8C] is > 0 and <= 100 && R2(m, 0x90) is > 0 and <= 999 && R2(m, 0x8E) <= R2(m, 0x90);
+        for (int i = 0; i < 4; i++) if (!game.Move(R2(m, 0x28 + i * 2))) return false;
+        return game.Exists(R2(m, 8), m[0x40] >> 3) && R2(m, 0x0A) <= game.Items && R2(m, 0x28) != 0 && (R4(m, 0x38) >> 30 & 1) == 0 && m[0x8C] is > 0 and <= 100 && R2(m, 0x90) is > 0 and <= 999 && R2(m, 0x8E) <= R2(m, 0x90);
     }
 }

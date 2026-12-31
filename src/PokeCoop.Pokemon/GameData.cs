@@ -81,10 +81,12 @@ static class GameData
         return t.GetFormEntry(dex, 0).Gender;
     }
 
+    /// <summary>Dans les jeux officiels, Meltan n'évolue que sur téléphone : PKHeX ne relie pas les deux.</summary>
+    const ushort Melmetal = 809;
     /// <summary>Premier membre de la lignée d'évolution : deux Pokémon de même racine sont des doublons.</summary>
     public static ushort LineRoot(ushort dex)
     {
-        if (dex == 0) return 0;
+        if (dex == 0) return 0; if (dex == Melmetal) return Melmetal - 1;
         foreach (var ctx in new[] { EntityContext.Gen9, EntityContext.Gen8, EntityContext.Gen8a, EntityContext.Gen7, EntityContext.Gen4 })
         {
             try { var (s, _) = EvolutionTree.GetEvolutionTree(ctx).GetBaseSpeciesForm(dex, 0); if (s != 0 && s != dex) return s; }

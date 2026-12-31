@@ -150,6 +150,19 @@ internal static class EspecesLab
             using var first2 = new RomImage(Path.GetFullPath(pos[0])); var seen = RomImage.Narc(first2.NdsFile(Noir2Placement.Areas, 1 << 28)!); var again = seen.Select(x => x.ToArray()).ToList(); Noir2Placement.WriteAreas([.. RomImage.Narc(first2.NdsFile(Noir2Placement.Encounters)!).Select(x => x.ToArray())], again);
             int wrong = Enumerable.Range(0, seen.Count).Count(i => !seen[i].AsSpan().SequenceEqual(again[i])); if (wrong > 0) Fault($"zones du Pokédex : {wrong} fiches de Noir 2 ne se retrouvent pas, la première est {Enumerable.Range(0, seen.Count).First(i => !seen[i].AsSpan().SequenceEqual(again[i]))}");
         }
+        // ---- Ce que PokeCoop en lit ------------------------------------------------------------------
+        if (Noir2Numeros.Of(path) is not { } numbers || Noir2Regles.Read(rom, numbers, "IREO") is not { } rules) Fault("PokeCoop ne reconnaît pas la copie, ou ses types");
+        else
+        {
+            int next = 0, forms = 0; foreach (int i in species)
+            {
+                if (numbers.Dex(i) != dex[i] || numbers.Id(dex[i]) != i || numbers.Forms(i) != Forms(i) || numbers.Icon(dex[i]).File >= icons.Count) Fault($"{names[i]} : numéro, formes ou icône mal lus par PokeCoop");
+                if (rules.Next((ushort)dex[i]) is not { } to) Fault($"{names[i]} : évolutions mal lues par PokeCoop"); else { next += to.Count; foreach (var e in to) if (e.How == "") Fault($"{names[i]} : condition d'évolution sans texte"); }
+                if (rules.Stats((ushort)dex[i]) == null) if (Forms(i) > 1) forms++; else Gap("stats tues dans la fiche de l'adversaire", names[i]);
+            }
+            Console.WriteLine($"POKECOOP : {species.Length} espèces lues, {next} évolutions en clair, {forms} fiches sans stats à cause de leurs formes");
+        }
+
         foreach (var (kind, l) in gaps) Console.WriteLine($"ÉCART {kind} : {l.Count}{(o.ContainsKey("detail") ? "\n   " + string.Join("\n   ", l) : "")}");
         foreach (var f in faults.Take(60)) Console.WriteLine("DÉFAUT " + f);
         Console.WriteLine($"CONTRÔLE : {species.Length} espèces, {mons.Count - species.Length} formes avec leur fiche, {made.Sum(x => x.Value.Count)} évolutions, {recent} attaques récentes, {learners} fois apprises parmi les ajoutées, {faults.Count} défauts"); return faults.Count > 0 ? 1 : 0;

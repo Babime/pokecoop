@@ -31,7 +31,8 @@ sealed record ActiveSheet(int Stride, int Types, int Hp, int Max, int Pid)
 }
 
 /// <summary>Terrain d'un combat DS. Rien n'est à une adresse fixe : la recherche profite du parcours de la mémoire du suivi, et s'arrête dès que tout est trouvé.</summary>
-sealed class DsActive(IGameMemory m, int gen)
+/// <param name="modern">Noir 2 agrandi : dix-huit types et plus d'espèces.</param>
+sealed class DsActive(IGameMemory m, int gen, bool modern = false)
 {
     const int Order = 0x1C; // génération 5 : par camp, six fiches dans l'ordre actuel de l'équipe, puis leur nombre
     static readonly int MonSize = MonCodec.Gen5Size;
@@ -69,9 +70,9 @@ sealed class DsActive(IGameMemory m, int gen)
     }
     void FindChart(ReadOnlySpan<byte> b, uint start)
     {
-        var first = gen == 4 ? TypeChart.ListStart : TypeChart.Square.AsSpan(0, TypeChart.Count);
+        var square = modern ? TypeChart.ModernSquare : TypeChart.Square; var first = gen == 4 ? TypeChart.ListStart : square.AsSpan(0, modern ? TypeChart.ModernCount : TypeChart.Count);
         for (int at = 0; b[at..].IndexOf(first) is >= 0 and var k; at += k + 1)
-            if (m.Bytes(start + (uint)(at + k), gen == 4 ? TypeChart.ListSize : TypeChart.Square.Length) is { } t && (gen == 4 ? TypeChart.IsList(t) : t.AsSpan().SequenceEqual(TypeChart.Square))) { _chart = true; return; }
+            if (m.Bytes(start + (uint)(at + k), gen == 4 ? TypeChart.ListSize : square.Length) is { } t && (gen == 4 ? TypeChart.IsList(t) : t.AsSpan().SequenceEqual(square))) { _chart = true; return; }
     }
     bool Fits(uint sheet, PartyMon p) => InRam(sheet) && m.Bytes(sheet, 0xC0) is { } b && ActiveSheet.Gen4.Is(b, p);
 
@@ -79,7 +80,7 @@ sealed class DsActive(IGameMemory m, int gen)
     bool IsSheet(uint s, IReadOnlyList<uint> teams)
     {
         if (!InRam(s) || m.Bytes(s, 0x1C) is not { } b) return false; uint mon = BitConverter.ToUInt32(b, 0);
-        return teams.Any(t => mon >= t + 8 && mon < t + 8 + 6 * MonSize && (mon - t - 8) % MonSize == 0) && BitConverter.ToUInt16(b, 0xC) is > 0 and < 900
+        return teams.Any(t => mon >= t + 8 && mon < t + 8 + 6 * MonSize && (mon - t - 8) % MonSize == 0) && BitConverter.ToUInt16(b, 0xC) is > 0 and var species && species < (modern ? 1547 : 900)
             && BitConverter.ToUInt16(b, 0xE) is > 0 and <= 999 and var max && BitConverter.ToUInt16(b, 0x10) <= max && b[0x18] is > 0 and <= 100;
     }
     int Side(uint a, IReadOnlyList<uint> teams)

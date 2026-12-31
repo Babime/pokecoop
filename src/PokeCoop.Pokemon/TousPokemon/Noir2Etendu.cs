@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using PokeCoop.Core.Roms;
 namespace PokeCoop.Pokemon.TousPokemon;
 
 /// <summary>
@@ -41,6 +42,8 @@ public static class Noir2Etendu
         (36, 0x0218251C, 0x02182580), (36, 0x021C8C98, 0x021C91A0),                                    // clairières cachées
         (36, 0x021AC77C, 0x021AC900), (36, 0x021D0900, 0x021D0940), (36, 0x021D5100, 0x021D5200),      // boutiques
         (36, 0x021C98A8, 0x021C9900),                                                                  // tournois
+        (167, 0x021A8E68, 0x021A8F30), (167, 0x021AEE0C, 0x021AF0CC), (167, 0x021AF68A, 0x021AF68E),   // expérience donnée à toute l'équipe et à la capture : PokeCoop a son propre partage
+        (165, 0x021A2526, 0x021A252A),                                                                 // limite de niveau des Super Bonbons, PokeCoop a la sienne
         (186, 0x021AB000, 0x021AC400),                                                                 // badges de Johto
     ];
     /// <summary>Overlays gardés entiers : tournois, Tour Noire, plan, introduction, palmarès, enregistrements de combat.</summary>
@@ -231,7 +234,7 @@ public static class Noir2Etendu
             W32(head, 0x20, (uint)Put(main, pad)); W32(head, 0x2C, (uint)main.Length);
             if (at > 0x20000000) throw new InvalidDataException("La copie dépasse la taille d'une cartouche DS.");
             // 0x90 et 0x92 : fin de la partie lisible, par tranches de 512 Ko. Au-delà, la console ne donne plus rien et le jeu reste noir.
-            W32(head, 0x80, (uint)at); int end = (int)(at + 0x7FFFF >> 19); W16(head, 0x90, end); W16(head, 0x92, end); W16(head, 0x15E, Crc16(head.AsSpan(0, 0x15E)));
+            W32(head, 0x80, (uint)at); Noir2Copie.Mark.CopyTo(head.AsSpan(Noir2Copie.MarkAt)); int end = (int)(at + 0x7FFFF >> 19); W16(head, 0x90, end); W16(head, 0x92, end); W16(head, 0x15E, Crc16(head.AsSpan(0, 0x15E)));
             f.Position = 0; f.Write(head);
         }
 

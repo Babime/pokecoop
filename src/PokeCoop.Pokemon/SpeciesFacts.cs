@@ -37,12 +37,13 @@ sealed class SpeciesFacts(int gen, bool alt)
     /// <summary>PV, Attaque, Défense, Attaque Spéciale, Défense Spéciale, Vitesse. Null si le jeu les a changées.</summary>
     public int[]? Stats(ushort dex) => _stats.Contains(dex) ? Of(_table.GetFormEntry(dex, 0)) : null;
     /// <summary>Vide : n'évolue pas. Null : inconnu ou changé.</summary>
-    public IReadOnlyList<FoeEvolution>? Evolutions(ushort dex) => _evolutions.Contains(dex) ? [.. Known(dex).Select(e => new FoeEvolution(GameData.Species(e.Species), How(e)))] : null;
+    public IReadOnlyList<FoeEvolution>? Evolutions(ushort dex) => _evolutions.Contains(dex) ? [.. Known(dex).Select(e => new FoeEvolution(GameData.Species(e.Species), How((int)e.Method, e.Argument, _context)))] : null;
 
-    string How(EvolutionMethod e)
+    /// <summary>Condition d'une évolution, en clair. Numéros de la génération 5.</summary>
+    internal static string How(int method, int n, EntityContext context)
     {
-        int n = e.Argument; string Item() => GameData.Item(_context, n) is { Length: > 0 } i ? i : "un objet";
-        return (int)e.Method switch
+        string Item() => GameData.Item(context, n) is { Length: > 0 } i ? i : "un objet";
+        return method switch
         {
             1 => "bonheur", 2 => "bonheur, le jour", 3 => "bonheur, la nuit", 4 or 14 => $"niveau {n}", 5 => "échange", 6 => $"échange, avec {Item()}", 7 => "échange particulier", 8 => Item(),
             9 => $"niveau {n}, Attaque > Défense", 10 => $"niveau {n}, Attaque = Défense", 11 => $"niveau {n}, Attaque < Défense", 12 or 13 => $"niveau {n}, au hasard", 15 => $"niveau {n}, place libre", 16 => "beauté",

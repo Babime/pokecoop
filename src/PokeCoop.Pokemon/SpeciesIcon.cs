@@ -43,12 +43,14 @@ public static class SpeciesIcon
         var palette = files[0].AsSpan();
         if (palette.Length < 136 || !palette[..4].SequenceEqual("RLCN"u8) || !palette.Slice(16, 4).SequenceEqual("TTLP"u8)) return null;
 
+        var numbers = TousPokemon.Noir2Numeros.Of(romPath);
         return dex =>
         {
-            if (dex is 0 or > 649 || dex >= paletteIds.Length) return null;
-            int bank = paletteIds[dex] & 15;
-            if (bank >= 3) return null;
-            var icon = files[first + 2 * dex].AsSpan();
+            if (numbers != null ? numbers.Id(dex) == 0 : dex is 0 or > 649) return null;
+            var (file, palette) = numbers?.Icon(dex) ?? (first + 2 * dex, null);
+            int bank = palette ?? paletteIds[dex] & 15;
+            if (bank >= 3 || file >= files.Count) return null;
+            var icon = files[file].AsSpan();
             if (icon.Length < 560 || !icon[..4].SequenceEqual("RGCN"u8) || !icon.Slice(16, 4).SequenceEqual("RAHC"u8)) return null;
             return Decode(icon.Slice(48, 512), files[0].AsSpan().Slice(40 + bank * 32, 32));
         };
