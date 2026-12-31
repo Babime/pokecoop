@@ -6,6 +6,14 @@ PokeCoop : application Windows (.NET 8, WPF). Le [README](README.md) décrit le 
 
 Ne change pas `<Version>`, ne lance pas `tools\livrer.ps1 -Publier` et ne crée ni tag ni release, sauf si l'utilisateur demande de sortir une version. Une version publiée est aussitôt proposée à tous les joueurs.
 
+## Vérifier un changement
+
+- `dotnet test PokeCoop.sln` : les tests sans jeu. GitHub les relance sur chaque pull request ; ne fusionne pas s'ils sont rouges.
+- `powershell -ExecutionPolicy Bypass -File tools\essayer-jeux.ps1` : les essais dans les vrais jeux (environ 2 minutes, `-Jeu` ou `-Essai` pour n'en faire qu'une partie). Lance-le quand un changement touche au jeu en marche, et lis seulement son résumé : ne refais pas ces essais à la main avec des captures.
+- Pas de doublon : ce que le script vérifie déjà ne se reteste pas à la main. Pendant le travail, lance seulement `-Jeu` ou `-Essai` ; le script entier une fois, à la fin. Les essais à la main servent à découvrir ce qui n'a pas encore d'essai (adresses, valeurs attendues d'un nouveau jeu) ; dès qu'une fonction marche, écris son essai et passe par le script.
+- Une fonction ou un jeu en plus : ajoute ses essais dans `tools/PokeCoop.Lab/essais` (un fichier par jeu, format expliqué en tête de `EssaisLab.cs`). Vérifie une première fois à la main que les valeurs attendues sont justes, puis que l'essai échoue quand la fonction est cassée. Le hasard des jeux DS et de Radical Red suit l'horloge : n'attends pas une espèce ou une XP précise.
+- Les ROM, les sauvegardes et `sauvegardes-essais` ne vont jamais sur GitHub.
+
 ## « Sors une version » (ou « publie », « fais une release », « mets à jour pour tout le monde »)
 
 Cette demande vaut accord pour toute la procédure, fusion dans `master` comprise. Va jusqu'au bout sans redemander chaque étape.
@@ -13,13 +21,14 @@ Cette demande vaut accord pour toute la procédure, fusion dans `master` compris
 1. **Contenu.** Regarde `git status` et ce qui a changé depuis le dernier tag `v*`. La version contient le travail de cette conversation et ce qui est déjà dans `master`. D'autres chats peuvent travailler dans le même dossier : si des changements non enregistrés ne viennent pas de toi, demande avant de les inclure. Ne les efface pas et ne les mets pas de côté.
 2. **Numéro.** Dans `Directory.Build.props`, augmente `<Version>` à partir de la dernière version publiée : `0.2.0` → `0.3.0` s'il y a une nouveauté, `0.2.0` → `0.2.1` s'il n'y a que des corrections. Un numéro donné par l'utilisateur passe avant.
 3. **Nouveautés.** Écris `docs/versions/<version>.md` sur le modèle des précédents : une ligne `- ` par nouveauté, en français, pour les joueurs et sans jargon. PokeCoop affiche ce texte et le coupe à 1500 caractères.
-4. **Fusion.** Enregistre le tout sur une branche, ouvre une pull request et fusionne-la dans `master`.
-5. **Publication.** Depuis `master` à jour (`HEAD` identique à `origin/master`) et sans fichier non enregistré :
+4. **Essais dans les jeux.** `tools\essayer-jeux.ps1` doit finir sans « RATÉ ». Sinon, corrige avant de publier. Signale à l'utilisateur les essais « NON FAIT ».
+5. **Fusion.** Enregistre le tout sur une branche, ouvre une pull request et fusionne-la dans `master`.
+6. **Publication.** Depuis `master` à jour (`HEAD` identique à `origin/master`) et sans fichier non enregistré :
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\livrer.ps1 -Publier
    ```
    Le script teste, fabrique l'installeur et met en ligne. C'est long : prévois un délai large. Depuis un autre worktree, copie d'abord le dossier `moteurs` du dossier principal, sinon le script télécharge des moteurs plus récents que ceux qui ont été essayés.
-6. **Vérification.** `gh release view v<version>` doit montrer une release publiée (ni brouillon ni préversion) avec `releases.win.json`, un `.nupkg`, `PokeCoopApp-win-Setup.exe` et `PokeCoopApp-win-Portable.zip`. Donne ensuite le lien et le résumé des nouveautés.
+7. **Vérification.** `gh release view v<version>` doit montrer une release publiée (ni brouillon ni préversion) avec `releases.win.json`, un `.nupkg`, `PokeCoopApp-win-Setup.exe` et `PokeCoopApp-win-Portable.zip`. Donne ensuite le lien et le résumé des nouveautés.
 
 À ne jamais faire :
 

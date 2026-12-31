@@ -1,0 +1,9 @@
+# Pas encore de fonctions propres à ce jeu dans PokeCoop : on vérifie seulement qu'il se lance.
+titre: Emerald Imperium
+rom: BPEE 32
+
+[lancement depuis PokeCoop]
+moteurs:
+banc: ui {work}
+joue: name:Essai;folder:{roms};game:Pokémon Emerald Imperium;click:Jouer;ingame;image:32
+attend: ^IMAGE Pokémon Emerald Imperium : \d+ couleurs

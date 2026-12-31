@@ -26,7 +26,7 @@ static class Program
     [STAThread]
     static int Main(string[] a)
     {
-        Directory.CreateDirectory(a[0]); int code = 0;
+        Directory.CreateDirectory(a[0]); int code = 0; if (Console.IsOutputRedirected) Console.OutputEncoding = System.Text.Encoding.UTF8;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.Resources.MergedDictionaries.Add(new() { Source = new("pack://application:,,,/PokeCoop;component/Theme.xaml") });
         app.DispatcherUnhandledException += (_, e) => { Console.WriteLine("ERREUR " + e.Exception); code = 1; e.Handled = true; };
         string? clip = null; AppState.Copy = t => clip = t; AppState.Paste = () => clip; AppState.OpenPage = u => Console.WriteLine("PAGE " + u); AppState.Load(); Dialogs.Folder = (_, _) => Environment.GetEnvironmentVariable("UILAB_FOLDER"); CoopSession.FallbackAvatars = PixelArt.Avatar; if (Environment.GetEnvironmentVariable("UILAB_WELCOME") != "1") AppState.Settings.Welcomed = true; AppState.Settings.MenuSounds = false;
@@ -83,7 +83,7 @@ static class Program
             case "upr": if (!PlaySession.Randomizer.IsInstalled) PlaySession.Randomizer.InstallFromZip(v); break;
             case "answer": _ = Task.Run(async () => { for (int z = 0; z < 100; z++) { await Task.Delay(200); if (await W.Dispatcher.InvokeAsync(() => { try { Click(v); return true; } catch { return false; } })) return; } }); break;
             case "page": W.Open(v); break;
-            case "game": W.Go(new GamePage(AppState.Library.First(g => g.Title.Contains(v, StringComparison.OrdinalIgnoreCase)))); break;
+            case "game": W.Go(new GamePage(AppState.Library.FirstOrDefault(g => g.Title.Equals(v, StringComparison.OrdinalIgnoreCase)) ?? AppState.Library.First(g => g.Title.Contains(v, StringComparison.OrdinalIgnoreCase)))); break;
             case "size": var d = v.Split('x'); W.Width = int.Parse(d[0]); W.Height = int.Parse(d[1]); break;
             case "wait": await Task.Delay(int.Parse(v)); break;
             case "menu": W.Play!.ToggleMenu(); break;
@@ -123,6 +123,13 @@ static class Program
             case "say": W.Play!.Session.Coop.Say(v); break;
             case "emote": W.Play!.Session.Coop.Emote(int.Parse(v)); break;
             case "info": var q = W.Play!.Session; Console.WriteLine($"[{AppState.Settings.PlayerName}] fps {q.Host.MeasuredFps:0.0} ping {q.Room?.LatencyMs} joueurs {q.Room?.Members.Count} câble {q.CableNote} statut {q.Coop.Shared?.Status} resync {q.Coop.Shared?.Resyncs} rom {q.Game.Sha1[..8]} crc {(q.Coop.Snapshot?.Position is { } ps ? $"{ps.X},{ps.Y}" : "")} suivi {q.Coop.Snapshot}"); break;
+            case "image": // le jeu dessine vraiment : au moins v couleurs à la fois, sinon « ÉCRAN VIDE »
+                {
+                    var im = W.Play!.Session.Host; im.Speed = 4; long ver = 0; int[] px = []; int best = 0;
+                    for (int z = 0; z < 200 && best < int.Parse(v); z++) { await Task.Delay(100); if (im.TryCopyFrame(ref ver, ref px, out var iw, out var ih2)) best = Math.Max(best, px.Take(iw * ih2).Distinct().Count()); }
+                    im.Speed = 1; Console.WriteLine($"{(best >= int.Parse(v) ? "IMAGE" : "ÉCRAN VIDE")} {W.Play.Session.Game.Title} : {best} couleurs"); break;
+                }
+            case "track": for (int z = 0; z < 50 && W.Play!.Session.Coop.Snapshot?.Party.Count is null or 0; z++) await Task.Delay(100); Console.WriteLine(W.Play!.Session.Coop.Snapshot is { } sn ? $"SUIVI {sn.GameName} {sn.Support} badges={sn.Badges} lieu={sn.Position?.ZoneName} : {string.Join(", ", sn.Party.Select(m => $"{m.SpeciesName} N.{m.Level}"))}" : "PAS DE SUIVI"); break;
             case "keys": foreach (var st in v.Split(',')) { var x = st.Split('*'); int n = x.Length > 1 ? int.Parse(x[1]) : 1; for (int r = 0; r < n; r++) { var b = Enum.Parse<PokeCoop.Core.Emulation.PadButtons>(x[0]); W.Play!.Session.Host.Input = () => new(b); await Task.Delay(120); W.Play!.Session.Host.Input = () => default; await Task.Delay(400); } } break;
             case "start": // A jusqu'à être sur la carte
                 var h = W.Play!.Session.Host; h.Speed = 4; if (W.Play!.Session.Coop.Shared is { } sg) sg.RequestedSpeed = 4; for (int z = 0; z < 90 && W.Play!.Session.Coop.Snapshot?.InOverworld != true; z++) { h.Input = () => new(PokeCoop.Core.Emulation.PadButtons.A); await Task.Delay(60); h.Input = () => default; await Task.Delay(240); }

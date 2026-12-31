@@ -1,0 +1,11 @@
+# Platine en anglais : PokeCoop suit l'équipe et le lieu, sans fonctions en plus. La sauvegarde est une copie de la tienne.
+titre: Platine
+rom: CPUE 128
+moteurs:
+sauvegarde: platine.dsv
+banc: ui {work}
+
+[lancement et suivi depuis PokeCoop]
+joue: name:Essai;folder:{roms};sav:Pokémon Platine|{sauvegardes}/platine.dsv;game:Pokémon Platine;click:Jouer;ingame;image:32;speed:4;keys:A*12,B*12;wait:1500;track;shot:jeu
+attend: ^IMAGE Pokémon Platine : \d+ couleurs
+attend: ^SUIVI Pokémon Platine .* lieu=\S.* : \S.* N\.\d+

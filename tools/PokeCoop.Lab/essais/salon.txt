@@ -1,0 +1,17 @@
+# Le salon, dans deux vraies applications reliées par un relais local : rien ne passe par Internet.
+# Lou invite et part sur la Route 101. Sacha rejoint, propose de se retrouver ; Lou répond « Je suis prêt » et arrive sur la Route 102.
+titre: Salon à deux (Émeraude)
+rom: BPEF 16
+moteurs:
+sauvegarde: emeraude.sav
+banc: ui {work}
+
+[inviter, rejoindre, se retrouver]
+joue: serve:45871|15;name:Lou;relay:ws://127.0.0.1:45871/ws;folder:{roms};sav:Pokémon Émeraude|{sauvegardes}/emeraude.sav;host:Pokémon Émeraude;ingame;invite:{work}/code;start;
+  warp:0 16 8 14;wait:2500;track;touch:{work}/pret;answer:Je suis prêt;waitfile:{work}/fini;track;info
+joue: name:Sacha;folder:{roms};sav:Pokémon Émeraude|{sauvegardes}/emeraude.sav;waitfile:{work}/code;wait:300;join:{work}/code;ingame;start;waitfile:{work}/pret;wait:500;rally:;wait:7000;track;info;touch:{work}/fini
+attend: ^SUIVI Pokémon Émeraude Full badges=2 lieu=Route 101 : Raichu
+attend: ^SUIVI Pokémon Émeraude Full badges=2 lieu=Route 102 : Raichu
+attend: ^\[Lou\] .* joueurs 2 câble Câble branché
+attend: ^SUIVI Pokémon Émeraude Full badges=2 lieu=Route 102 : Raichu
+attend: ^\[Sacha\] .* joueurs 2 câble Câble branché

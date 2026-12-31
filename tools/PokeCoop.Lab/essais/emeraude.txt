@@ -1,0 +1,51 @@
+# Émeraude en français. La partie de départ est fabriquée une fois, depuis « nouvelle partie » : Route 102, 2 badges, quatre Pokémon.
+titre: Émeraude
+rom: BPEF 16
+moteurs: mgba gpsp
+sauvegarde: emeraude.sav
+banc: terrain {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+
+[préparer]
+moteurs: gpsp
+banc: terrain {rom} --core gpsp --work {work} --cores {moteurs} --script
+joue: wait 400; A 4 26 210; mash B 1500; mon 0 26 24 85 33 45 98; mon 1 20 30 33; mon 2 25 15 33; mon 3 20 20 33; badges 2;
+  warp 2 2 7 5; wait 400; mash B 600; go 0 17 20 10; until Arrived; wait 60; Start 4 40; Up 4 20 3; A 4 60 6; wait 300; B 4 30 4; sram depart; info
+attend: badges=2 argent=3000 lieu=Route 102
+
+[suivi]
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; info; party
+attend: Pokémon Émeraude Full True AAAAAAA badges=2 argent=3000 lieu=Route 102 champ=True libre=True
+attend: Raichu N\.24 58/58 exp 13824 .*\| Rattatac N\.30 .*\| Pikachu N\.15 40/40 exp 3375
+
+[Rassemblement et Unstuck]
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; here; go 0 16 8 14; until Arrived; wait 60; info; mash B 900; back; until Arrived; wait 60; info; mash B 900; home; until Arrived; wait 60; info
+attend: atteint : Arrived
+attend: lieu=Route 101
+attend: atteint : Arrived
+attend: lieu=Route 102
+attend: atteint : Arrived
+attend: lieu=Rosyères
+
+# Le niveau 24 est à la limite et le 30 au-dessus : rien pour eux, la moitié (29) pour les autres.
+[combat de dresseur, MultiXP 50 %, limite 24]
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; xp 50 24; party; trainer 318; wait 400; fight 12000; party
+attend: Trainer Won
+attend: Raichu N\.24 .* exp 13824 .*\| Rattatac N\.30 .* exp 27000 .*\| Pikachu N\.15 .* exp 3404 .*\| Rattatac N\.20 .* exp 8029
+
+[efficacité des attaques]
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; trainer 318; menu
+attend: menu=True \w+.* ×
+
+[sans Repousse, des Pokémon arrivent]
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; state r; load r; wait 1; hunt 1200; load r; wait 37; hunt 1200; load r; wait 74; hunt 1200; load r; wait 111; hunt 1200; load r; wait 148; hunt 1200; load r; wait 185; hunt 1200
+compte: >=3 combat=True
+
+[avec Repousse, aucun plus faible n'arrive]
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; repel 1; state r; load r; repel 1; wait 1; hunt 1200; load r; repel 1; wait 37; hunt 1200; load r; repel 1; wait 74; hunt 1200; load r; repel 1; wait 111; hunt 1200; load r; repel 1; wait 148; hunt 1200; load r; repel 1; wait 185; hunt 1200
+compte: 6 combat=False après
+
+[lancement depuis PokeCoop]
+moteurs:
+banc: ui {work}
+joue: name:Essai;folder:{roms};game:Pokémon Émeraude;click:Jouer;ingame;image:32
+attend: ^IMAGE Pokémon Émeraude : \d+ couleurs

@@ -44,7 +44,7 @@ public static class RadicalRedLab
         var tracker = GameTrackers.Create(c, rom);
         TrackerSnapshot? s = null;
         BattleResult? last = null;
-        bool repel = false;
+        var repel = new PermanentRepel(game);
         int share = 0, cap = 0;
         var xp = game.Experience(c.Prepared);
         var travel = game.Travel(rom)!;
@@ -54,7 +54,7 @@ public static class RadicalRedLab
         void Step(PadButtons k = PadButtons.None)
         {
             xp?.Apply(c, share, cap);
-            game.SyncRepel(c, repel);
+            repel.Sync(c);
             c.Run(new(k));
             s = tracker.Update(c.FrameCount);
             if (s.Battle?.Result == last) return;
@@ -107,6 +107,9 @@ public static class RadicalRedLab
                 case "hunt":
                     for (int i = 0; i < N(1, 2000) && s?.Battle == null; i++) Step(i / 42 % 2 == 0 ? PadButtons.Left : PadButtons.Right);
                     break;
+                case "menu": // A de temps en temps, jusqu'à voir le menu d'attaque
+                    for (int i = 0; i < 2400 && game.Moves.Read(c.Frame, c.Width, c.Height, 4) == 0; i++) Step(i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None);
+                    break;
                 case "here":
                     spot = travel.Here(c, out var why);
                     Console.WriteLine($"ici={Convert.ToHexString(spot ?? [])} {why} libre={travel.Ready(c)} maison={travel.HasHome(c)} phase={travel.Phase(c)}");
@@ -143,10 +146,10 @@ public static class RadicalRedLab
                         }
                     break;
                 case "xp": share = N(1); cap = N(2); break;
-                case "repel": repel = N(1) != 0; break;
+                case "repel": repel.Enabled = N(1) != 0; break;
                 case "wait": Keys(PadButtons.None, N(1)); break;
                 case "shot": File.WriteAllBytes(FileName(".png"), Png.Encode(c.Frame, c.Width, c.Height)); break;
-                case "state": File.WriteAllBytes(FileName(".st"), game.CleanSaveState(c, repel)!); break;
+                case "state": File.WriteAllBytes(FileName(".st"), repel.CleanSaveState(c)!); break;
                 case "load": if (!c.LoadState(File.ReadAllBytes(FileName(".st")))) throw new InvalidDataException(); break;
                 case "poke": c.Write(Convert.ToUInt32(w[1], 16), Convert.FromHexString(w[2])); break;
                 case "peek": Console.WriteLine($"{w[1]} {Convert.ToHexString(c.Bytes(Convert.ToUInt32(w[1], 16), N(2, 4))!)}"); break;

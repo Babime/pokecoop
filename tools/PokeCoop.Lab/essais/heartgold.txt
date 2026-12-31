@@ -1,0 +1,9 @@
+# Pas encore de fonctions propres à ce jeu dans PokeCoop : on vérifie seulement qu'il se lance.
+titre: HeartGold
+rom: IPKF 128
+
+[lancement depuis PokeCoop]
+moteurs:
+banc: ui {work}
+joue: name:Essai;folder:{roms};game:Pokémon Or HeartGold;click:Jouer;ingame;image:32
+attend: ^IMAGE Pokémon Or HeartGold : \d+ couleurs
