@@ -101,6 +101,19 @@ internal static class KantoLab
                 case "badges": kit.Badges(Number(1)); break;
                 case "item": kit.Item(Number(1), Number(2), Number(3)); break;
                 case "bag": Console.WriteLine($"{core.FrameCount} sac {kit.Bag()}"); break;
+                case "encounters":
+                    var position = snapshot.Position ?? throw new InvalidOperationException("Carte indisponible.");
+                    var encounters = WildZones.Read(path, rom.GameCode, position.ZoneName, options.ContainsKey("--mixed"), $"route:{position.ZoneId}");
+                    if (encounters is not { Exact: true }) throw new InvalidDataException("Rencontres exactes indisponibles.");
+                    var icons = support.Icons(core, path);
+                    foreach (var group in encounters.Groups)
+                    {
+                        Console.WriteLine($"{group.Method} : {string.Join(", ", group.Mons.Select(m => $"{m.Species} N.{m.MinLevel}-{m.MaxLevel} {m.Rate}%"))}");
+                        foreach (var mon in group.Mons)
+                            if (icons(mon.Dex) is not { Width: 32, Height: 32 } icon || !icon.Pixels.Any(pixel => pixel != 0))
+                                throw new InvalidDataException($"Icône illisible : {mon.Dex}");
+                    }
+                    break;
                 case "trainer": kit.Fight(Number(1)); break;
                 case "wild": kit.Wild(Number(1), Number(2)); break;
                 case "set": kit.SetBattleStyle(); break;

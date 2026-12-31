@@ -85,14 +85,17 @@ public static class WildZones
         using var rom = new RomImage(romPath); return rom.Length == EmeraldRom.Size && EmeraldRom.Of(rom.At(0, EmeraldRom.Size)) is { } e && EmeraldRom.Offered(e) ? Emerald(rom, e, zone) : null;
     }
     /// <summary>gWildMonHeaders : groupe et numéro de la carte, puis les pointeurs ; 255 termine. Le lieu est à +20 dans l'en-tête de la carte.</summary>
-    static WildZone? Emerald(RomImage rom, EmeraldRom.Edition e, int zone)
+    static WildZone? Emerald(RomImage rom, EmeraldRom.Edition e, int zone) =>
+        ReadGen3(rom, e.Wild, 0x08000000u + (uint)e.Groups, zone, true);
+
+    internal static WildZone? ReadGen3(RomImage rom, int wild, uint groups, int zone, bool emerald = false)
     {
         var maps = new List<int>(); var seen = new HashSet<int>();
-        for (int i = 0; i < 1024 && rom.At(e.Wild + i * 20, 20) is { IsEmpty: false } h && h[0] != 255; i++)
+        for (int i = 0; i < 1024 && rom.At(wild + i * 20, 20) is { IsEmpty: false } h && h[0] != 255; i++)
         {
-            uint map = rom.Gba32(rom.Gba32((uint)(0x08000000 + e.Groups + h[0] * 4)) + h[1] * 4u);
+            uint map = rom.Gba32(rom.Gba32(groups + h[0] * 4u) + h[1] * 4u);
             // La Grotte Métamorphe a neuf fiches ; sans un ancien cadeau de Nintendo, le jeu n'utilise que la première.
-            if (seen.Add(h[0] << 8 | h[1]) && rom.Gba(map, 28) is { IsEmpty: false } m && m[20] == zone) maps.Add(e.Wild + i * 20);
+            if (seen.Add(h[0] << 8 | h[1]) && rom.Gba(map, 28) is { IsEmpty: false } m && m[20] == zone) maps.Add(wild + i * 20);
         }
         return Wrap(Methods3.Select(m =>
         {
@@ -110,13 +113,13 @@ public static class WildZones
                 lists.Add((at, -1, l));
             }
             return Merge(m.Name, lists);
-        }).Append(new("Pêche, sur six cases tirées au sort", Feebas(rom, e, maps))), true);
+        }).Append(new("Pêche, sur six cases tirées au sort", emerald ? Feebas(rom, wild, maps) : [])), true);
     }
 
     /// <summary>Barpau n'est dans aucune fiche : le jeu le garde juste après et, sur six cases de la Route 119, le donne une fois sur deux à la canne.</summary>
-    static IReadOnlyList<WildMon> Feebas(RomImage rom, EmeraldRom.Edition e, List<int> maps)
+    static IReadOnlyList<WildMon> Feebas(RomImage rom, int wild, List<int> maps)
     {
-        if (!maps.Any(at => rom.At(at, 2) is [0, 34]) || rom.At(e.Wild + 0xD30, 4) is not { IsEmpty: false } b) return [];
+        if (!maps.Any(at => rom.At(at, 2) is [0, 34]) || rom.At(wild + 0xD30, 4) is not { IsEmpty: false } b) return [];
         int id = b[2] | b[3] << 8; ushort dex = id <= 411 ? SpeciesConverter.GetNational3((ushort)id) : (ushort)0;
         return dex == 0 || b[0] is 0 or > 100 ? [] : [new(dex, GameData.Species(dex), Math.Min(b[0], b[1]), Math.Max(b[0], b[1]), 50)];
     }

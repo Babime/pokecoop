@@ -58,6 +58,14 @@ public abstract class KantoGba : GameSupport
 
     public override ITravelGame? Travel(RomIdentity rom) => KantoTravel.Create(rom);
 
+    // Le combat de dresseur à deux est prévu pour une étape suivante.
+    public override IDuoGame? Duo(RomIdentity rom, bool prepared) => null;
+
+    public override WildZone? Wild(string romPath, string place, string slot, bool mixed) => KantoWild.Read(romPath, place, slot);
+
+    public override Func<ushort, SpriteImage?> Icons(IGameMemory memory, string romPath) =>
+        dex => SpeciesIcon.ReadGba(romPath, dex);
+
     public override string? RepelReason(RomIdentity rom, CoreInfo core, bool hasCheats)
     {
         if (hasCheats) return "Indisponible avec des codes de triche actifs.";
