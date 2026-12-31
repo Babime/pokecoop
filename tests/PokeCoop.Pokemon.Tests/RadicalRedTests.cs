@@ -66,4 +66,14 @@ public class RadicalRedTests
         Assert.Equal(0, Game.Moves.Read([], 240, 160, 4));
         Assert.Equal(0, Game.Moves.Read(new int[240 * 160], 240, 160, 4));
     }
+
+    [Fact]
+    public void Pas_de_modification_sans_verification_de_toute_la_cartouche()
+    {
+        var bytes = new byte[1 << 25];
+        "BPRE"u8.CopyTo(bytes.AsSpan(0xAC));
+        Assert.Null(Game.Prepare(bytes, true));
+        Assert.Null(Game.Prepare([], false));
+        Assert.Equal(0, bytes[0x8310C]);
+    }
 }
