@@ -21,6 +21,19 @@ attend: menu=[1-9]\d* .+ ×
 attend: combat fini=True
 attend: gains 1:[1-9]\d* 2:[1-9]\d* 3:[1-9]
 
+# Équipe aux niveaux 11, 13 et 12 : à la limite 12, seul le premier peut gagner.
+[combat sauvage, limite de niveau 12]
+joue: wait 900; A 6 60 12; mash 1500; strong; gains; xp 100 12; go 445 31 13; until Arrived; wait 30; mash 600; hunt 4000; fight; gains
+attend: combat=True
+attend: combat fini=True
+attend: gains 1:[1-9]\d* 2:0 3:0
+
+[avec Repousse, aucun plus faible n'arrive]
+joue: wait 900; A 6 60 12; mash 1500; go 445 31 13; until Arrived; wait 30; mash 600; repel; hunt 5000; info
+attend: repousse : 4280
+attend: combat=False après 500\d images
+attend: Ranch d'Amaillide champ=True
+
 [lancement depuis PokeCoop]
 moteurs:
 banc: ui {work}

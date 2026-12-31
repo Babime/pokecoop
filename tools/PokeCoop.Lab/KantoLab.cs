@@ -54,7 +54,7 @@ internal static class KantoLab
         var tracker = GameTrackers.Create(core, rom);
         TrackerSnapshot snapshot = tracker.Update(core.FrameCount);
         string? battle = null;
-        bool repel = false;
+        var repel = new PermanentRepel(support);
         var travel = support.Travel(rom);
         var kit = new KantoKit(core, File.ReadAllBytes(path));
         int share = 0, cap = 0;
@@ -63,7 +63,7 @@ internal static class KantoLab
         void Leave(byte[]? to) => Console.WriteLine($"{core.FrameCount} départ valable={to == null || travel!.Valid(to)} libre={travel!.Ready(core)} bloqué={travel.Stuck(core) ?? "non"} centre={travel.HasHome(core)} demandé={travel.Go(core, to)}");
         void Step(PadButtons buttons)
         {
-            support.SyncRepel(core, repel);
+            repel.Sync(core);
             if (active && experience != null)
                 experience.Apply(core, share, challenge?.LevelCapFor(support.Name, experience.ReadBadges(core)) ?? cap);
             else experience?.Silence(core);
@@ -159,7 +159,7 @@ internal static class KantoLab
                     Console.WriteLine($"rechargé {core.LoadState(File.ReadAllBytes(Output(".state")))}");
                     break;
                 case "repel":
-                    repel = Number(1) != 0;
+                    repel.Enabled = Number(1) != 0;
                     break;
                 case "free":
                     for (int frame = 0; frame < Number(1, 1500) && !snapshot.FieldOverlayClear; frame++)
@@ -183,7 +183,7 @@ internal static class KantoLab
                     File.WriteAllBytes(Output(".png"), Png.Encode(core.Frame, core.Width, core.Height));
                     break;
                 case "state":
-                    File.WriteAllBytes(Output(".state"), support.CleanSaveState(core, repel)!);
+                    File.WriteAllBytes(Output(".state"), repel.CleanSaveState(core)!);
                     break;
                 case "sram":
                     File.WriteAllBytes(Output(".sav"), core.GetSaveRam()!);

@@ -1,0 +1,30 @@
+# Compile PokeCoop et lance ses tests à chaque changement. Ne publie rien.
+# Aucune ROM ni sauvegarde ici : les essais dans les vrais jeux se font sur le PC, avec tools\essayer-jeux.ps1.
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Compiler
+        run: dotnet build PokeCoop.sln --nologo -v q
+      - name: Tester
+        run: dotnet test PokeCoop.sln --no-build --nologo
