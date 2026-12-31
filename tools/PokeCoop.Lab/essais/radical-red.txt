@@ -1,0 +1,47 @@
+# Radical Red. L'équipe est fabriquée par « --route 1 » : Pikachu, Mélofée et Lilliterelle, niveau 10, Route 1.
+# Le jeu change ses Pokémon sauvages selon l'heure du PC : ne jamais attendre une espèce sauvage précise.
+titre: Radical Red
+rom: BPRE 32
+moteurs: mgba gpsp
+sauvegarde: radical-red.sav
+banc: rr {moteur} {rom} --work {work} --sav {sav} --route 1 --script
+
+[suivi, efficacité, rencontres]
+joue: boot; info; wild Route 1; hunt 2500; menu; wait 4; info
+attend: ^préparé=True
+attend: Support = Full, SaveLoaded = True, TrainerName = TEST,.* Badges = 0,.* InOverworld = True.* ZoneName = Route 1
+attend: ^25 #25 Pikachu Électrik N\.10 PV=28 XP=1000
+attend: ^1200 #919 Lilliterelle Insecte/Dragon N\.10
+attend: ^Hautes herbes et grottes : .*\d+%
+attend: Wild None \w+
+attend: ^menu=[1-9]
+attend: ^Tackle Normal [\d.]+$
+
+[Rassemblement et Unstuck]
+joue: boot; go 5 4 7 4; wait 400; clear; A 6 60 14; here; go 3 19 14 26; wait 400; clear; here; home; wait 400; clear; here; back; wait 400; clear; here
+attend: ^True\s+Arrived\s+ici=01010504330007000400
+attend: ^True\s+Arrived\s+ici=0101031333000E001A00
+attend: ^True\s+Arrived\s+ici=0101030133001A001B00
+
+[combat de dresseur, MultiXP 75 %, limite 11]
+joue: boot; xp 75 11; go 1 0 47 30; wait 400; clear; here; Up 4 30; A 6 60 6; wait 500; A 6 60 4; A 6 70 56; info
+attend: Trainer None Coconfort
+attend: Trainer Won Coconfort
+attend: ^25 #25 .* XP=1307$
+attend: ^35 #35 .* XP=1028$
+attend: ^1200 #919 .* N\.11 .* XP=1064$
+
+[sans Repousse, des Pokémon arrivent]
+joue: boot; state r; load r; wait 1; hunt 1500; load r; wait 62; hunt 1500; load r; wait 124; hunt 1500; load r; wait 186; hunt 1500; load r; wait 248; hunt 1500; load r; wait 310; hunt 1500
+compte: >=3 Wild None
+
+[avec Repousse, aucun plus faible n'arrive]
+joue: boot; repel 1; state r; load r; wait 1; hunt 1500; load r; wait 62; hunt 1500; load r; wait 124; hunt 1500; load r; wait 186; hunt 1500; load r; wait 248; hunt 1500; load r; wait 310; hunt 1500; peek 020242D8 1
+attend: ^020242D8 0A
+refuse: Wild None
+
+[lancement depuis PokeCoop]
+moteurs:
+banc: ui {work}
+joue: name:Essai;folder:{roms};game:Pokémon Radical Red;click:Jouer;ingame;image:32
+attend: ^IMAGE Pokémon Radical Red : \d+ couleurs

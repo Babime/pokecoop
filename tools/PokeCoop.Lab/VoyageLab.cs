@@ -19,10 +19,10 @@ public static class VoyageLab
         System.Diagnostics.Process.GetCurrentProcess().Kill();
     }
 
-    static long _f; static LibretroCore _c = null!; static ITravelGame _g = null!; static Gen5Experience? _xp; static TravelPhase _phase; static string _where = "", _fight = ""; static IGameTracker? _track; static TrackerSnapshot? _snap; static TravelControl? _travel, _held;
+    static long _f; static LibretroCore _c = null!; static ITravelGame _g = null!; static Gen5Experience? _xp; static int _share = 50, _cap; static uint[] _had = []; static TravelPhase _phase; static string _where = "", _fight = ""; static IGameTracker? _track; static TrackerSnapshot? _snap; static TravelControl? _travel, _held;
     static void Step(InputState k = default)
     {
-        _f++; _xp?.Apply(_c, 50, 0); _travel?.BeforeFrame(_c, InBattle); _c.Run(k); _snap = _track?.Update(_f) ?? _snap;
+        _f++; _xp?.Apply(_c, _share, _cap); _travel?.BeforeFrame(_c, InBattle); _c.Run(k); _snap = _track?.Update(_f) ?? _snap;
         if ((_snap?.Battle is { } bt ? $"{bt.Kind} {bt.Result}" : "-") is var t && t != _fight) { _fight = t; Console.WriteLine($"  {_f} combat : {t} ; libre={_g.Ready(_c)}"); }
         if (_g.Phase(_c) is var p && p != _phase) { _phase = p; Console.WriteLine($"  {_f} phase {p}"); }
         if (_f % 5 == 0 && Where(false) is var w && w != _where) { _where = w; Console.WriteLine($"  {_f} {Where(true)}"); }
@@ -41,6 +41,11 @@ public static class VoyageLab
     {
         var b = new byte[32]; b[0] = 1; b[1] = (byte)form; b[4] = 1; BitConverter.GetBytes((ushort)zone).CopyTo(b, 8); b[10] = b[11] = 0xFF; b[12] = (byte)look; b[16] = (byte)(rail ? 1 : 0);
         for (int i = 0; i < at.Length; i++) BitConverter.GetBytes(at[i]).CopyTo(b, 20 + i * 4); return b;
+    }
+
+    static uint[] Points()
+    {
+        uint at = _c.U32(Data + 0x194) + 8; return [.. Enumerable.Range(0, (int)Math.Min(_c.U32(at - 4), 6)).Select(i => { var m = _c.Bytes(at + (uint)i * 0xDC, 0xDC)!; return MonCodec.TryDecodeDs(m) ? BitConverter.ToUInt32(m, 0x10) : 0; })];
     }
 
     static void Run(string[] args)
@@ -76,6 +81,13 @@ public static class VoyageLab
                 case "peace": { int i = 0; while (!_g.Ready(core) && i++ < N(1, 3000)) { if (i % 40 < 6) Step(new(PadButtons.None, true, 128, 180)); else if (i % 40 is > 20 and < 26) Step(new(PadButtons.B)); else Step(); } Console.WriteLine($"  {_f} libre={_g.Ready(core)} après {i} images : {Where(true)}"); break; }
                 case "duo": Console.WriteLine($"  {_f} programme du duo posé : {PokeCoop.Pokemon.Duo.DuoRam.Install(core) && core.LoadState(core.SaveState()!)}"); break;
                 case "repel": { var rp = new PermanentRepel { Enabled = true }; rp.Sync(core); Console.WriteLine($"  {_f} repousse : {core.U16(0x021A0AF0):X}"); break; }
+                case "xp": (_share, _cap) = (N(1), N(2)); break;
+                case "info": Console.WriteLine($"  {_f} {_snap?.GameName} {_snap?.Support} {_snap?.SaveLoaded} badges={_snap?.Badges} lieu={_snap?.Position?.ZoneName} champ={_snap?.InOverworld} : {string.Join(", ", _snap?.Party.Select(m => $"{m.SpeciesName} N.{m.Level} {m.Hp}/{m.MaxHp}") ?? [])}"); break;
+                case "gains": { var now = Points(); if (_had.Length > 0) Console.WriteLine($"  {_f} gains {string.Join(" ", now.Select((v, i) => $"{i + 1}:{v - _had[i]}"))}"); _had = now; break; } // XP gagnée depuis le « gains » d'avant, le premier ne dit rien
+                case "strong": // l'équipe frappe fort, pour finir vite un combat
+                    { uint at = _c.U32(Data + 0x194) + 8; for (uint i = 0; i < 6 && i < _c.U32(at - 4); i++) { var m = _c.Bytes(at + i * 0xDC, 0xDC)!; if (!MonCodec.TryDecodeDs(m)) continue; for (int k = 0x8E; k < 0x9C; k += 2) BitConverter.TryWriteBytes(m.AsSpan(k), (ushort)300); _c.Write(at + i * 0xDC, MonCodec.EncodeDs(m)); } break; }
+                case "fight": { int i = 0; while (!_g.Ready(core) && i++ < N(1, 9000)) Step(new(_f % 24 >= 4 ? PadButtons.None : _f / 24 % 10 < 6 ? PadButtons.A : PadButtons.B)); Console.WriteLine($"  {_f} combat fini={_g.Ready(core)} après {i} images"); break; }
+                case "menu": { int i = 0, seen = 0; while ((seen = MoveMenu.Read(core.Frame, core.Width, core.Height)) == 0 && i++ < 2400) Step(new(i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None)); Console.WriteLine($"  {_f} menu={seen} {string.Join(", ", _snap?.Matchup?.Mine.FirstOrDefault()?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break; }
                 case "where": Console.WriteLine($"  {_f} {Where(true)}"); break;
                 case "shot": File.WriteAllBytes(File_(".png"), Png.Encode(core.Frame, core.Width, core.Height)); break;
                 case "state": File.WriteAllBytes(File_(".state"), core.SaveState()!); break;

@@ -5,7 +5,8 @@ using PokeCoop.Core.Emulation; using PokeCoop.Core.Net; using PokeCoop.Core.Poke
 /// Émeraude (anglaise ou française) dans une seule console, avec tous les programmes de PokeCoop : déplacements, Repousse, MultiXP et plafond.
 /// usage : lab terrain &lt;rom.gba&gt; [--core mgba|gpsp] [--sav f] [--state f] [--work d] [--quiet 1] --cores dossier --script "ordre arg …; ordre …"
 /// ordres : wait n | touche n [pause] [fois] | go groupe carte x y [regard] [niveau] | here | back | home | until phase max | free max | unstuck | repel 0/1 |
-///          xp part plafond | hunt max | mash touche max | fight max | party | where | shot nom | state nom | load nom | sram nom | poke adresse octets | peek adresse n | candy (5 Super Bonbons) | bag
+///          xp part plafond | hunt max | mash touche max | fight max | party | where | shot nom | state nom | load nom | sram nom | poke adresse octets | peek adresse n | candy (5 Super Bonbons) | bag | info |
+///          mon place espèce niveau attaque… | trainer n° | badges nombre | warp groupe carte x y (sans contrôle)
 /// </summary>
 public static class TerrainLab
 {
@@ -68,6 +69,12 @@ public static class TerrainLab
                 case "hunt": { int i = 0; while (!InBattle && i++ < N(1, 3000)) Step(new(i / 40 % 2 == 0 ? PadButtons.Left : PadButtons.Right)); Console.WriteLine($"  {_f} combat={InBattle} après {i} images"); break; }
                 case "fight": { int i = 0; while (InBattle && i++ < N(1, 6000)) Step(i % 16 < 6 ? new(PadButtons.A) : default); Console.WriteLine($"  {_f} combat={InBattle} après {i} images"); break; }
                 case "repel": { var rp = new PermanentRepel { Enabled = N(1) != 0 }; rp.Sync(core); Console.WriteLine($"  {_f} repousse : {core.U8(0x0203FF48)}"); break; }
+                case "mon": Give(N(1), N(2), N(3), [.. w[4..].Select(int.Parse)]); break;
+                case "menu": { int i = 0; bool seen; while (!(seen = MoveMenu.ReadGba(core.Frame, core.Width, core.Height)) && i++ < 2400) Step(new(i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None)); Console.WriteLine($"  {_f} menu={seen} {string.Join(", ", _snap?.Matchup?.Mine.FirstOrDefault()?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break; }
+                case "warp": DuoLab.Warp(core, N(1), N(2), N(3), N(4)); break;
+                case "trainer": DuoLab.Trainer(core, N(1), 0, 3); break;
+                case "badges": { uint at = Save + 0x1270 + (0x867 >> 3); int v = core.U8(at) | core.U8(at + 1) << 8, m = ((1 << N(1)) - 1) << 7; v = v & ~(0xFF << 7) | m; core.Write(at, [(byte)v, (byte)(v >> 8)]); break; }
+                case "info": Console.WriteLine($"  {_f} {_snap?.GameName} {_snap?.Support} {_snap?.SaveLoaded} {_snap?.TrainerName} badges={_snap?.Badges} argent={_snap?.Money} lieu={_snap?.Position?.ZoneName} champ={_snap?.InOverworld} libre={_snap?.FieldOverlayClear}"); break;
                 case "xp": (_share, _cap) = (N(1), N(2)); break;
                 case "party": Console.WriteLine($"  {_f} " + string.Join(" | ", _snap!.Party.Select(p => $"{p.SpeciesName} N.{p.Level} {p.Hp}/{p.MaxHp} exp {Exp(p)} bonheur {p.Friendship}"))); break;
                 case "candy": { uint key = core.U16(core.U32(0x03005D90) + 0xAC); core.Write(Save + 0x560, [68, 0, (byte)(5 ^ key), (byte)(key >> 8)]); break; }
@@ -83,6 +90,15 @@ public static class TerrainLab
             }
         }
         Console.WriteLine($"  {_f} fin : {Where} ; phase {_g.Phase(core)}");
+    }
+    /// <summary>Un Pokémon d'essai. Prendre une espèce qui demande niveau³ points d'XP (Pikachu, Raichu, Rattatac…).</summary>
+    static void Give(int slot, int species, int level, int[] moves)
+    {
+        var m = new byte[100]; void Put(int at, int v) => BitConverter.TryWriteBytes(m.AsSpan(at), (ushort)v);
+        BitConverter.TryWriteBytes(m.AsSpan(0), 0x51A3C000u + (uint)(slot + 1) * 7919); _c.Bytes(_c.U32(0x03005D90) + 10, 4)!.CopyTo(m, 4); new byte[] { 0xBB, 0xBC, 0xBD, (byte)(0xBB + slot), 0xFF }.CopyTo(m, 8); m[0x12] = 3; m[0x13] = 2; _c.Bytes(_c.U32(0x03005D90), 7)!.CopyTo(m, 0x14);
+        Put(0x20, species); BitConverter.TryWriteBytes(m.AsSpan(0x24), level * level * level); m[0x29] = 70; for (int i = 0; i < moves.Length && i < 4; i++) { Put(0x2C + i * 2, moves[i]); m[0x34 + i] = 20; }
+        m[0x45] = 16; m[0x54] = (byte)level; m[0x55] = 0xFF; int stat = level * 2 + 10; for (int o = 0x56; o < 0x64; o += 2) Put(o, stat);
+        _c.Write(0x020244EC + (uint)slot * 100, MonCodec.EncodeGen3(m)); if (_c.U8(0x020244E9) <= slot) _c.Write(0x020244E9, [(byte)(slot + 1)]);
     }
     static uint Exp(PartyMon p)
     {

@@ -1,0 +1,9 @@
+# Pas encore de fonctions propres à ce jeu dans PokeCoop : on vérifie seulement qu'il se lance.
+titre: Noire
+rom: IRBF 256
+
+[lancement depuis PokeCoop]
+moteurs:
+banc: ui {work}
+joue: name:Essai;folder:{roms};game:Pokémon Noir;click:Jouer;ingame;image:32
+attend: ^IMAGE Pokémon Noir : \d+ couleurs

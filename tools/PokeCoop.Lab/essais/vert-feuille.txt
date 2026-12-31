@@ -1,0 +1,54 @@
+# Vert Feuille en français. La partie de départ est fabriquée une fois, depuis « nouvelle partie » : Route 1, 2 badges, cinq Pokémon dont un K.O.
+titre: Vert Feuille
+rom: BPGF 16
+moteurs: mgba gpsp
+sauvegarde: vert-feuille.sav
+banc: kanto {rom} --core {moteur} --work {work} --sav {sav} --script
+
+[préparer]
+banc: kanto {rom} --core {moteur} --work {work} --script
+joue: wait 400;A 4 26 180;B 4 26 20;wait 60;
+  mon 0 9 24 0 33 45;mon 1 6 30 0 33 45;mon 2 26 15 0 85 33 45 98;mon 3 3 20 0 33;mon 4 143 20 0 33;hp 3 0;badges 2;
+  go 3 19 12 35;arrive;wait 60;Start 4 40;Up 4 20 3;A 4 60 6;wait 300;B 4 30 4;sram depart;info
+attend: badges=2
+
+[suivi et rencontres]
+joue: wait 220;Start 2 30 10;A 2 48 10;wait 50;free;info;encounters
+attend: ^Pokémon Vert Feuille Full True AAAAAAA badges=2 argent=3000
+attend: ZoneName = Route 1 \} champ=True libre=True avatar=True
+attend: ^Tortank N\.24 PV=79/79, Dracaufeu N\.30 .*, Florizarre N\.20 PV=0/68, Ronflex N\.20
+attend: ^Hautes herbes et grottes : Roucool N\.2-5 50%, Rattata N\.2-4 50%
+
+[Rassemblement et Unstuck]
+joue: wait 220;Start 2 30 10;A 2 48 10;wait 50;free;here;go 5 4 7 4;arrive;free;back;arrive;free;home;arrive
+attend: phase Arrived[\s\S]*?MapGroup = 5, MapId = 4, X = 7, Y = 4,
+attend: phase Arrived[\s\S]*?MapGroup = 3, MapId = 19, X = 12, Y = 35,
+attend: phase Arrived[\s\S]*?MapGroup = 3, MapId = 1, X = 26, Y = 27,
+
+# De 10208, 21760, 3375, 5460 (K.O.) et 10000 : +133 au combattant et +99 aux autres, puis rien aux niveaux 24 et 30 et +262 aux autres.
+[combats de dresseur, MultiXP 75 % puis 100 %, limite 24]
+joue: wait 220;Start 2 30 10;A 2 48 10;wait 50;free;set;xp 75 0;trainer 102;fight;party;xp 100 24;trainer 103;fight;party
+attend: combat Trainer Won Aspicot, Chenipan
+attend: XP 10341 \| .* XP 21859 \| .* XP 3474 \| .* PV 0/68 XP 5460 \| .* XP 10099$
+attend: combat Trainer Won Aspicot, Coconfort, Aspicot
+attend: XP 10341 \| .* XP 21859 \| .* XP 3736 \| .* PV 0/68 XP 5460 \| .* XP 10361$
+
+[efficacité des attaques]
+joue: wait 220;Start 2 30 10;A 2 48 10;wait 50;free;mon 0 26 25 0 85 33 45 98;wild 16 5;menu;wait 4;moves
+attend: ^attaques=4 boutons=15$
+attend: : ×2$
+
+[sans Repousse, des Pokémon arrivent]
+joue: wait 220;Start 2 30 10;A 2 48 10;wait 50;free;go 3 19 7 33;arrive;free;state r;load r;wait 1;hunt 900;load r;wait 37;hunt 900;load r;wait 74;hunt 900;load r;wait 111;hunt 900;load r;wait 148;hunt 900;load r;wait 185;hunt 900
+compte: >=3 combat Wild None
+
+[avec Repousse, aucun plus faible n'arrive]
+joue: wait 220;Start 2 30 10;A 2 48 10;wait 50;free;go 3 19 7 33;arrive;free;repel 1;state r;load r;wait 1;hunt 900;load r;wait 37;hunt 900;load r;wait 74;hunt 900;load r;wait 111;hunt 900;load r;wait 148;hunt 900;load r;wait 185;hunt 900;info
+attend: ^Tortank N\.24
+refuse: combat Wild None
+
+[lancement depuis PokeCoop]
+moteurs:
+banc: ui {work}
+joue: name:Essai;folder:{roms};game:Pokémon Vert Feuille;click:Jouer;ingame;image:32
+attend: ^IMAGE Pokémon Vert Feuille : \d+ couleurs

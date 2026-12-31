@@ -165,6 +165,12 @@ internal static class KantoLab
                     for (int frame = 0; frame < Number(1, 1500) && !snapshot.FieldOverlayClear; frame++)
                         Step(frame % 30 < 4 ? PadButtons.A : PadButtons.None);
                     break;
+                case "menu": // A de temps en temps, jusqu'à voir le menu d'attaque
+                    for (int i = 0; i < 2400 && support.Moves.Read(core.Frame, core.Width, core.Height, 4) == 0; i++) Step(i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None);
+                    break;
+                case "hunt": // d'un côté à l'autre jusqu'à un combat, en restant dans les hautes herbes
+                    for (int i = 0; i < Number(1, 2000) && snapshot.Battle == null; i++) Step(i / 34 % 2 == 0 ? PadButtons.Left : PadButtons.Right);
+                    break;
                 case "moves":
                     var moves = snapshot.Matchup?.Mine.FirstOrDefault()?.Moves ?? [];
                     int visible = support.Moves.Read(core.Frame, core.Width, core.Height, moves.Count);

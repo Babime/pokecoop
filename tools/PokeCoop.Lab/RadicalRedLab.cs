@@ -107,6 +107,9 @@ public static class RadicalRedLab
                 case "hunt":
                     for (int i = 0; i < N(1, 2000) && s?.Battle == null; i++) Step(i / 42 % 2 == 0 ? PadButtons.Left : PadButtons.Right);
                     break;
+                case "menu": // A de temps en temps, jusqu'à voir le menu d'attaque
+                    for (int i = 0; i < 2400 && game.Moves.Read(c.Frame, c.Width, c.Height, 4) == 0; i++) Step(i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None);
+                    break;
                 case "here":
                     spot = travel.Here(c, out var why);
                     Console.WriteLine($"ici={Convert.ToHexString(spot ?? [])} {why} libre={travel.Ready(c)} maison={travel.HasHome(c)} phase={travel.Phase(c)}");
