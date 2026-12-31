@@ -11,7 +11,7 @@ Pour donner à un nouveau jeu les mécaniques que PokeCoop a déjà ailleurs. Li
 
 ## Avant de commencer
 
-1. **La sauvegarde**, dans `sauvegardes-essais` (jamais dans git) : le joueur debout dans les hautes herbes, un Centre Pokémon déjà visité, au moins deux Pokémon de niveaux différents. Le premier obéit (attrapé dans cette partie, ou assez de badges), il est plus fort que les sauvages du lieu et il a une attaque qui fait des dégâts en première place. Si elle manque, demande-la à l'utilisateur : la fabriquer coûte bien plus cher.
+1. **La sauvegarde**, dans `sauvegardes-essais` (jamais dans git) : le joueur debout dans les hautes herbes, un Centre Pokémon déjà visité, au moins deux Pokémon de niveaux différents. Le premier obéit (attrapé dans cette partie, ou assez de badges), il est plus fort que les sauvages du lieu et il a une attaque qui fait des dégâts en première place. L'utilisateur a rarement le temps de jouer : ne lui demande pas de partie, fabrique-la (voir plus bas).
 2. **Ce qui marche déjà.** Le suivi, les types et l'équipe sont souvent déjà là :
    ```powershell
    dotnet build tools\PokeCoop.Lab -c Release -v q --nologo
@@ -27,6 +27,16 @@ Pour donner à un nouveau jeu les mécaniques que PokeCoop a déjà ailleurs. Li
    commun: suivi
    ```
    À chaque mécanique terminée, ajoute son mot à `commun:`. Les essais viennent de `_commun.txt`, sans rien écrire de plus.
+
+## Fabriquer une sauvegarde sans jouer
+
+La section `[préparer]` d'un fichier d'essais fabrique la sauvegarde une seule fois, puis le script la garde dans `sauvegardes-essais`. `noire.txt` est le modèle DS, `rouge-feu.txt` et `emeraude.txt` les modèles GBA.
+
+1. Appuyer sur A jusqu'à la fin de l'introduction (`A 6 24 640` pour Noir : même le clavier du nom se valide ainsi).
+2. Sauvegarder avec le menu du jeu. Une sauvegarde vide faite hors du jeu est refusée : il en faut une vraie.
+3. `partie depart 2 Route 1` y met trois Pokémon qui obéissent, deux badges, et le joueur dans l'herbe du lieu demandé (`Partie.cs`, avec PKHeX).
+
+En génération 5, l'herbe est lue dans les cartes de la ROM : le lieu suffit. En génération 4, `partie` ne change encore que l'équipe ; il reste à y ajouter les badges et la place du joueur, que PKHeX sait écrire. Choisis un lieu sans scène d'histoire : la Route 3 de Noir bloque une partie qui vient de commencer, la Route 1 marche.
 
 ## Les mécaniques, dans l'ordre
 
