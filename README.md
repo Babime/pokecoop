@@ -215,6 +215,8 @@ Pour sortir une version : change `<Version>` dans `Directory.Build.props`, écri
 | `tools/experience-gba` | Programme GBA du MultiXP et de la limite de niveau (`compiler.ps1`) |
 | `tools/terrain-gba` | Programme GBA des déplacements et de la Repousse (`compiler.ps1`) |
 | `tools/voyage-nds` | Programme DS des déplacements : Rassemblement et Unstuck (`compiler.ps1`) |
+| `tools/experience-nds` | Programme DS du MultiXP et de la limite de niveau (`build.sh`) |
+| `tools/duo-nds` | Programme DS du combat à deux (`compiler.ps1`) |
 | `tools/PokeCoop.Lab`, `tools/PokeCoop.UiLab` | Bancs d'essai sans écran, et de l'interface |
 
 Licence GPL-3.0. Voir [LICENSE](LICENSE) et [docs/LICENCES-TIERCES.txt](docs/LICENCES-TIERCES.txt).

@@ -50,8 +50,9 @@ Un jeu a son fichier dans `src/PokeCoop.Pokemon/Jeux`, une classe `GameSupport` 
 | 4 | Repousse permanente | `RepelReason`, `SyncRepel`, `CleanSaveState` | `repousse` | `KantoRepel` | `PermanentRepel.cs` (fiche `Gen5`) |
 | 5 | Rassemblement et Unstuck | `Travel` | `voyage` | `KantoTravel.cs`, `tools/kanto-gba/travel.c` | `VoyageGen5.cs`, `tools/voyage-nds` |
 | 6 | MultiXP et limite de niveau | `Prepare`, `Experience`, `LevelCaps` | `xp limite` | `KantoExperience.cs`, `tools/kanto-gba/experience.c` | `Gen5Experience.cs`, `tools/experience-nds` |
+| 7 | Combats de dresseur à deux | `Duo` | aucun : à écrire dans le fichier du jeu | `tools/duo-gba` (Émeraude) | `DuoGen5.cs`, `DuoRam.cs`, `tools/duo-nds` ; essais dans `noire.txt` |
 
-Émeraude et Noir 2 sont antérieurs à ce registre et restent branchés directement. Un jeu de la même famille (Noir avec Noir 2) reprend leur code en le paramétrant par édition, sans le recopier. Un hack au moteur changé suit plutôt `RadicalRed*.cs`. Le combat de dresseur à deux est un chantier à part ; en génération 5, `tools/duo-nds` sert à plusieurs jeux : un `.ld` d'adresses par jeu, une ligne dans `DuoRam.Editions`, et le banc `duo5` joue les deux parties côte à côte.
+Émeraude et Noir 2 sont antérieurs à ce registre et restent branchés directement. Un jeu de la même famille (Noir avec Noir 2) reprend leur code en le paramétrant par édition, sans le recopier. Un hack au moteur changé suit plutôt `RadicalRed*.cs`. Le combat de dresseur à deux est le plus long ; en génération 5, `tools/duo-nds` sert à plusieurs jeux : un `.ld` d'adresses par jeu, une ligne dans `DuoRam.Editions`, et le banc `duo5` joue les deux parties côte à côte.
 
 ## Trouver les adresses
 
@@ -90,12 +91,12 @@ Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le P
 - **Génération 5 : l'herbe qui bouge traverse la Repousse.** C'est le jeu qui le veut, l'objet Repousse fait pareil. Dans Noir, une Nanméouïe isolée pendant l'essai n'est donc pas une panne ; relance-le.
 - **Les lieux de Noir ont les mêmes numéros que les 427 premiers de Noir 2,** mais pas toujours le même usage. Les passages (`a/1/2/5` dans Noir, `a/1/2/6` dans Noir 2) disent quels lieux n'ont aucune entrée normale : ce sont ceux à fermer au Rassemblement.
 - **Un endroit envoyé avec « go » doit avoir la vraie hauteur.** Avec 0 sur l'eau, le voyage marche mais le suivi ne se croit plus sur la carte.
+- **Les fichiers de la ROM peuvent être décalés d'un cran.** Les icônes de Noir commencent au fichier 7 de `a/0/0/7`, celles de Noir 2 au fichier 8. L'essai commun « les icônes des Pokémon du lieu » le voit.
 - **Une petite différence de dessin suffit à cacher le menu d'attaque :** Noir écrit « PP » deux pixels plus à gauche que Noir 2.
 - **Le `banc:` d'un jeu qui se fabrique sa sauvegarde n'a pas `--sav {sav}`.** Un essai propre à ce jeu doit redonner son `banc:` avec, sinon il échoue sur « PAS ATTEINT : la carte ».
 - **Le dernier Centre Pokémon change dès qu'on entre dans un Centre** : Unstuck ne ramène pas forcément là où l'on croit.
 - **Une partie fabriquée ailleurs dans Noir 2 ne se croit plus sur la carte** (vu sur la Route 20 et au Ranch, cause non cherchée). `--partie "0 -"` change l'équipe et laisse le joueur où il est.
 - **La limite de niveau se vérifie avec un gros gain.** Contre un sauvage faible, personne n'approche de la limite, et un réserviste déjà au-dessus ne reçoit rien de toute façon : l'essai commun passe même si le gain n'est pas coupé. Voir « un gros gain s'arrête au point près » dans `noire.txt`.
-
 - **Une fonction introuvable par ses octets est peut-être compilée en ARM.** Dans Noir, toute la liaison sans fil l'est, alors que Noir 2 l'a en Thumb. Pars des appels du combat (`BLX` au lieu de `BL`), puis pose l'accroche ARM (genres 3 et 4 de `duo.c`).
 - **Aborder un dresseur précis sans marcher jusqu'à lui :** l'ordre `go` de `duo5` pose le joueur à côté. Le script d'un dresseur de la carte porte le numéro 3000 + dresseur. Choisis-le faible pour gagner, fort pour perdre : contre un faible, une défaite n'en finit pas.
 - **Une casse exprès qui ne compile pas laisse l'essai au vert.** Vérifie que le programme a vraiment changé avant de lancer l'essai.

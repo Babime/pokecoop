@@ -13,6 +13,7 @@ public sealed class Noir : GameSupport
     public override bool Matches(RomIdentity rom) => rom is { System: GameSystem.NintendoDS, GameCode: "IRBF", Revision: 0 };
 
     public override bool? FieldClear(IGameMemory memory) => NativeFieldOverlay.BlackIsClear(memory);
+    public override Func<ushort, SpriteImage?>? Icons(IGameMemory memory, string romPath) => SpeciesIcon.ReadGen5(memory, romPath);
     public override IMoveMenu Moves => MoveMenu.Gen5;
     public override ITravelGame? Travel(RomIdentity rom) => Matches(rom) ? VoyageGen5.Create(rom) : null;
 

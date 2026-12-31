@@ -28,6 +28,10 @@ joue: boot; {herbes}; hunt 4000; wild
 attend: RENCONTRE
 attend: ^\d+ DANS LA LISTE
 
+[rencontres : les icônes des Pokémon du lieu]
+joue: boot; {herbes}; icones
+attend: ICÔNES LUES [1-9]
+
 [repousse : sans elle, des Pokémon arrivent]
 duree: 90
 joue: boot; {herbes}; state r; load r; wait 1; hunt 800; load r; wait 37; hunt 800; load r; wait 74; hunt 800; load r; wait 111; hunt 800; load r; wait 148; hunt 800

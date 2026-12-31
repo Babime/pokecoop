@@ -1,5 +1,5 @@
 /* Version Noire française (IRBF v0). Mêmes fonctions que Noire 2, retrouvées par leur code (« lab cherche »), puis relues une à une.
-   La bibliothèque de liaison sans fil y est compilée en ARM, pas en Thumb : ses adresses sont paires et les accroches ont une autre forme (NET_ARM dans duo.c). */
+   La bibliothèque de liaison sans fil y est compilée en ARM, pas en Thumb : ses adresses sont paires et les accroches ont une autre forme (NOIR dans duo.c). */
 Feed = 0x020123D8;
 QueueProc = 0x02012444;
 NetMe = 0x0203D124;

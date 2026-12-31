@@ -16,7 +16,7 @@ using PokeCoop.Pokemon.Voyage;
 /// --partie "badges lieu [x,y]" : refait d'abord la sauvegarde avec l'équipe de test, à cet endroit (voir Partie.cs) ; « _ » vaut un espace. Pour un dialogue ou un dresseur précis. « badges - » laisse le joueur où il est.
 /// La sauvegarde doit être dans les hautes herbes : le banc n'a pas de coordonnées, il part de là et y revient.
 /// ordres : fiche (ce que PokeCoop sait faire ici) | boot (jusqu'à la carte) | info | here | home | back | go octets | place (même case que « here » ?) |
-///          repel 0/1 | vers x,y (à pied : de côté d'abord, puis de haut en bas) | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | effets (efficacité connue, sans toucher à rien) | menu | ami [dx,dy] (où se dessine un ami à tant de cases du joueur : le milieu de ses pieds ; caché sous une interface du jeu) | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe ; « défi » : celui du jeu pour les badges de la partie, comme en défi) |
+///          repel 0/1 | vers x,y (à pied : de côté d'abord, puis de haut en bas) | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | icones [nom] (celles des Pokémon du lieu) | effets (efficacité connue, sans toucher à rien) | menu | ami [dx,dy] (où se dessine un ami à tant de cases du joueur : le milieu de ses pieds ; caché sous une interface du jeu) | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe ; « défi » : celui du jeu pour les badges de la partie, comme en défi) |
 ///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | partie nom badges lieu [x,y] (fabrique une partie de test depuis la sauvegarde du jeu, voir Partie.cs) | peek adresse n | poke adresse octets
 /// </summary>
 internal static class JeuLab
@@ -121,7 +121,7 @@ internal static class JeuLab
             var w = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); int N(int i, int d = 0) => i < w.Length ? int.Parse(w[i]) : d; string Out(string ext) => Path.Combine(work, Path.GetFileName(w[1]) + ext);
             switch (w[0])
             {
-                case "fiche": Console.WriteLine($"FICHE {s.GameName} suivi={s.Support} voyage={noTravel ?? (travel == null ? "cartes illisibles" : "oui")} repousse={noRepel ?? "oui"} xp={(xp == null ? "non" : "oui")} limites={(LevelCaps.Knows(xp?.GameName ?? s.GameName) ? "oui" : "non")} menu={(support?.Moves != null || support == null && MoveMenu.Known(id.GameCode) ? "oui" : "non")}"); break;
+                case "fiche": Console.WriteLine($"FICHE {s.GameName} suivi={s.Support} voyage={noTravel ?? (travel == null ? "cartes illisibles" : "oui")} repousse={noRepel ?? "oui"} duo={(PokeCoop.Pokemon.Duo.DuoGame.Create(id, true) == null ? "non" : "oui")} xp={(xp == null ? "non" : "oui")} limites={(LevelCaps.Knows(xp?.GameName ?? s.GameName) ? "oui" : "non")} menu={(support?.Moves != null || support == null && MoveMenu.Known(id.GameCode) ? "oui" : "non")}"); break;
                 case "boot": // l'intro, le menu « Continuer », puis les résumés que certains jeux affichent
                     Until(() => s is { SaveLoaded: true, InOverworld: true }, N(1, 6000), i => i < 120 ? PadButtons.None : Tap(i, i / 40 % 3 == 0 ? PadButtons.Start : PadButtons.A, 40)); bool ok = Free();
                     Say(ok ? $"SUR LA CARTE : {s.Position?.ZoneName}" : $"PAS ATTEINT : la carte (partie={s.SaveLoaded} carte={s.InOverworld})"); break;
@@ -156,6 +156,14 @@ internal static class JeuLab
                     if (s.Position is not { } p) throw new InvalidDataException("ERREUR lieu inconnu"); Until(() => s.Battle?.Foes.Count > 0, 600, _ => PadButtons.None);
                     var zone = WildZones.Read(path, id.GameCode, p.ZoneName, o.ContainsKey("mixed"), $"route:{p.ZoneId}"); var all = zone?.Groups.SelectMany(g => g.Mons).ToList() ?? []; var foe = s.Battle?.Foes.FirstOrDefault();
                     Say($"{(foe != null && all.Any(m => m.Species == foe.SpeciesName) ? "DANS LA LISTE" : "PAS DANS LA LISTE")} {p.ZoneName} : {foe?.SpeciesName} N.{foe?.Level} ; {string.Join(", ", all.Select(m => m.Species).Distinct())}"); break;
+                }
+                case "icones": // celles des Pokémon du lieu, comme le tableau de PokeCoop ; « icones nom » les garde en image
+                {
+                    var read = support != null ? support.Icons(c, path) : ds ? SpeciesIcon.ReadGen5(c, path) : dex => SpeciesIcon.ReadGba(path, dex);
+                    var here = WildZones.Read(path, id.GameCode, s.Position?.ZoneName ?? "", o.ContainsKey("mixed"), $"route:{s.Position?.ZoneId}")?.Groups.SelectMany(g => g.Mons).DistinctBy(m => m.Dex).ToList() ?? [];
+                    var seen = here.Select(m => read?.Invoke(m.Dex)).ToList(); var missing = here.Where((_, i) => seen[i] is not { Width: 32, Height: 32 } image || image.Pixels.Where(p => p != 0).Distinct().Count() < 3).Select(m => m.Species).ToList();
+                    if (w.Length > 1) { var strip = new int[here.Count * 32 * 32]; for (int i = 0; i < seen.Count; i++) for (int y = 0; y < 32 && seen[i] != null; y++) Array.Copy(seen[i]!.Pixels, y * 32, strip, y * here.Count * 32 + i * 32, 32); File.WriteAllBytes(Out(".png"), Png.Encode(strip, here.Count * 32, 32)); }
+                    Say(here.Count == 0 ? "ICÔNES : aucun Pokémon connu ici" : missing.Count > 0 ? $"ICÔNES ILLISIBLES : {string.Join(", ", missing)}" : $"ICÔNES LUES {here.Count} : {string.Join(", ", here.Select(m => m.Species))}"); break;
                 }
                 case "effets":
                 {

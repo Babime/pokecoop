@@ -45,7 +45,7 @@ Les deux jeux partagent la même source et le même comportement ; seules les ad
 - **Plafond.** Le gain est borné avant que le jeu l'ajoute, MultiXP sur Off compris. À gain nul, le jeu saute le Pokémon : ni message, ni EV. Montées de niveau, attaques et évolutions restent celles du jeu, et aucun niveau acquis n'est retiré.
 - **Super Bonbon.** À partir du plafond, le jeu répond comme au niveau 100 (« It won't have any effect. », « Ça n'aura aucun effet. ») et garde l'objet.
 - **Niveaux des champions.** La liste de chaque jeu est dans `LevelCaps.cs`. Celle de Noir (14, 20, 23, 27, 31, 35, 39, 43, puis 54) a été comparée aux dresseurs de la ROM d'origine. Une partie dont le mélange change ces niveaux garde cette liste.
-- **Combat à deux** (Noir 2 seulement). Les trois Pokémon engagés par chaque joueur sont concernés, avec les réglages de ce joueur ; ceux restés hors du combat ne reçoivent rien.
+- **Combat à deux.** Les trois Pokémon engagés par chaque joueur sont concernés, avec les réglages de ce joueur ; ceux restés hors du combat ne reçoivent rien.
 - **Partie partagée synchrone.** Rien n'est posé en mémoire, et un réglage apporté par un état local est neutralisé.
 
 `sh tools/experience-nds/build.sh irbf` régénère le binaire d'un jeu ; sans nom, ceux des deux jeux. `tests/experience-nds/native.c` se compile avec un compilateur C et simule les fonctions du jeu. `lab duo5` propose `xp`, `exp`, `solo` et `saveblock` pour les essais sur une vraie cartouche. [Symboles de Blanc 2](https://github.com/fuddlesworth/pokebw2)
