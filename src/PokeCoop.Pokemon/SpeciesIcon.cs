@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using PKHeX.Core;
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
@@ -28,20 +29,17 @@ public static class SpeciesIcon
         return Decode(tiles, palette);
     }
 
-    // Noir 2 en anglais (IREO, révision 0). La table est dans l'ARM9 chargé par le jeu.
-    public static byte[]? ReadBlack2PaletteIds(IGameMemory memory)
-    {
-        var ids = memory.Bytes(0x0209054C, 650);
-        return ids is { Length: 650 } && ids[1] == 0x11 && ids[4] == 0 && ids[8] == 0x22 ? ids : null;
-    }
-
-    public static Func<ushort, SpriteImage?>? ReadBlack2(string romPath, byte[] paletteIds)
+    /// <summary>Noir 2 en anglais et Noir en français (IREO et IRBF, révision 0). La palette de chaque espèce est dans l'ARM9 chargé par le jeu : null tant qu'il ne l'est pas.</summary>
+    public static Func<ushort, SpriteImage?>? ReadGen5(IGameMemory memory, string romPath)
     {
         using var rom = new RomImage(romPath);
-        if (!rom.At(0x0C, 4).SequenceEqual("IREO"u8) || rom.At(0x1E, 1) is not [0]) return null;
+        if (rom.At(0x1E, 1) is not [0]) return null;
+        // Palettes dans l'ARM9, et première icône de l'archive : Noir 2 a un fichier de plus au début.
+        var (table, first) = Encoding.ASCII.GetString(rom.At(0x0C, 4)) switch { "IREO" => (0x0209054Cu, 8), "IRBF" => (0x0209E3F4u, 7), _ => (0u, 0) };
+        if (table == 0 || memory.Bytes(table, 650) is not { Length: 650 } paletteIds || paletteIds[1] != 0x11 || paletteIds[4] != 0 || paletteIds[8] != 0x22) return null;
         if (rom.NdsFile("a/0/0/7") is not { } archive) return null;
         var files = RomImage.Narc(archive);
-        if (files.Count <= 8 + 649 * 2) return null;
+        if (files.Count <= first + 649 * 2) return null;
         var palette = files[0].AsSpan();
         if (palette.Length < 136 || !palette[..4].SequenceEqual("RLCN"u8) || !palette.Slice(16, 4).SequenceEqual("TTLP"u8)) return null;
 
@@ -50,7 +48,7 @@ public static class SpeciesIcon
             if (dex is 0 or > 649 || dex >= paletteIds.Length) return null;
             int bank = paletteIds[dex] & 15;
             if (bank >= 3) return null;
-            var icon = files[8 + 2 * dex].AsSpan();
+            var icon = files[first + 2 * dex].AsSpan();
             if (icon.Length < 560 || !icon[..4].SequenceEqual("RGCN"u8) || !icon.Slice(16, 4).SequenceEqual("RAHC"u8)) return null;
             return Decode(icon.Slice(48, 512), files[0].AsSpan().Slice(40 + bank * 32, 32));
         };

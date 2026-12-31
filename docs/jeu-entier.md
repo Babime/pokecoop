@@ -34,11 +34,11 @@ Sans les outils de T3 Code, fais les étapes l'une après l'autre dans la même 
 
 | Étape | Contenu | Mots de `commun:` |
 |---|---|---|
-| 1 | Partie de test fabriquée, suivi des combats et de la carte, amis dessinés dans le jeu, Pokémon sauvages du lieu | `suivi rencontres` |
+| 1 | Partie de test fabriquée, suivi des combats et de la carte, amis dessinés dans le jeu, Pokémon sauvages du lieu | `suivi amis rencontres` |
 | 2 | Efficacité dans le menu d'attaque, Repousse permanente | `attaques repousse` |
 | 3 | Rassemblement et Unstuck | `voyage` |
 | 4 | MultiXP et limite de niveau | `xp limite` |
-| 5 | Combats de dresseur à deux | à écrire pour le jeu |
+| 5 | Combats de dresseur à deux | à écrire pour le jeu, sur le modèle de `noire.txt` |
 | 6 | Vérification complète et pull request | tous |
 
 Le tableau des mécaniques de [ajouter-un-jeu.md](ajouter-un-jeu.md) fait foi. Une mécanique qui y figure sans être ici va dans l'étape la plus proche ; écris-la alors aussi dans ce tableau.

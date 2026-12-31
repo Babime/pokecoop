@@ -5,11 +5,29 @@ using PokeCoop.Pokemon.Voyage;
 
 namespace PokeCoop.Pokemon.Tests;
 
+/// <summary>Les mêmes tests, sur la fiche de Noir français.</summary>
+public class VoyageNoirTests : VoyageTests
+{
+    protected override string Code => "IRBF"; protected override uint Running => 0x31; protected override uint Union => 0x0218A065;
+
+    [Fact]
+    public void Les_lieux_de_la_fin_de_l_histoire_sont_fermes_et_le_hangar_ouvert()
+    {
+        Assert.All((int[])[139, 145, 264, 271, 278], z => Assert.Contains(z, VoyageGen5.Black.Closed)); Assert.DoesNotContain(193, VoyageGen5.Black.Closed); Assert.Contains(193, VoyageGen5.Black2.Closed);
+        Assert.All(VoyageGen5.Black.Closed, z => Assert.InRange(z, 0, 426)); Assert.All(VoyageGen5.Black.Rails, r => Assert.InRange(r.Value, 0, 16));
+        Assert.Empty(VoyageGen5.Black.Used.Intersect(VoyageGen5.Black2.Used)); Assert.False(VoyageGen5.LoadProgram(VoyageGen5.Black).AsSpan().SequenceEqual(VoyageGen5.LoadProgram(VoyageGen5.Black2)));
+    }
+}
+
 public class VoyageTests
 {
-    const uint Place = VoyageGen5.Place, System = 0x02200000, Data = 0x02210000, Me = Data + 0x114, Save = 0x02220000, Grid = 0x0218185D;
-    static readonly byte[] Program = VoyageGen5.LoadProgram();
-    static readonly uint Entry = BitConverter.ToUInt32(Program, 4);
+    /// <summary>Jeu essayé, place de eventRunning dans sa fiche, et sa fonction d'évènement de la Salle Union.</summary>
+    protected virtual string Code => "IREO"; protected virtual uint Running => 0x35; protected virtual uint Union => 0x021818CD;
+    VoyageGen5.Edition Edition => VoyageGen5.For(Synth.Rom(GameSystem.NintendoDS, Code))!;
+    const uint Place = VoyageGen5.Place, System = 0x02200000, Data = 0x02210000, Me = Data + 0x114, Save = 0x02220000;
+    uint Grid => Edition.Providers[0];
+    byte[] Program => VoyageGen5.LoadProgram(Edition);
+    uint Entry => BitConverter.ToUInt32(Program, 4);
 
     /// <summary>Deux cartes : la zone 1 et la zone 2 partagent la première (un morceau vide au bout), la zone 3 a des rails, la zone 52 est un lieu fermé.</summary>
     static VoyageGen5.Maps Maps()
@@ -18,12 +36,12 @@ public class VoyageTests
         return new(of, [new(3, 1, [7, 8, uint.MaxValue], [1, 2, 1]), new(1, 1, [9], null)], new Dictionary<int, int[]> { [3] = [10, 20] });
     }
     /// <summary>Le joueur est debout, libre, dans la zone 2, case (40, 5), tourné vers la gauche.</summary>
-    static (FakeMemory M, VoyageGen5 Game) Start()
+    (FakeMemory M, VoyageGen5 Game) Start()
     {
-        var m = FakeMemory.Ds(); m.Set(0x023FFE0C, "IREO"u8.ToArray()); m.Set32(VoyageGen5.GameSystem, System);
-        m.Set32(System + 0x10, Grid); m.Set32(System + 0x1C, Data); m.Set32(System + 0x20, 0x02230000); m.Set32(Data + 0x15C, Save); m.Set16(Save + 0x70, 18);
-        foreach (var at in VoyageGen5.Used) m.Set32(at, at * 31);
-        At(m, 2, 40, 5); return (m, new(Program, Maps(), VoyageGen5.Sum(m)));
+        var m = FakeMemory.Ds(); m.Set(0x023FFE0C, global::System.Text.Encoding.ASCII.GetBytes(Code)); m.Set32(Edition.GameSystem, System);
+        m.Set32(System + 0x10, Grid); m.Set32(System + 0x1C, Data); m.Set32(System + 0x20, 0x02230000); m.Set32(Data + 0x15C, Save); m.Set16(Save + 0x70, 3);
+        foreach (var at in Edition.Used) m.Set32(at, at * 31);
+        At(m, 2, 40, 5); return (m, new(Edition, Program, Maps(), VoyageGen5.Sum(m, Edition)));
     }
     static void At(FakeMemory m, int zone, int x, int z) { m.Set32(Me, (uint)zone); m.Set32(Me + 4, (uint)(x << 16 | 0x8000)); m.Set32(Me + 8, 0x3002F); m.Set32(Me + 12, (uint)(z << 16 | 0x8000)); m.Set16(Me + 0x18, 0x4000); }
     static byte[] Here(FakeMemory m, VoyageGen5 g) { var b = g.Here(m, out var why); Assert.Null(why); Assert.NotNull(b); return b!; }
@@ -33,12 +51,13 @@ public class VoyageTests
     {
         Assert.InRange(Program.Length, 44, 0x400); Assert.Equal(1u, Entry & 1); Assert.InRange(Entry, Place + 44, Place + (uint)Program.Length);
         Assert.All(Program[8..44], b => Assert.Equal(0, b));                                           // rien n'est demandé d'avance
-        Assert.Equal(VoyageGen5.Used.Length, VoyageGen5.Used.Distinct().Count());
+        Assert.Equal(26, Edition.Used.Distinct().Count()); Assert.Equal(3, Edition.Providers.Distinct().Count()); Assert.DoesNotContain(Union, Edition.Providers);
     }
 
     [Fact]
-    public void Seul_Noir_2_anglais_est_pris_en_charge()
+    public void Seuls_Noir_2_anglais_et_Noir_francais_sont_pris_en_charge()
     {
+        foreach (var other in (string[])["IRBO", "IRAF", "IREF", "IRDO"]) Assert.Null(VoyageGen5.For(Synth.Rom(GameSystem.NintendoDS, other))); Assert.Null(VoyageGen5.For(Synth.Rom(GameSystem.NintendoDS, "IRBF") with { Revision = 1 }));
         var rom = Synth.Rom(GameSystem.NintendoDS, "IREO"); Assert.Null(TravelGames.UnavailableReason(rom, false)); Assert.Contains("partagée", TravelGames.UnavailableReason(rom, true));
         Assert.Contains("version", TravelGames.UnavailableReason(rom with { GameCode = "IREF" }, false)); Assert.Contains("version", TravelGames.UnavailableReason(rom with { Revision = 1 }, false));
         Assert.Null(VoyageGen5.Create(rom)); Assert.Null(VoyageGen5.Create(Synth.Rom(GameSystem.GameBoyAdvance, "BPEE")));   // cartes illisibles : rien plutôt qu'à l'aveugle
@@ -83,18 +102,18 @@ public class VoyageTests
             var (m, g) = Start(); change(m); var before = (byte[])m.Raw(0).Clone(); Assert.False(g.Ready(m)); Assert.Null(g.Here(m, out var why)); Assert.Null(why); Assert.False(g.Go(m, null)); Assert.True(before.AsSpan().SequenceEqual(m.Raw(0)));
         }
         Busy(m => m.Set32(System + 0x18, 0x02240000));           // dialogue, menu, changement de carte
-        Busy(m => m.Set(System + 0x35, 1));                      // un évènement se referme
+        Busy(m => m.Set(System + Running, 1));                      // un évènement se referme
         Busy(m => m.Set32(System + 0x20, 0));                    // combat ou sac : plus de carte
-        Busy(m => m.Set32(System + 0x10, 0x021818CD));           // Salle Union
+        Busy(m => m.Set32(System + 0x10, Union));           // Salle Union
         Busy(m => { m.Set32(DuoRam.At, 0x354F5544); m.Set(DuoRam.At + 4, (byte)DuoPhase.Battle); });
-        Busy(m => m.Set(0x023FFE0F, (byte)'F')); Busy(m => m.Set(0x023FFE1E, 1));
+        Busy(m => m.Set(0x023FFE0F, (byte)'X')); Busy(m => m.Set(0x023FFE1E, 1));
     }
 
     [Fact]
     public void Un_lieu_ferme_ne_se_quitte_pas_et_ne_se_donne_pas()
     {
         var (m, g) = Start(); Assert.Null(g.Stuck(m)); At(m, 52, 5, 5); Assert.NotNull(g.Stuck(m)); Assert.Null(g.Here(m, out var why)); Assert.NotNull(why);
-        Assert.True(g.HasHome(m)); m.Set16(Save + 0x70, 0); Assert.False(g.HasHome(m)); m.Set16(Save + 0x70, 0x53); Assert.False(g.HasHome(m));
+        Assert.True(g.HasHome(m)); m.Set16(Save + 0x70, 0); Assert.False(g.HasHome(m)); m.Set16(Save + 0x70, (ushort)Edition.Centers); Assert.True(g.HasHome(m)); m.Set16(Save + 0x70, (ushort)(Edition.Centers + 1)); Assert.False(g.HasHome(m));
     }
 
     [Fact]
@@ -113,15 +132,15 @@ public class VoyageTests
         void Game(byte want, byte step) { m.Set(Place + 12, want, step); m.Set32(System + 0x10, Grid); }
         Game(0, 1); Assert.Equal(TravelPhase.Moving, g.Phase(m)); g.Clear(m); Assert.Equal(TravelPhase.Moving, g.Phase(m));     // en route : on n'y touche plus
         Game(0, 2); Assert.Equal(TravelPhase.Arrived, g.Phase(m)); g.Clear(m); Assert.Equal(TravelPhase.None, g.Phase(m));
-        Assert.True(g.Go(m, null)); m.Set32(System + 0x10, 0x02181A29); Assert.Equal(TravelPhase.None, g.Phase(m));             // la carte a changé entre-temps
-        Assert.True(g.Go(m, null)); Assert.Equal(TravelPhase.Asked, g.Phase(m)); Assert.Equal(0x02181A29u, m.U32(Place + 8));
+        Assert.True(g.Go(m, null)); m.Set32(System + 0x10, Edition.Providers[1]); Assert.Equal(TravelPhase.None, g.Phase(m));             // la carte a changé entre-temps
+        Assert.True(g.Go(m, null)); Assert.Equal(TravelPhase.Asked, g.Phase(m)); Assert.Equal(Edition.Providers[1], m.U32(Place + 8));
     }
 
     [Fact]
     public void Un_jeu_modifie_ou_une_place_prise_ne_sont_pas_touches()
     {
         void Untouched(Action<FakeMemory> change) { var (m, g) = Start(); change(m); var before = (byte[])m.Raw(0).Clone(); Assert.False(g.Go(m, null)); Assert.True(before.AsSpan().SequenceEqual(m.Raw(0))); }
-        foreach (var at in VoyageGen5.Used) Untouched(m => m.Set32(at, 0xBADC0DE)); Untouched(m => m.Set(Place + 0x3F0, 1));
+        foreach (var at in Edition.Used) Untouched(m => m.Set32(at, 0xBADC0DE)); Untouched(m => m.Set(Place + 0x3F0, 1));
         var (n, h) = Start(); Assert.True(h.Go(n, null)); h.Clear(n); n.Set(Place + 100, 0xFF); Assert.True(h.Go(n, null)); Assert.Equal(Program[44..], n.Bytes(Place + 44, Program.Length - 44)!);   // autre version restée dans un état
     }
 

@@ -546,8 +546,7 @@ public sealed class PlayView : Grid
     {
         try
         {
-            if (Session.Support is { } own) return own.Icons(core, Session.Game.RomPath);
-            return PokeCoop.Pokemon.SpeciesIcon.ReadBlack2PaletteIds(core) is { } palettes ? PokeCoop.Pokemon.SpeciesIcon.ReadBlack2(Session.Game.RomPath, palettes) : null;
+            return Session.Support is { } own ? own.Icons(core, Session.Game.RomPath) : PokeCoop.Pokemon.SpeciesIcon.ReadGen5(core, Session.Game.RomPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }

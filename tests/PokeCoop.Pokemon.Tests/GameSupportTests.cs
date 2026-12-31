@@ -11,6 +11,7 @@ public class GameSupportTests
     [InlineData(GameSystem.GameBoyAdvance, "BPRF", 1 << 24, 0, typeof(RougeFeu))]
     [InlineData(GameSystem.GameBoyAdvance, "BPGF", 1 << 24, 0, typeof(VertFeuille))]
     [InlineData(GameSystem.GameBoyAdvance, "BPRE", 1 << 25, 0, typeof(RadicalRed))]
+    [InlineData(GameSystem.NintendoDS, "IRBF", 1 << 28, 0, typeof(Noir))]
     public void Chaque_jeu_trouve_son_fichier(GameSystem s, string code, long size, int rev, Type type) => Assert.IsType(type, GameSupports.For(Rom(s, code, size, rev)));
 
     [Fact]
@@ -23,7 +24,8 @@ public class GameSupportTests
     [InlineData(GameSystem.GameBoyAdvance, "BPEE", 1 << 25, 0)]
     [InlineData(GameSystem.NintendoDS, "CPUE", 1 << 27, 1)]
     [InlineData(GameSystem.NintendoDS, "IPKF", 1 << 27, 0)]
-    [InlineData(GameSystem.NintendoDS, "IRBF", 1 << 28, 0)]
+    [InlineData(GameSystem.NintendoDS, "IRBF", 1 << 28, 1)]
+    [InlineData(GameSystem.NintendoDS, "IRBO", 1 << 28, 0)]
     public void Les_autres_jeux_gardent_le_suivi_commun(GameSystem s, string code, long size, int rev) => Assert.Null(GameSupports.For(Rom(s, code, size, rev)));
 
     [Fact]

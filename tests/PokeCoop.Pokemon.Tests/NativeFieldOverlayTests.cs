@@ -55,6 +55,28 @@ public class NativeFieldOverlayTests
     }
 
     [Fact]
+    public void Noir_exige_la_carte_et_masque_pendant_un_evenement()
+    {
+        const uint system = 0x02200000;
+        var memory = FakeMemory.Ds(); var noir = new Jeux.Noir();
+        Assert.False(noir.FieldClear(memory));
+
+        memory.Set32(0x021461C8, system);
+        memory.Set32(system + 0x10, 0x02189FF5);
+        Assert.False(noir.FieldClear(memory));
+
+        memory.Set32(system + 0x20, 0x02210000);
+        memory.Set32(system + 0x34, 0x5544); // là où Noir 2 garde eventRunning, Noir a autre chose
+        Assert.True(noir.FieldClear(memory));
+
+        memory.Set32(system + 0x18, 0x02220000);
+        Assert.False(noir.FieldClear(memory));
+        memory.Set32(system + 0x18, 0);
+        memory.Set(system + 0x31, 1);
+        Assert.False(noir.FieldClear(memory));
+    }
+
+    [Fact]
     public void Jeux_sans_detecteur_natif_conservent_la_surimpression_sur_la_carte()
     {
         var a = GbTracker.Red;

@@ -1,66 +1,84 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Text;
 using PokeCoop.Core.Emulation;
 
 namespace PokeCoop.Pokemon.Experience;
 
 /// <summary>
-/// Battle experience and Rare Candies in English Black Version 2 (IREO v0), randomized or not.
+/// Battle experience and Rare Candies in English Black Version 2 (IREO v0) and French Black Version (IRBF v0), randomized or not.
 /// The cartridge is never changed: the program (tools/experience-nds) is placed in unused RAM, and four calls are
-/// redirected to it each time the game loads its battle or party overlay. Every routine involved must match IREO v0.
+/// redirected to it each time the game loads its battle or party overlay. Every routine involved must match the known game.
 /// </summary>
 public sealed class Gen5Experience : IGameExperience
 {
     /// <summary>Code the program relies on, and the calls it replaces inside it.</summary>
     internal sealed record Section(uint Sum, uint Start, (uint At, int Length)[] Code, (uint At, uint Original, int Entry)[] Calls);
 
-    const uint Header = 0x023FFE0C, SaveControl = 0x02140F60, Badge = 0x21104;
+    /// <summary>What changes from one game to the other. The program, the battle structures and the path to the save are the same.</summary>
+    /// <param name="Code">Game code of the header, revision 0.</param>
+    /// <param name="Name">Game name, as the tracker and the level caps use it.</param>
+    /// <param name="Program">Embedded program, built with the addresses of tools/experience-nds/jeux.</param>
+    /// <param name="SaveControl">Pointer to the save control structure.</param>
+    /// <param name="Badge">Badges in the save.</param>
+    internal sealed record Edition(string Code, string Name, string Program, uint SaveControl, uint Badge, Section Main, Section[] Overlays);
+
+    const uint Header = 0x023FFE0C;
     internal const uint Place = 0x023D8000;
     const uint Config = Place + 4, Magic = 0x35505850;
     const int Room = 0x400, Patience = 60;
-    public const string GameName = "Pokémon Noir 2";
-    public const string Revision = "Pokémon Noir 2 (USA/Europe, IREO v0), randomisé ou non";
-    string IGameExperience.GameName => GameName;
+    public const string Revision = "Pokémon Noir 2 (USA/Europe, IREO v0) et Pokémon Noir (France, IRBF v0), randomisés ou non";
+    public string GameName => _game.Name;
     // Nothing is installed in a synchronized game, so its states stay the same as without this feature.
     string IGameExperience.StateRevision => "";
-    int IGameExperience.ReadBadges(IGameMemory memory) => Badges(memory);
 
-    // Main program: division, Pass Power, growth tables, Pokémon fields and save access.
-    static readonly Section KnownMain = new(0x8DB1125B, 0,
-        [(0x0208D868, 0x1F0), (0x020137F0, 0x2C), (0x0201D5B4, 0x12), (0x0201EE20, 0x28), (0x0201CCF8, 0x22), (0x020072FC, 0x28)], []);
-    static readonly Section[] KnownOverlays =
-    [
-        // Overlay 167, battle: AddExpAndEVs, GiveExp, BattleMon_AddExp and their accessors.
-        new(0x5C66C9D3, 0x021998C0,
-            [(0x021AEE0C, 0x2C0), (0x021A8E68, 0xC8), (0x021BC1B8, 0x1B4), (0x0219D488, 4), (0x0219D4E4, 0x20), (0x021BAC40, 4), (0x021BB368, 0x14), (0x021BC604, 0x1E)],
-            [(0x021AEF38, 0xEC96F6DE, 8), (0x021AF070, 0xFBBEF664, 12)]),
-        // Overlay 165, party menu: StatusRecover_CanUseItem and StatusRecover_UseItem.
-        new(0xC0763922, 0x02199A00,
-            [(0x021A23E8, 0x540), (0x021A2928, 0x5CA)],
-            [(0x021A2526, 0xFBE7F67A, 16), (0x021A2A68, 0xF946F67A, 16)]),
-    ];
+    internal static readonly Edition Black2 = new("IREO", "Pokémon Noir 2", "experience.ireo.bin", 0x02140F60, 0x21104,
+        // Main program: division, Pass Power, growth tables, Pokémon fields and save access.
+        new(0x8DB1125B, 0,
+            [(0x0208D868, 0x1F0), (0x020137F0, 0x2C), (0x0201D5B4, 0x12), (0x0201EE20, 0x28), (0x0201CCF8, 0x22), (0x020072FC, 0x28)], []),
+        [
+            // Overlay 167, battle: AddExpAndEVs, GiveExp, BattleMon_AddExp and their accessors.
+            new(0x5C66C9D3, 0x021998C0,
+                [(0x021AEE0C, 0x2C0), (0x021A8E68, 0xC8), (0x021BC1B8, 0x1B4), (0x0219D488, 4), (0x0219D4E4, 0x20), (0x021BAC40, 4), (0x021BB368, 0x14), (0x021BC604, 0x1E)],
+                [(0x021AEF38, 0xEC96F6DE, 8), (0x021AF070, 0xFBBEF664, 12)]),
+            // Overlay 165, party menu: StatusRecover_CanUseItem and StatusRecover_UseItem.
+            new(0xC0763922, 0x02199A00,
+                [(0x021A23E8, 0x540), (0x021A2928, 0x5CA)],
+                [(0x021A2526, 0xFBE7F67A, 16), (0x021A2A68, 0xF946F67A, 16)]),
+        ]);
 
+    /// <summary>The same routines as in Black 2, in overlays 93 (battle) and 91 (party menu). AddExpAndEVs keeps the same locals and registers where its calls are replaced.</summary>
+    internal static readonly Edition Black = new("IRBF", "Pokémon Noir", "experience.irbf.bin", 0x021460E8, 0x21204,
+        new(0x672CB11C, 0,
+            [(0x0209C230, 0x1F0), (0x02011168, 0x34), (0x02018584, 0x12), (0x02019B94, 0x28), (0x02017E1C, 0x22), (0x020070A4, 0x24)], []),
+        [
+            new(0xC99F771A, 0x021B6080,
+                [(0x021CB254, 0x288), (0x021C52D0, 0xC8), (0x021D6938, 0x1B4), (0x021B9B14, 4), (0x021B9B70, 0x20), (0x021D53C0, 4), (0x021D5AE8, 0x14), (0x021D6D84, 0x1E)],
+                [(0x021CB370, 0xEF5EF6D0, 8), (0x021CB48E, 0xFE6BF645, 12)]),
+            new(0x5BD65A6E, 0x021B61C0,
+                [(0x021BDCF8, 0x53C), (0x021BE234, 0x5C0)],
+                [(0x021BDE36, 0xFFF1F659, 16), (0x021BE374, 0xFD52F659, 16)]),
+        ]);
+
+    readonly Edition _game;
     readonly byte[] _program;
-    readonly Section _main;
-    readonly Section[] _overlays;
     readonly byte[]?[] _seen;
     readonly int[] _misses;
 
-    Gen5Experience() : this(LoadProgram(), KnownMain, KnownOverlays) { }
-    internal Gen5Experience(byte[] program, Section main, Section[] overlays)
+    internal Gen5Experience(byte[] program, Edition game)
     {
         if (program.Length is < 20 or > Room || R32(program) != Magic)
             throw new InvalidDataException("Programme d'expérience DS invalide.");
-        (_program, _main, _overlays) = (program, main, overlays);
-        _seen = new byte[overlays.Length][];
-        _misses = new int[overlays.Length];
+        (_program, _game) = (program, game);
+        _seen = new byte[game.Overlays.Length][];
+        _misses = new int[game.Overlays.Length];
     }
 
-    public static Gen5Experience? Create(string gameCode) => gameCode == "IREO" ? new() : null;
+    public static Gen5Experience? Create(string gameCode) => new[] { Black2, Black }.FirstOrDefault(g => g.Code == gameCode) is { } game ? new(LoadProgram(game), game) : null;
 
-    internal static byte[] LoadProgram()
+    internal static byte[] LoadProgram(Edition game)
     {
-        using var resource = typeof(Gen5Experience).Assembly.GetManifestResourceStream("experience.ireo.bin")
+        using var resource = typeof(Gen5Experience).Assembly.GetManifestResourceStream(game.Program)
             ?? throw new InvalidOperationException("Programme d'expérience DS manquant.");
         var program = new byte[resource.Length];
         resource.ReadExactly(program);
@@ -68,23 +86,23 @@ public sealed class Gen5Experience : IGameExperience
     }
 
     /// <summary>Badges of the loaded save, or -1 while there is none.</summary>
-    public static int Badges(IGameMemory memory)
+    public int ReadBadges(IGameMemory memory)
     {
-        uint at = memory.U32(SaveControl);
+        uint at = memory.U32(_game.SaveControl);
         foreach (uint offset in (ReadOnlySpan<uint>)[0x10, 0x34])
         {
             if (!InRam(at))
                 return -1;
             at = memory.U32(at + offset);
         }
-        return InRam(at) ? BitOperations.PopCount(memory.U8(at + Badge)) : -1;
+        return InRam(at) ? BitOperations.PopCount(memory.U8(at + _game.Badge)) : -1;
     }
 
     /// <summary>To call before each frame, including the first one after loading a state.</summary>
     public bool Apply(IGameMemory memory, int share, int cap)
     {
         Span<byte> header = stackalloc byte[0x13];
-        if (!memory.Read(Header, header) || !header[..4].SequenceEqual("IREO"u8) || header[0x12] != 0 || !PlaceProgram(memory))
+        if (!memory.Read(Header, header) || !header[..4].SequenceEqual(Encoding.ASCII.GetBytes(_game.Code)) || header[0x12] != 0 || !PlaceProgram(memory))
             return false;
 
         cap = Math.Clamp(cap, 0, 100);
@@ -94,7 +112,7 @@ public sealed class Gen5Experience : IGameExperience
             W32(memory, Config, config);
 
         bool ready = true;
-        for (int i = 0; i < _overlays.Length; i++)
+        for (int i = 0; i < _game.Overlays.Length; i++)
             ready &= Redirect(memory, i);
         return ready;
     }
@@ -116,7 +134,7 @@ public sealed class Gen5Experience : IGameExperience
         // Free room, or another version of this program left in a saved state.
         if (R32(now) != Magic && memory.Bytes(Place, Room)!.AsSpan().ContainsAnyExcept((byte)0))
             return false;
-        if (Sum(memory, _main) != _main.Sum)
+        if (Sum(memory, _game.Main) != _game.Main.Sum)
             return false;
         return memory.Write(Place, new byte[Room]) && memory.Write(Place, _program);
     }
@@ -124,7 +142,7 @@ public sealed class Gen5Experience : IGameExperience
     /// <summary>False only when a loaded overlay is not the expected one.</summary>
     bool Redirect(IGameMemory memory, int index)
     {
-        var overlay = _overlays[index];
+        var overlay = _game.Overlays[index];
         bool present = true, done = true;
         foreach (var (at, original, entry) in overlay.Calls)
         {

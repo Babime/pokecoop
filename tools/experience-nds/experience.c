@@ -1,4 +1,4 @@
-/* PokeCoop code for Pokémon Black Version 2 (IREO v0). It replaces four calls of the original game.
+/* PokeCoop code for Pokémon Black Version 2 (IREO v0) and Pokémon Black in French (IRBF v0). It replaces four calls of the original game.
  * The game keeps its award loop, its level-up loop and every write to a Pokémon. */
 typedef unsigned char u8;
 typedef unsigned short u16;

@@ -2,7 +2,7 @@ using System.IO; using System.Runtime.CompilerServices; using System.Text;
 using PokeCoop.Core.Emulation; using PokeCoop.Core.Net; using PokeCoop.Core.Pokemon; using PokeCoop.Core.Roms; using PokeCoop.Pokemon; using PokeCoop.Pokemon.Experience; using PokeCoop.Pokemon.Voyage;
 
 /// <summary>
-/// Déplacements de Noir 2 dans une seule console, image par image, avec le vrai programme et ses contrôles.
+/// Déplacements de Noir 2 et de Noir dans une seule console, image par image, avec le vrai programme et ses contrôles.
 /// usage : lab voyage &lt;rom.nds&gt; [--core desmume] [--sav f] [--state f] [--xp 1] [--work d] --cores dossier --script "ordre arg …; ordre …"
 /// ordres : wait n | touche n [pause] [fois] | go zone x z [y] [regard] [forme] | rail zone ligne long côté | home | until phase max | here | shot nom | state nom | load nom | sram nom | duo | repel | pilot | unstuck | hunt n | peace n | reset | sum | poke adr octets
 /// </summary>
@@ -19,7 +19,7 @@ public static class VoyageLab
         System.Diagnostics.Process.GetCurrentProcess().Kill();
     }
 
-    static long _f; static LibretroCore _c = null!; static ITravelGame _g = null!; static Gen5Experience? _xp; static int _share = 50, _cap; static uint[] _had = []; static TravelPhase _phase; static string _where = "", _fight = ""; static IGameTracker? _track; static TrackerSnapshot? _snap; static TravelControl? _travel, _held;
+    static long _f; static VoyageGen5.Edition _e = null!; static LibretroCore _c = null!; static ITravelGame _g = null!; static Gen5Experience? _xp; static int _share = 50, _cap; static uint[] _had = []; static TravelPhase _phase; static string _where = "", _fight = ""; static IGameTracker? _track; static TrackerSnapshot? _snap; static TravelControl? _travel, _held;
     static void Step(InputState k = default)
     {
         _f++; _xp?.Apply(_c, _share, _cap); _travel?.BeforeFrame(_c, InBattle); _c.Run(k); _snap = _track?.Update(_f) ?? _snap;
@@ -29,13 +29,13 @@ public static class VoyageLab
     }
     static bool InBattle => _snap?.Battle is { Result: BattleResult.None };
     static byte[] Shared(string path) { using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); var b = new byte[0x80000]; f.ReadExactly(b); return b; }
-    static uint Data => _c.U32(_c.U32(VoyageGen5.GameSystem) + 0x1C);
+    static uint Data => _c.U32(_c.U32(_e.GameSystem) + 0x1C);
     static string Where(bool full)
     {
         var p = _c.Bytes(Data + 0x114, 0x44); if (p == null) return "pas de partie"; int I(int o) => BitConverter.ToInt32(p, o);
         var at = $"zone {I(0) & 0xFFFF}"; if (!full) return at;
         var save = _c.U32(Data + 0x15C); return at + (p[0x1B] != 0 ? $" rail {BitConverter.ToUInt16(p, 0x10)} ({p[0x12]}/{p[0x13]}) côté {BitConverter.ToInt16(p, 0x14)} avant {BitConverter.ToUInt16(p, 0x16)}" : $" case {I(4) >> 16},{I(12) >> 16} (x {I(4):X} y {I(8):X} z {I(12):X})")
-            + $" angle {BitConverter.ToUInt16(p, 0x18):X} forme {p[0x40]} libre={_g.Ready(_c)} centre {_c.U16(save + 0x70)} corde {_c.U16(_c.U32(Data + 0x16C) + 4)} évènement {_c.U32(_c.U32(VoyageGen5.GameSystem) + 0x18):X}";
+            + $" angle {BitConverter.ToUInt16(p, 0x18):X} forme {p[0x40]} libre={_g.Ready(_c)} centre {_c.U16(save + 0x70)} corde {_c.U16(_c.U32(Data + 0x16C) + 4)} évènement {_c.U32(_c.U32(_e.GameSystem) + 0x18):X}";
     }
     static byte[] Spot(int zone, bool rail, int look, int form, params int[] at)
     {
@@ -56,7 +56,7 @@ public static class VoyageLab
         if (o.TryGetValue("sav", out var sav) && info.Id == "desmume") { File.Delete(Path.Combine(saves, name + ".dsv")); var d = File.ReadAllBytes(sav); File.WriteAllBytes(Path.Combine(saves, name + ".sav"), PokeCoop.Core.Storage.SaveStore.IsDsv(d) ? d[..^122] : d); }
         using var core = _c = new LibretroCore(info, Path.GetFullPath(Path.Combine(o["cores"], info.FileName)), Path.Combine(work, "system"), saves, null); core.Load(rom, GameSystem.NintendoDS);
         if (sav != null && info.Id != "desmume") { var d = File.ReadAllBytes(sav); core.SetSaveRam(PokeCoop.Core.Storage.SaveStore.IsDsv(d) ? d[..^122] : d); }
-        _g = VoyageGen5.Create(RomFile.Identify(rom)) ?? throw new InvalidDataException("jeu non pris en charge"); if (o.ContainsKey("xp")) _xp = Gen5Experience.Create("IREO");
+        _e = VoyageGen5.For(RomFile.Identify(rom)) ?? throw new InvalidDataException("jeu non pris en charge"); _g = VoyageGen5.Create(RomFile.Identify(rom)) ?? throw new InvalidDataException("jeu non pris en charge"); if (o.ContainsKey("xp")) _xp = Gen5Experience.Create(_e.Code);
         if (o.TryGetValue("state", out var st)) Console.WriteLine($"état : {core.LoadState(File.ReadAllBytes(st))}");
         _track = GameTrackers.Create(core, RomFile.Identify(rom)); _travel = new(null, null, _g, _ => null, () => Console.WriteLine($"  {_f} copie de secours")); _travel.Notice += n => Console.WriteLine($"  {_f} message : {n.Text}");
         byte[]? kept = null; if (!o.ContainsKey("pilote")) { _held = _travel; _travel = null; }
@@ -95,7 +95,7 @@ public static class VoyageLab
                 case "ram": File.WriteAllBytes(File_(".ram"), core.Bytes(0x02000000, 0x400000)!); break;
                 case "sram": File.WriteAllBytes(File_(".sav"), core.GetSaveRam() is { Length: > 0 } sr ? sr : Shared(Path.Combine(saves, name + ".dsv"))); break;
                 case "reset": core.Reset(); break;
-                case "sum": Console.WriteLine($"  somme 0x{VoyageGen5.Sum(core):X8}"); break;
+                case "sum": Console.WriteLine($"  somme 0x{VoyageGen5.Sum(core, _e):X8}"); break;
                 case "poke": core.Write(Convert.ToUInt32(w[1], 16), Convert.FromHexString(w[2])); break;
                 case var t when t.StartsWith("T@"): { var xy = t[2..].Split(','); for (int i = 0; i < N(1, 6); i++) Step(new(PadButtons.None, true, byte.Parse(xy[0]), byte.Parse(xy[1]))); for (int i = 0; i < N(2); i++) Step(); break; }
                 default: { var k = Enum.Parse<PadButtons>(w[0].Replace('+', ',')); for (int r = 0; r < N(3, 1); r++) { for (int i = 0; i < N(1, 8); i++) Step(new(k)); for (int i = 0; i < N(2); i++) Step(); } break; }

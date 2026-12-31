@@ -91,7 +91,7 @@ public class VoyageGen3Tests
     public void Le_repousse_reste_hors_des_etats_enregistres()
     {
         var m = Start(); VoyageGen3.SetRepel(m, true); Assert.Equal(1, m.U8(VoyageGen3.Repel)); byte kept = 9;
-        PermanentRepel.CleanSaveState(m, () => { kept = m.U8(VoyageGen3.Repel); return []; }); Assert.Equal(0, kept); Assert.Equal(1, m.U8(VoyageGen3.Repel));
+        PermanentRepel.CleanSaveState(m, () => { kept = m.U8(VoyageGen3.Repel); return []; }, PermanentRepel.Black2); Assert.Equal(0, kept); Assert.Equal(1, m.U8(VoyageGen3.Repel));
         VoyageGen3.SetRepel(m, false); Assert.Equal(0, m.U8(VoyageGen3.Repel)); var other = FakeMemory.Gba(); VoyageGen3.SetRepel(other, true); Assert.All(other.Raw(0), b => Assert.Equal(0, b));   // un autre jeu GBA : rien n'est écrit
     }
 }

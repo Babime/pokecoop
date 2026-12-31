@@ -1,9 +1,11 @@
 using System.IO; using System.Runtime.CompilerServices; using System.Text;
-using PokeCoop.Core.Emulation; using PokeCoop.Core.Roms; using PokeCoop.Pokemon; using PokeCoop.Pokemon.Duo; using PokeCoop.Pokemon.Experience; using PokeCoop.Core.Pokemon;
+using PokeCoop.Core.Emulation; using PokeCoop.Core.Roms; using PokeCoop.Pokemon; using PokeCoop.Pokemon.Duo; using PokeCoop.Pokemon.Experience; using PokeCoop.Core.Pokemon; using PokeCoop.Pokemon.Voyage;
 
 /// <summary>
-/// Combat à deux de Noir 2 entre deux moteurs DS, image par image ; la latence est comptée en images.
-/// usage : lab duo5 &lt;rom.nds&gt; --sav a.sav[,b.sav] --cores dossier [--core desmume] [--work d] [--lag 6] [--program essai.bin] --script "a A 6 40; …"
+/// Combat à deux de Noir 2 ou de Noir entre deux moteurs DS, image par image ; la latence est comptée en images.
+/// usage : lab duo5 &lt;rom.nds&gt; --sav a.sav[,b.sav] --cores dossier [--core desmume] [--work d] [--lag 6] [--program essai.bin] [--partie "badges lieu"] --script "a A 6 40; …"
+/// --partie : la sauvegarde est refaite avec l'équipe de test (voir Partie.cs) ; « _ » vaut un espace. --program : programme d'essai de tools/duo-nds/compiler.ps1 -Essai, avec les ordres « trainer », « goto » et « talk ».
+/// Sans programme d'essai : « install; boot; a go octets; allow; a Up 6; a A; a finish … » joue contre un vrai dresseur.
 /// </summary>
 public static class Duo5Lab
 {
@@ -23,10 +25,16 @@ public static class Duo5Lab
         public readonly string Tag = tag; public readonly LibretroCore Core = core; public readonly Queue<(InputState K, int N)> Keys = new(); (InputState K, int N) _cur;
         public readonly Queue<(long At, byte[] B)> Inbox = new(); public DuoAllow Allow; public int Sent; public Func<Side, InputState>? Auto; public bool Install; public IGameTracker? Track; public string Seen = ""; public readonly Queue<byte[]> Past = new();
         public InputState Next() { if (_cur.N <= 0) { if (!Keys.TryDequeue(out _cur)) return Auto?.Invoke(this) ?? default; } _cur.N--; return _cur.K; }
-        public readonly Gen5Experience Xp = Gen5Experience.Create("IREO")!; public (int Share, int Cap)? Rules; public bool XpReady = true;
+        public readonly Gen5Experience Xp = Gen5Experience.Create(_game.Code)!; public (int Share, int Cap)? Rules; public bool XpReady = true;
         public bool Idle => Keys.Count == 0 && _cur.N <= 0;
     }
 
+    /// <summary>Où lire la partie, pour vérifier ce qu'il reste après un combat.</summary>
+    /// <param name="Money">Argent, dans la sauvegarde ; les badges suivent.</param>
+    /// <param name="Flags">Drapeaux de l'histoire, dans la fiche des évènements. Trainer : celui du dresseur 0.</param>
+    sealed record Game(string Code, DuoRam.Edition Duo, uint Money, uint Flags, int Trainer);
+    static readonly Game[] Games = [new("IREO", DuoRam.Black2, 0x21100, 0x35E, 0x5F0), new("IRBF", DuoRam.Black, 0x21200, 0x27C, 0x58C)];
+    static Game _game = Games[0];
     static readonly List<Side> _s = []; static bool _film; static string _rom = ""; static int _cutAt = -1, _ring; static long _f; static int _lag; static bool _cut, _quiet = true; static string _work = "";
     static void Step(int n = 1)
     {
@@ -58,8 +66,8 @@ public static class Duo5Lab
     static uint Data(Side s) => s.Core.U32(s.Core.U32(DuoRam.At + 28) + 0x1C);
     static uint PartyAt(Side s) => s.Core.U32(Data(s) + 0x194);
     static uint SaveAt(Side s) => s.Core.U32(s.Core.U32(s.Core.U32(Data(s)) + 0x10) + 0x34);
-    static uint Money(Side s) => s.Core.U32(SaveAt(s) + 0x21100);
-    static bool Beaten(Side s, int trainer) { int f = trainer + 0x5F0; return (s.Core.U8(s.Core.U32(Data(s) + 0x1AC) + 0x35E + (uint)f / 8) >> f % 8 & 1) != 0; }
+    static uint Money(Side s) => s.Core.U32(SaveAt(s) + _game.Money);
+    static bool Beaten(Side s, int trainer) { int f = trainer + _game.Trainer; return (s.Core.U8(s.Core.U32(Data(s) + 0x1AC) + _game.Flags + (uint)f / 8) >> f % 8 & 1) != 0; }
     static List<PartyMon?> Party(Side s) { uint at = PartyAt(s); return Enumerable.Range(0, (int)Math.Min(s.Core.U32(at + 4), 6)).Select(i => MonCodec.ReadDs(s.Core.Bytes(at + 8 + (uint)i * 0xDC, 0xDC), 5, true)).ToList(); }
     static string PartyText(Side s) => $"  {_f} [{s.Tag}] {Money(s)} P : " + string.Join(", ", Party(s).Select(p => p == null ? "ILLISIBLE" : $"{p.SpeciesName} n.{p.Level} {p.Hp}/{p.MaxHp}{(p.Status is { Length: > 0 } x ? " " + x : "")}"));
     /// <summary>Force : PV et caractéristiques des trois premiers, pour choisir l'issue d'un combat.</summary>
@@ -97,13 +105,14 @@ public static class Duo5Lab
     {
         var o = new Dictionary<string, string>(); var pos = new List<string>();
         for (int i = 0; i < args.Length; i++) if (args[i].StartsWith("--")) o[args[i][2..]] = i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : ""; else pos.Add(args[i]);
-        if (o.TryGetValue("program", out var pr)) DuoRam.Program = File.ReadAllBytes(pr);
-        var rom = Path.GetFullPath(pos[0]); _rom = rom; var cores = Path.GetFullPath(o.GetValueOrDefault("cores") ?? "moteurs"); _lag = int.Parse(o.GetValueOrDefault("lag") ?? "3");
+        var rom = Path.GetFullPath(pos[0]); _rom = rom; var id = RomFile.Identify(rom).GameCode; _game = Games.FirstOrDefault(g => g.Code == id) ?? throw new InvalidDataException($"ERREUR jeu sans combat à deux : {id}");
+        if (o.TryGetValue("program", out var pr)) _game.Duo.Program = File.ReadAllBytes(pr);
+        var cores = Path.GetFullPath(o.GetValueOrDefault("cores") ?? "moteurs"); _lag = int.Parse(o.GetValueOrDefault("lag") ?? "3");
         _work = Path.GetFullPath(o.GetValueOrDefault("work") ?? "duolab"); Directory.CreateDirectory(_work); var info = CoreCatalog.Get(o.GetValueOrDefault("core") ?? "desmume"); var savs = o["sav"].Split(','); int code = 0;
         for (int i = 0; i < 2; i++)
         {
             var tag = i == 0 ? "a" : "b"; var dir = Path.Combine(_work, info.Id + tag); Directory.CreateDirectory(dir); var dll = Path.Combine(dir, info.FileName); File.Copy(Path.Combine(cores, info.FileName), dll, true);
-            var sav = File.ReadAllBytes(savs[Math.Min(i, savs.Length - 1)]); var own = Path.Combine(dir, "moteur", Path.GetFileNameWithoutExtension(rom)); Directory.CreateDirectory(Path.Combine(dir, "moteur"));
+            var sav = File.ReadAllBytes(savs[Math.Min(i, savs.Length - 1)]); if (o.TryGetValue("partie", out var start) && start.Replace('_', ' ').Split(' ', 2) is [var medals, var where]) (sav, _) = Partie.Make(PokeCoop.Core.Storage.SaveStore.IsDsv(sav) ? sav[..^122] : sav, rom, where, int.Parse(medals)); var own = Path.Combine(dir, "moteur", Path.GetFileNameWithoutExtension(rom)); Directory.CreateDirectory(Path.Combine(dir, "moteur"));
             if (info.Id == "desmume") { File.Delete(own + ".dsv"); File.WriteAllBytes(own + ".sav", sav); }                        // DeSmuME tient lui-même son fichier
             var c = new LibretroCore(info, dll, Path.Combine(dir, "systeme"), Path.Combine(dir, "moteur"), new Dictionary<string, string> { ["desmume_frameskip"] = o.GetValueOrDefault("skip") ?? "6", ["melonds_jit_enable"] = o.GetValueOrDefault("jit") ?? "enabled" }); c.Load(rom, GameSystem.NintendoDS); if (info.Id != "desmume") c.SetSaveRam(sav); _s.Add(new(tag, c));
         }
@@ -140,6 +149,16 @@ public static class Duo5Lab
                     File.WriteAllBytes(Path.Combine(_work, w[1] + ".png"), Png.Encode(img, cols * W, ps.Count * H2)); break;
                 }
             case "info": foreach (var p in ps) Console.WriteLine(Info(p)); break;
+            case "boot": // l'intro et « Continuer », jusqu'à la carte libre (il faut « install » avant)
+                { var calm = ps.ToDictionary(p => p, _ => 0); foreach (var p in ps) p.Auto = s => _f < 120 || calm[s] > 0 ? default : new(_f % 40 >= 5 ? PadButtons.None : _f / 40 % 3 == 0 ? PadButtons.Start : PadButtons.A);
+                  Until(ps, N(1, 6000), p => (calm[p] = DuoRam.Present(p.Core) && DuoRam.Ready(p.Core) ? calm[p] + 1 : 0) > 40, "PAS ATTEINT : la carte"); foreach (var p in ps) p.Auto = null; Console.WriteLine($"  {_f} sur la carte"); break; }
+            case "go": // go octets : voyage de PokeCoop vers cet endroit (voir VoyageGen5)
+                foreach (var p in ps)
+                {
+                    var travel = VoyageGen5.Create(RomFile.Identify(_rom))!; var to = Convert.FromHexString(w[1]); if (!travel.Valid(to) || travel.Stuck(p.Core) is not null || !travel.Go(p.Core, to)) throw new InvalidDataException($"pas parti : valable={travel.Valid(to)} bloqué={travel.Stuck(p.Core)}");
+                    Until([p], 1500, _ => travel.Phase(p.Core) == TravelPhase.Arrived, "pas arrivé"); travel.Clear(p.Core); for (int i = 0, calm = 0; i < 240 && calm < 40; i++) { Step(); calm = DuoRam.Ready(p.Core) ? calm + 1 : 0; } Console.WriteLine($"  {_f} [{p.Tag}] arrivé"); // pas toujours libre : un dresseur peut déjà nous avoir vus
+                }
+                break;
             case "install": foreach (var p in ps) p.Install = N(1, 1) != 0; break;
             case "sums": foreach (var p in ps) Console.WriteLine($"  [{p.Tag}] {DuoRam.Sums(p.Core)}"); break;
             case "peek": foreach (var p in ps) Console.WriteLine($"  [{p.Tag}] {w[1]}: {Convert.ToHexString(p.Core.Bytes(H(1), N(2, 16))!)}"); break;
@@ -149,12 +168,12 @@ public static class Duo5Lab
             case "film?": _film = true; break; // s'arrêter au milieu d'un combat sans échouer
             case "cutat": _cutAt = N(1, 600); break; // coupe la liaison après n images de combat
             case "strip": // strip fichier : remet le code d'origine relevé par « orig » et vide la zone (états d'une ancienne version)
-                { var src = File.ReadAllBytes(w[1]); foreach (var p in ps) { p.Core.Write(0x023D0000, new byte[0x8000]); for (uint i = 0; i < 10; i++) p.Core.Write(BitConverter.ToUInt32(DuoRam.Program, 16 + (int)i * 16 + 4), src.AsSpan((int)i * 12, 12)); } break; }
-            case "orig": File.WriteAllBytes(w[1], [.. Enumerable.Range(0, 10).SelectMany(i => ps[0].Core.Bytes(BitConverter.ToUInt32(DuoRam.Program, 16 + i * 16 + 4), 12)!)]); break;
+                { var src = File.ReadAllBytes(w[1]); foreach (var p in ps) { p.Core.Write(0x023D0000, new byte[0x8000]); for (uint i = 0; i < 10; i++) p.Core.Write(BitConverter.ToUInt32(_game.Duo.Program, 16 + (int)i * 16 + 4), src.AsSpan((int)i * 12, 12)); } break; }
+            case "orig": File.WriteAllBytes(w[1], [.. Enumerable.Range(0, 10).SelectMany(i => ps[0].Core.Bytes(BitConverter.ToUInt32(_game.Duo.Program, 16 + i * 16 + 4), 12)!)]); break;
             case "track": foreach (var p in ps) p.Track = GameTrackers.Create(p.Core, RomFile.Identify(_rom)); break;
             case "goto": foreach (var p in ps) p.Core.Write(DuoRam.At + 80, [.. BitConverter.GetBytes((ushort)N(1, 1)), .. BitConverter.GetBytes((ushort)(N(2, 0) << 8 | N(3, 0))), 99, 0, (byte)N(5, 0), (byte)N(4, 0)]); break; // goto lieu x z [sens 0-3] [hauteur] (programme d'essai)
             case "talk": foreach (var p in ps) p.Core.Write(DuoRam.At + 80, [(byte)N(1, 1), 0, 0, 0, 98, 0]); break; // talk script : parle au personnage de ce script (programme d'essai)
-            case "flag": foreach (var p in ps) { uint at = p.Core.U32(Data(p) + 0x1AC) + 0x35E + (uint)N(1, 0) / 8; byte v = p.Core.U8(at), bit = (byte)(1 << N(1, 0) % 8); Console.WriteLine($"  [{p.Tag}] drapeau {N(1, 0)} = {(v & bit) != 0}"); if (w.Length > 2) p.Core.W8(at, (byte)(N(2, 0) != 0 ? v | bit : v & ~bit)); } break;
+            case "flag": foreach (var p in ps) { uint at = p.Core.U32(Data(p) + 0x1AC) + _game.Flags + (uint)N(1, 0) / 8; byte v = p.Core.U8(at), bit = (byte)(1 << N(1, 0) % 8); Console.WriteLine($"  [{p.Tag}] drapeau {N(1, 0)} = {(v & bit) != 0}"); if (w.Length > 2) p.Core.W8(at, (byte)(N(2, 0) != 0 ? v | bit : v & ~bit)); } break;
             case "xp": foreach (var p in ps) p.Rules = N(1, 0) < 0 ? null : (N(1, 0), N(2, 0)); break; // xp part plafond ; xp -1 : sans le programme
             case "monset": // monset place décalage octets : champ d'un Pokémon déchiffré (A : objet, 38 : œuf)
                 foreach (var p in ps) { uint at = PartyAt(p) + 8 + (uint)N(1, 0) * 0xDC; var m = p.Core.Bytes(at, 0xDC)!; if (!MonCodec.TryDecodeDs(m)) throw new InvalidDataException("Pokémon illisible"); Convert.FromHexString(w[3]).CopyTo(m, (int)H(2)); p.Core.Write(at, MonCodec.EncodeDs(m)); } break;
@@ -165,10 +184,10 @@ public static class Duo5Lab
                     foreach (var p in _s) p.Auto = null; break;
                 }
             case "saveblock": foreach (var p in ps) { Console.WriteLine($"  [{p.Tag}] {w[1]}: {Convert.ToHexString(p.Core.Bytes(SaveAt(p) + H(1), 16)!)}"); if (w.Length > 2) p.Core.Write(SaveAt(p) + H(1), Convert.FromHexString(w[2])); } break; // saveblock décalage [octets] : lit, puis écrit (18BD8 : poche soins du sac)
-            case "xpinfo": foreach (var p in ps) Console.WriteLine($"  {_f} [{p.Tag}] badges={Gen5Experience.Badges(p.Core)} réglage={p.Core.U32(Gen5Experience.Place + 4):X8} combat={p.Core.U32(0x021AEF38):X8}/{p.Core.U32(0x021AF070):X8} équipe={p.Core.U32(0x021A2526):X8}/{p.Core.U32(0x021A2A68):X8}"); break;
+            case "xpinfo": foreach (var p in ps) Console.WriteLine($"  {_f} [{p.Tag}] badges={p.Xp.ReadBadges(p.Core)} réglage={p.Core.U32(Gen5Experience.Place + 4):X8} combat={p.Core.U32(0x021AEF38):X8}/{p.Core.U32(0x021AF070):X8} équipe={p.Core.U32(0x021A2526):X8}/{p.Core.U32(0x021A2A68):X8}"); break;
             case "exp": // expérience de toute l'équipe, et EV totaux
                 foreach (var p in ps) { uint at = PartyAt(p); Console.WriteLine($"  {_f} [{p.Tag}] " + string.Join(", ", Enumerable.Range(0, (int)Math.Min(p.Core.U32(at + 4), 6)).Select(i => { var m = p.Core.Bytes(at + 8 + (uint)i * 0xDC, 0xDC)!; return MonCodec.TryDecodeDs(m) ? $"n°{BitConverter.ToUInt16(m, 8)} n.{m[0x8C]} {BitConverter.ToUInt32(m, 0x10)} XP {BitConverter.ToUInt16(m, 0x8E)} PV {m.AsSpan(0x18, 6).ToArray().Sum(x => x)} EV" : "ILLISIBLE"; }))); } break;
-            case "badges": foreach (var p in ps) { uint at = SaveAt(p) + 0x21104; Console.WriteLine($"  [{p.Tag}] badges {p.Core.U8(at):X2}"); if (w.Length > 1) p.Core.W8(at, (byte)N(1, 0)); } break;
+            case "badges": foreach (var p in ps) { uint at = SaveAt(p) + _game.Money + 4; Console.WriteLine($"  [{p.Tag}] badges {p.Core.U8(at):X2}"); if (w.Length > 1) p.Core.W8(at, (byte)N(1, 0)); } break;
             case "var": foreach (var p in ps) { uint at = p.Core.U32(Data(p) + 0x1AC) + (H(1) - 0x4000) * 2; Console.WriteLine($"  [{p.Tag}] variable {w[1]} = {p.Core.U16(at)}"); if (w.Length > 2) p.Core.W16(at, (ushort)N(2, 0)); } break;
             case "party": foreach (var p in ps) Console.WriteLine(PartyText(p)); break;
             case "force": foreach (var p in ps) Strength(p, N(1, 300), N(2, 200), N(3, 3)); break; // force pv caractéristiques [combien]
@@ -193,5 +212,6 @@ public static class Duo5Lab
             default: var k = Enum.Parse<PadButtons>(w[0].Replace('+', ',')); foreach (var p in ps) for (int i = 0; i < N(3, 1); i++) { p.Keys.Enqueue((new(k), N(1, 6))); p.Keys.Enqueue((default, N(2, 18))); } Sync(ps); break;
         }
     }
+    static void Until(List<Side> ps, int max, Func<Side, bool> done, string late) { for (int i = 0; ; i++) { bool all = true; foreach (var p in ps) all &= done(p); if (all) return; if (i > max) throw new TimeoutException(late); Step(); } }
     static void Sync(List<Side> ps) { for (int i = 0; ps.Any(p => !p.Idle); i++) { if (i > 20000) throw new TimeoutException(); Step(); } }
 }

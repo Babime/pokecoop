@@ -1,17 +1,176 @@
 # Noir en français. La partie de départ est fabriquée une fois, sans jouer : l'introduction, une sauvegarde, puis « partie » ajoute l'équipe,
-# les badges et la place dans l'herbe de la Route 1. Pikachu N.20, Rattata N.24, Roucool N.15, deux badges.
+# les badges, le Centre d'Ogoesse déjà visité et la place dans l'herbe de la Route 1. Pikachu N.20, Rattata N.24, Roucool N.15, deux badges.
 titre: Noire
 rom: IRBF 256
 moteurs: desmume
 sauvegarde: noire.sav
-commun: suivi rencontres
+commun: suivi amis voyage rencontres repousse attaques xp limite
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --script
 
 [préparer]
 duree: 150
 joue: wait 600; A 6 24 640; info; B 6 30 4; X 6 60; Down 6 20 2; A 6 90 2; A 6 600; partie depart 2 Route 1
 attend: SUIVI Pokémon Noir Full partie=True .* lieu=Renouet
-attend: PARTIE : équipe de 3, 2 badges, Route 1
+attend: PARTIE : équipe de 3, 2 badges, Route 1.* Centre 3
+
+[combat sauvage : annoncé sauvage, efficacité connue, puis gagné]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 4000; wild; info; effets; fight; info
+attend: combat : Wild None contre \S
+attend: ^\d+ DANS LA LISTE
+attend: SUIVI .* champ=False libre=False
+attend: ^\d+ EFFETS Pikachu contre \S.* ×[\d.]
+attend: combat : Wild Won contre \S
+attend: COMBAT FINI
+attend: SUIVI .* champ=True libre=True
+refuse: combat : (Trainer|Link|Other|Wild (Lost|Ran|Caught|FoeFled))
+
+# Le bouton FUITE est en bas de l'écran tactile.
+[combat sauvage : la fuite]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 4000; wait 600; T@128,170 6 60 3; fight; info
+attend: combat : Wild None contre \S
+attend: combat : Wild Ran contre \S
+attend: COMBAT FINI
+attend: SUIVI .* champ=True libre=True
+refuse: combat : (Trainer|Link|Other|Wild (Lost|Won|Caught|FoeFled))
+
+# Les personnages n'apparaissent qu'en entrant dans un lieu : on part donc d'Ogoesse. Le dresseur, en 784,620, regarde vers la gauche ; pas d'herbe sur le chemin.
+[combat de dresseur : le premier de la Route 2 en venant d'Ogoesse]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 2_Ogoesse_786,606 --script
+joue: boot; vers 786,617; vers 783,617; vers 783,620; info; A 6 60 6; wait 120; effets; fight; info
+attend: SUIVI .* lieu=Route 2 case=783,620 champ=True libre=False
+attend: combat : Trainer None contre \S
+attend: ^\d+ EFFETS Pikachu contre \S.* ×[\d.]
+attend: combat : Trainer Won contre \S
+attend: COMBAT FINI
+attend: SUIVI .* champ=True libre=True
+refuse: combat : (Wild|Link|Other|Trainer (Lost|Ran))
+
+[carte libre : pas avec le menu ouvert, qui cache les amis]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; info; ami; X 6; info; wait 60; info; ami; B 6 60; info; ami
+attend: SUIVI .* champ=True libre=True
+attend: AMI VU
+attend: SUIVI .* champ=True libre=False
+attend: SUIVI .* champ=True libre=False
+attend: AMI CACHÉ
+attend: SUIVI .* champ=True libre=True
+attend: AMI VU
+
+[carte libre : pas pendant un dialogue, qui cache les amis, devant le panneau de la Route 1]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 2_Route_1_787,688 --script
+joue: boot; info; Up 6 30; info; ami; A 6 60; info; ami; free; info; ami
+attend: SUIVI .* case=787,688 champ=True libre=True
+attend: SUIVI .* case=787,688 champ=True libre=True
+attend: AMI VU
+attend: SUIVI .* case=787,688 champ=True libre=False
+attend: AMI CACHÉ
+attend: SUIVI .* case=787,688 champ=True libre=True
+attend: AMI VU
+
+# « go » reçoit un endroit comme un ami l'enverrait (voir VoyageGen5.Valid). Sa hauteur doit être la vraie, sinon le suivi ne se croit pas sur la carte. La rue de Volucité se parcourt sur des rails, pas sur des cases.
+[voyage : une rue à rails, Volucité, aller et retour]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; go 01000000010000001C00FFFF03000000010000000300010302000C0000000000; Right 20 40; here; home; place; back; place
+attend: ARRIVÉ : Volucité
+attend: ICI 01000000010000001C00FFFF.* Volucité
+attend: ARRIVÉ : Ogoesse
+attend: AUTRE CASE
+attend: ARRIVÉ : Volucité
+attend: MÊME CASE
+
+[voyage : sur l'eau, en surf, au Chenal 17]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; go 0102000001000000A701FFFF01000000000000000080CE02E97FFEFF0080F102; here; home; back; place
+attend: ARRIVÉ : Chenal 17
+attend: ICI 0102.* Chenal 17
+attend: ARRIVÉ : Ogoesse
+attend: ARRIVÉ : Chenal 17
+attend: MÊME CASE
+
+# Palais de N (264), Ligue pendant l'assaut (139), Métro de Combat (75) ; puis Volucité avec un rail qui n'existe pas.
+[voyage : un lieu fermé ou un endroit impossible est refusé]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; go 01000000010000000801FFFF0200000000000000008008000000000000800800; go 01000000010000008B00FFFF0200000000000000008008000000000000800800; go 01000000010000004B00FFFF0200000000000000008008000000000000800800; go 01000000010000001C00FFFF0300000001000000630001030200010000000000; info
+compte: 4 PAS PARTI : valable=False
+attend: SUIVI .* lieu=Route 1 .*libre=True
+refuse: ARRIVÉ|phase Moving
+
+# L'équipe est au niveau 15 à 24, les sauvages de la Route 14 autour de 47.
+[repousse : avec elle, un plus fort arrive quand même]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 8_Route_14 --script
+joue: boot; repel 1; hunt 3000
+attend: RENCONTRE
+
+# Deux badges : la limite du défi est celle du troisième champion, 23. Rattata est déjà au-dessus.
+[limite : celle du défi suit les badges de la partie]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; strong; points; xp 100 défi; hunt 4000; fight; gains
+attend: COMBAT FINI
+attend: 2 Rattata N\.24→24 XP 13824 \+0 à la limite
+attend: XP JUSTE : part 100 %, limite 23
+
+# Un sauvage de niveau 47 donne bien plus qu'un niveau. Au niveau 21, Pikachu a 9261 points d'XP. Roucool gagne plus ou moins selon le sauvage : rien d'exact à attendre de lui.
+[limite : un gros gain s'arrête au point près]
+duree: 90
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 8_Route_14 --script
+joue: boot; strong; points; xp 100 21; hunt 4000; fight; gains
+attend: COMBAT FINI
+attend: 1 Pikachu N\.20→21 XP 8000 \+1261$
+attend: 2 Rattata N\.24→24 XP 13824 \+0 à la limite
+attend: XP JUSTE : part 100 %, limite 21
+
+# La partie fabriquée n'a qu'un Super Bonbon, dans la deuxième poche du sac : s'il sert à la fin, c'est que le jeu l'avait gardé.
+[limite : un Super Bonbon est refusé au niveau permis, gardé, puis sert jusqu'à la limite]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 2_Route_1 --script
+joue: boot; xp 0 20; X 6 60; T@64,60 6 150; Right 6 60; A 6 60 2; A 6 120; points; A 6 90; xp 0 21; A 6 60; points
+attend: XP Pikachu N\.20 8000 \|
+attend: XP Pikachu N\.21 9261 \|
+
+# Combat de dresseur à deux : deux jeux côte à côte, « a » mène, « b » le rejoint depuis la Route 1. « go » pose « a » à côté du dresseur (Forêt d'Empoigne, dresseur 144), qui l'aborde lui-même s'il le voit.
+# L'équipe est rendue plus forte ou plus faible pour choisir l'issue ; « finish » joue au hasard à l'écran tactile et refuse une équipe changée.
+[combat à deux : gagné, la suite est juste chez les deux joueurs]
+duree: 130
+banc: duo5 {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --max 125 --script
+joue: ab install 1; ab boot; ab track; ab allow; ab force 300 300; a go 01000000010000009A00FFFF030000000000000000805D020000000000807402; a auto; ab state 3 1200; finish 144 1 0 14000; ab exp; ab info
+attend: \[a\] suivi : Trainer à deux None contre Venipatte\+Ponchiot
+attend: \[b\] suivi : Trainer à deux None contre Venipatte\+Ponchiot
+attend: \[b\] suivi : Trainer à deux Won contre
+attend: \[a\] 3224 P : Pikachu .* gagné 224 P ; battu : True
+attend: \[b\] 3224 P : Pikachu .* gagné 224 P ; battu : True
+attend: \[a\] n°25 n\.20 8[01]\d[1-9] XP 47 PV
+attend: \[b\] n°25 n\.20 8[01]\d[1-9] XP 47 PV
+attend: \[a\] duo=True état=Free/None libre=True .* issue=1
+attend: \[b\] duo=True état=Free/None libre=True .* issue=1
+attend: ^RÉUSSI
+
+# Pêcheur de la Route 14 (dresseur 431, niveau 62) ; un seul Pokémon valide chacun, à 1 PV. Le Centre soigne : 47 PV ensuite. Deux badges et un niveau 20 : le jeu prend 480 P,
+# et 24 P de plus par niveau gagné : il arrive qu'un adversaire tombe avant la défaite, et que l'un des deux Pikachu prenne de l'XP.
+[combat à deux : perdu, les deux joueurs reviennent au Centre soignés]
+duree: 130
+banc: duo5 {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --max 125 --script
+joue: ab install 1; ab boot; ab track; ab allow; ab force 0 1; ab force 1 1 1; a go 01000000010000007601FFFF03000000000000000080ED020000000000805401; a A 6 40 2; a auto; ab state 3 1200; finish 431 1 0 14000; ab exp; ab info
+attend: \[a\] suivi : Trainer à deux Lost contre Barloche
+attend: \[b\] suivi : Trainer à deux Lost contre Barloche
+attend: \[a\] (2520 P : Pikachu n\.20 47/47, .* gagné -480|2496 P : Pikachu n\.21 \d+/\d+, .* gagné -504|2472 P : Pikachu n\.22 \d+/\d+, .* gagné -528|2448 P : Pikachu n\.23 \d+/\d+, .* gagné -552|2424 P : Pikachu n\.24 \d+/\d+, .* gagné -576) P ; battu : False
+attend: \[b\] (2520 P : Pikachu n\.20 47/47, .* gagné -480|2496 P : Pikachu n\.21 \d+/\d+, .* gagné -504|2472 P : Pikachu n\.22 \d+/\d+, .* gagné -528|2448 P : Pikachu n\.23 \d+/\d+, .* gagné -552|2424 P : Pikachu n\.24 \d+/\d+, .* gagné -576) P ; battu : False
+attend: \[b\] n°25 n\.2\d \d+ XP [45]\d PV
+attend: \[b\] duo=True état=Free/None libre=True .* issue=0
+attend: ^RÉUSSI
+
+[combat à deux : la liaison coupe, le meneur recommence seul et l'autre retrouve sa carte]
+duree: 130
+banc: duo5 {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --max 125 --script
+joue: ab install 1; ab boot; ab track; ab allow; ab force 300 300; a go 01000000010000009A00FFFF030000000000000000805D020000000000807402; a auto; ab state 3 1200; cutat 900; finish 144 1 0 14000; ab exp; ab info
+attend: \[a\] Free issue=6
+attend: \[b\] suivi : - ; carte=True
+attend: \[a\] suivi : Trainer None contre Venipatte\+Ponchiot
+attend: \[a\] suivi : Trainer Won contre
+attend: \[a\] 3224 P : .* gagné 224 P ; battu : True
+attend: \[b\] 3000 P : Pikachu n\.20 300/300, Rattata n\.24 300/300, Roucool n\.15 300/300 ; gagné 0 P ; battu : False
+attend: \[b\] n°25 n\.20 8000 XP 300 PV
+attend: ^RÉUSSI
 
 [lancement depuis PokeCoop]
 moteurs:

@@ -105,32 +105,32 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 
 ### Rassemblement et Unstuck
 
-Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0), **Pokémon Émeraude, Rouge Feu et Vert Feuille en français** (BPEF, BPRF et BPGF v0), randomisés ou non, et **Pokémon Radical Red** (la version connue de PokeCoop), seul ou en monde partagé. Ailleurs, le Rassemblement reste un simple vote et le menu explique pourquoi Unstuck est indisponible.
+Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0), **Pokémon Noir, Émeraude, Rouge Feu et Vert Feuille en français** (IRBF, BPEF, BPRF et BPGF v0), randomisés ou non, et **Pokémon Radical Red** (la version connue de PokeCoop), seul ou en monde partagé. Ailleurs, le Rassemblement reste un simple vote et le menu explique pourquoi Unstuck est indisponible.
 
 - **Départ** : ta position est prise au moment du départ, quand tu ne bouges plus. Chacun part dès qu'il est libre : un combat, un dialogue ou un menu en cours se termine d'abord. Après cinq minutes d'attente, le départ est abandonné et PokeCoop le dit.
 - **Accord** : seuls les joueurs qui ont répondu « prêt » sont déplacés.
 - **Histoire** : arriver dans un lieu jamais visité est possible. Un joueur en retard peut donc sauter une partie de l'histoire, ou déclencher une scène plus tôt que prévu.
 - **Unstuck** (**Échap → Unstuck**) : ramène au dernier Centre Pokémon utilisé, comme après un K.O., mais sans soin et sans argent perdu (sur Émeraude, on arrive devant la porte). PokeCoop demande confirmation. Refusé en combat, et tant qu'un dialogue, un menu ou une scène est ouvert.
 - **Tunnel et Corde Sortie** ramènent ensuite à la ville du dernier Centre Pokémon.
-- **Lieux exclus** : ceux qui n'existent que le temps d'une activité (Métro de Combat, Entralink, Salle Union, Ruines Abyssales, Pokéwood, Trouées Cachées, étages de la Tour Noire et de l'Arbre Blanc ; sur Émeraude, bases secrètes, Zone de Combat, Parc Safari, plongée, bateau, salles de câble…). On n'y arrive pas et on n'en part pas de cette façon.
+- **Lieux exclus** : ceux qui n'existent que le temps d'une activité (Métro de Combat, Entralink, Salle Union, Ruines Abyssales, Pokéwood, Trouées Cachées, étages de la Tour Noire et de l'Arbre Blanc ; dans Noir, aussi le Palais de N et le Panthéon ; sur Émeraude, bases secrètes, Zone de Combat, Parc Safari, plongée, bateau, salles de câble…). On n'y arrive pas et on n'en part pas de cette façon.
 - La ROM n'est jamais modifiée. Une copie de secours de la dernière sauvegarde faite dans le jeu précède chaque déplacement.
 
 ## Partenaires
 
 En Monde partagé, l'icône aux épées sur la ligne d'un joueur propose de faire équipe ; il répond par oui ou non. Tant que le duo tient, un combat de dresseur lancé par l'un se joue à deux, chacun dans son jeu avec ses trois premiers Pokémon valides. La victoire compte dans les deux parties.
 
-- **Jeux pris en charge** : Pokémon Émeraude en français et Pokémon Noir 2 en anglais, randomisés ou non. Ailleurs, l'icône n'apparaît pas.
+- **Jeux pris en charge** : Pokémon Émeraude et Pokémon Noir en français, Pokémon Noir 2 en anglais, randomisés ou non. Les deux joueurs ont le même jeu. Ailleurs, l'icône n'apparaît pas.
 - **Menu → Partenaire** : distance (écran, zone, partout), dresseurs, champions, rejoindre (auto ou demander). Les réglages sont communs aux deux.
 - **Restent en solo** : partenaire trop loin ou occupé, adversaire avec un seul Pokémon, combat avec un allié du jeu, installations de combat, Pokémon sauvages.
 - **Champions** : l'histoire avance chez le partenaire s'il est dans la même arène et ne l'a pas déjà battu. Pour le Maître de la Ligue, le partenaire aide seulement.
-- Pendant le combat : pas de fuite, vitesse ×1, états rapides bloqués. Le sac marche ; sur Émeraude, chacun soigne ses propres Pokémon. Si la liaison coupe, le meneur finit avec l'ordinateur (Émeraude) ou recommence seul (Noir 2), et l'autre retrouve sa carte, équipe intacte.
-- La ROM n'est jamais modifiée : PokeCoop ajoute son programme à une copie temporaire (Émeraude) ou en mémoire (Noir 2). Une copie de secours de la sauvegarde est faite avant le premier combat à deux de la séance.
+- Pendant le combat : pas de fuite, vitesse ×1, états rapides bloqués. Le sac marche ; sur Émeraude, chacun soigne ses propres Pokémon. Si la liaison coupe, le meneur finit avec l'ordinateur (Émeraude) ou recommence seul (Noir et Noir 2), et l'autre retrouve sa carte, équipe intacte.
+- La ROM n'est jamais modifiée : PokeCoop ajoute son programme à une copie temporaire (Émeraude) ou en mémoire (Noir et Noir 2). Une copie de secours de la sauvegarde est faite avant le premier combat à deux de la séance.
 
 ## MultiXP et limite de niveau
 
 Dans le menu de jeu (**Échap**), **MultiXP** propose **Off** ou une part de 50 à 100 %. Le réglage est personnel et enregistré pour ce jeu. En monde partagé, l'hôte peut aussi le fixer pour tout le salon, à la création (**À plusieurs → MultiXP**) ou en cours de partie. Les Pokémon ayant participé au K.O. gardent leur gain normal. Les équipiers valides en réserve reçoivent la part choisie, avec un seul gain par adversaire K.O.
 
-Sur **Pokémon Émeraude, Rouge Feu et Vert Feuille en français (BPEF, BPRF et BPGF v0)** et **Pokémon Noir 2 (USA/Europe, IREO v0)**, randomisés ou non, sur **Pokémon Émeraude d'origine en anglais (BPEE v0)** et sur **Pokémon Radical Red** (la version connue de PokeCoop), la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
+Sur **Pokémon Émeraude, Rouge Feu et Vert Feuille en français (BPEF, BPRF et BPGF v0)**, **Pokémon Noir en français (IRBF v0)** et **Pokémon Noir 2 (USA/Europe, IREO v0)**, randomisés ou non, sur **Pokémon Émeraude d'origine en anglais (BPEE v0)** et sur **Pokémon Radical Red** (la version connue de PokeCoop), la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
 
 ## Banque et échanges
 
@@ -164,7 +164,7 @@ Clique sur une commande, puis appuie sur la touche ou le bouton voulu.
 
 **Auto-clic** : au même endroit, choisis une touche ou un bouton pour **A en rafale** ou **B en rafale**. Tant que tu le tiens, PokeCoop appuie environ sept fois par seconde (plus vite en accéléré). En jeu, cette touche ne sert plus qu'à cela. L2 et R2 perdent leur raccourci si tu leur donnes un rôle.
 
-**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Dans Noir 2 en anglais, dans Émeraude, Rouge Feu et Vert Feuille en français et dans Radical Red, il est écrit dans le menu des attaques du jeu ; ailleurs, dans un panneau à côté. Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
+**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Dans Noir 2 en anglais, dans Noir, Émeraude, Rouge Feu et Vert Feuille en français et dans Radical Red, il est écrit dans le menu des attaques du jeu ; ailleurs, dans un panneau à côté. Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
 
 **Fiche de l'adversaire** : types, faiblesses et résistances, stats de base, évolutions. Chaque information s'active à part dans **Réglages → Jeu**. PokeCoop ne montre que ce qui est public pour l'espèce, jamais l'objet, le talent, les attaques ou les stats exactes de ce Pokémon. Une information changée par le mélange est cachée.
 
@@ -185,13 +185,13 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 - Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune, le MultiXP choisi par l'hôte et les déplacements du Rassemblement, et compte autrement les pertes et les ratés.
 - Unstuck ne peut pas interrompre une scène bloquée : si le jeu ne rend plus la main, recharge un état ou ta dernière sauvegarde.
 - Émeraude en anglais : seulement MultiXP et limite de niveau, et sur la version d'origine. Les programmes anglais du reste sont écrits mais n'ont pas été essayés sur une vraie cartouche : ils ne sont pas proposés (`EmeraldRom.Offered`).
-- Combats à deux : Pokémon Émeraude en français et Pokémon Noir 2 en anglais seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
+- Combats à deux : Pokémon Émeraude et Pokémon Noir en français, Pokémon Noir 2 en anglais seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
 - Les hacks qui déplacent beaucoup de données peuvent n'être reconnus qu'en partie. Le jeu et la partie partagée marchent quand même.
 - Le randomizer (Universal Pokémon Randomizer FVX) lit surtout les ROM d'origine ; beaucoup de hacks, dont Radical Red, sont refusés.
 - Radical Red : les échanges par câble marchent. Un combat entre joueurs se joue jusqu'au dernier K.O., mais se bloque ensuite : il faut redémarrer le jeu (la sauvegarde d'avant le combat reste bonne). Son « Minimal Grinding Mode » cache les hôtesses du club, donc empêche échanges et combats.
 - Câble GBA : une coupure réseau de 3 secondes fait échouer l'échange en cours. Avec un ping de 250 ms, l'échange passe mais les joueurs peuvent rester bloqués dans la salle.
 - Sans fil DS (combats et salle Union) : expérimental. Il faut choisir le moteur melonDS DS dans la fiche du jeu. Les deux consoles se trouvent, mais la liaison est très lente (5 à 15 images/s mesurées sur un même PC) et ne convient pas à distance.
-- Hors de Noir 2 en anglais, d'Émeraude, Rouge Feu et Vert Feuille en français, de Radical Red et d'Émeraude d'origine en anglais, les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
+- Hors de Noir 2 en anglais, de Noir, Émeraude, Rouge Feu et Vert Feuille en français, de Radical Red et d'Émeraude d'origine en anglais, les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
 
 ## Pour les développeurs
 
@@ -199,7 +199,7 @@ Pour donner les fonctions de PokeCoop à un nouveau jeu : [docs/ajouter-un-jeu.m
 
 .NET 8 SDK. `dotnet test` lance les tests ; `tools\publier.ps1` fabrique `dist\PokeCoop`. GitHub relance les tests à chaque pull request et à chaque changement de `master` (`.github/workflows/tests.yml`).
 
-`tools\essayer-jeux.ps1` essaie PokeCoop dans les vrais jeux, sur ton PC : il lance chaque jeu, rejoue des parties de test et vérifie seul le suivi, les déplacements, la Repousse, le MultiXP, la limite de niveau et un salon à deux. Il répond « OK » ou montre ce qui a raté. Il lui faut tes ROM (dossier `ROMs` du Bureau, `-Roms` ou `POKECOOP_TEST_ROMS`), les moteurs dans `moteurs` et, pour Noir 2, Platine et Radical Red, une sauvegarde dans `sauvegardes-essais`. Ce dossier reste sur ton PC. `-Jeu "Noir 2"` n'essaie qu'un jeu. Les essais sont décrits dans `tools/PokeCoop.Lab/essais`, un fichier par jeu.
+`tools\essayer-jeux.ps1` essaie PokeCoop dans les vrais jeux, sur ton PC : il lance chaque jeu, rejoue des parties de test et vérifie seul le suivi, les déplacements, la Repousse, le MultiXP, la limite de niveau, un salon à deux et, sur Noir et Noir 2, les combats de dresseur à deux. Il répond « OK » ou montre ce qui a raté. Il lui faut tes ROM (dossier `ROMs` du Bureau, `-Roms` ou `POKECOOP_TEST_ROMS`), les moteurs dans `moteurs` et, pour Noir 2, Platine et Radical Red, une sauvegarde dans `sauvegardes-essais`. Ce dossier reste sur ton PC. `-Jeu "Noir 2"` n'essaie qu'un jeu. Les essais sont décrits dans `tools/PokeCoop.Lab/essais`, un fichier par jeu.
 
 Pour sortir une version : change `<Version>` dans `Directory.Build.props`, écris les nouveautés dans `docs/versions/<version>.md`, puis lance `tools\livrer.ps1`. Il teste et fabrique l'installeur dans `dist\Livraison`. Avec `-Publier`, depuis `master`, il le met en ligne : tous les joueurs reçoivent la proposition. La variable `POKECOOP_MAJ` fait chercher les mises à jour dans un dossier ou à une adresse d'essai.
 
@@ -215,6 +215,8 @@ Pour sortir une version : change `<Version>` dans `Directory.Build.props`, écri
 | `tools/experience-gba` | Programme GBA du MultiXP et de la limite de niveau (`compiler.ps1`) |
 | `tools/terrain-gba` | Programme GBA des déplacements et de la Repousse (`compiler.ps1`) |
 | `tools/voyage-nds` | Programme DS des déplacements : Rassemblement et Unstuck (`compiler.ps1`) |
+| `tools/experience-nds` | Programme DS du MultiXP et de la limite de niveau (`build.sh`) |
+| `tools/duo-nds` | Programme DS du combat à deux (`compiler.ps1`) |
 | `tools/PokeCoop.Lab`, `tools/PokeCoop.UiLab` | Bancs d'essai sans écran, et de l'interface |
 
 Licence GPL-3.0. Voir [LICENSE](LICENSE) et [docs/LICENCES-TIERCES.txt](docs/LICENCES-TIERCES.txt).

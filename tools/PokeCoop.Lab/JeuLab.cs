@@ -13,10 +13,11 @@ using PokeCoop.Pokemon.Voyage;
 /// <summary>
 /// Le banc commun à tous les jeux : il branche les mécaniques comme PlaySession et ne connaît aucune adresse. Un nouveau jeu n'a donc pas besoin du sien.
 /// usage : lab jeu rom [--core x] [--sav f] [--work d] --cores dossier --script "ordre arg …; ordre …"
+/// --partie "badges lieu [x,y]" : refait d'abord la sauvegarde avec l'équipe de test, à cet endroit (voir Partie.cs) ; « _ » vaut un espace. Pour un dialogue ou un dresseur précis. « badges - » laisse le joueur où il est.
 /// La sauvegarde doit être dans les hautes herbes : le banc n'a pas de coordonnées, il part de là et y revient.
 /// ordres : fiche (ce que PokeCoop sait faire ici) | boot (jusqu'à la carte) | info | here | home | back | go octets | place (même case que « here » ?) |
-///          repel 0/1 | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | menu | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe) |
-///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | partie nom badges lieu (fabrique une partie de test depuis la sauvegarde du jeu, voir Partie.cs) | peek adresse n | poke adresse octets
+///          repel 0/1 | vers x,y (à pied : de côté d'abord, puis de haut en bas) | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | icones [nom] (celles des Pokémon du lieu) | effets (efficacité connue, sans toucher à rien) | menu | ami [dx,dy] (où se dessine un ami à tant de cases du joueur : le milieu de ses pieds ; caché sous une interface du jeu) | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe ; « défi » : celui du jeu pour les badges de la partie, comme en défi) |
+///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | partie nom badges lieu [x,y] (fabrique une partie de test depuis la sauvegarde du jeu, voir Partie.cs) | peek adresse n | poke adresse octets
 /// </summary>
 internal static class JeuLab
 {
@@ -36,6 +37,7 @@ internal static class JeuLab
         var work = Path.GetFullPath(o.GetValueOrDefault("work") ?? Path.Combine(Path.GetTempPath(), "pokecoop-jeu")); var saves = Path.Combine(work, "saves"); Directory.CreateDirectory(saves);
         var info = CoreCatalog.Get(o.GetValueOrDefault("core") ?? (ds ? "desmume" : "mgba")); var name = Path.GetFileNameWithoutExtension(path);
         byte[]? sav = null; if (o.TryGetValue("sav", out var file)) { sav = File.ReadAllBytes(file); if (SaveStore.IsDsv(sav)) sav = sav[..^122]; else if (!ds) sav = sav[..Math.Min(sav.Length, 0x20000)]; }
+        if (sav != null && o.TryGetValue("partie", out var start) && start.Replace('_', ' ').Split(' ', 2) is [var medals, var where]) (sav, _) = Partie.Make(sav, path, where, int.Parse(medals));
         // DeSmuME lit la sauvegarde à côté du jeu ; les autres la reçoivent en mémoire.
         if (sav != null && info.Id == "desmume") { File.Delete(Path.Combine(saves, name + ".dsv")); File.WriteAllBytes(Path.Combine(saves, name + ".sav"), sav); }
 
@@ -47,13 +49,13 @@ internal static class JeuLab
         var noRepel = PermanentRepel.UnavailableReason(id, info, false, false); var repel = noRepel == null ? new PermanentRepel(support) : null;
         var tracker = GameTrackers.Create(c, id); var s = tracker.Update(0);
 
-        long f = 0; int share = 0, cap = 0; string fight = "-"; TravelPhase phase = 0; byte[]? spot = null; MapPosition? from = null; (uint Key, uint Exp, int Level, bool Out)[] had = []; uint party = 0;
+        long f = 0; int share = 0, cap = 0; string fight = "-"; TravelPhase phase = 0; byte[]? spot = null; MapPosition? from = null; int clear = 0; (uint Key, uint Exp, int Level, bool Out)[] had = []; uint party = 0; bool xpReady = true;
         void Say(string text) => Console.WriteLine($"{f} {text}");
         bool InBattle() => s.Battle is { Result: BattleResult.None };
         bool Ready() => s is { SaveLoaded: true, InOverworld: true } && !InBattle() && (travel?.Ready(c) ?? s.FieldOverlayClear);
         void Step(InputState k = default)
         {
-            f++; repel?.Sync(c); xp?.Apply(c, share, cap); c.Run(k); s = tracker.Update(f);
+            f++; repel?.Sync(c); xpReady = xp?.Apply(c, share, cap) ?? true; c.Run(k); s = tracker.Update(f); clear = s.FieldOverlayClear ? clear + 1 : 0;
             if ((s.Battle is { } b ? $"{b.Kind} {b.Result} contre {string.Join(", ", b.Foes.Select(p => $"{p.SpeciesName} N.{p.Level}"))}" : "-") is var t && t != fight) { fight = t; Say("combat : " + t); }
             if (travel != null && travel.Phase(c) is var p2 && p2 != phase) { phase = p2; Say($"phase {p2}"); }
         }
@@ -105,10 +107,11 @@ internal static class JeuLab
                 long won = now[i].Exp - (long)old.Exp; if (i == 0) lead = won; bool shut = old.Out || old.Level >= 100 || cap > 0 && old.Level >= cap;
                 Say($"  {i + 1} {s.Party[i].SpeciesName} N.{old.Level}→{now[i].Level} XP {old.Exp} +{won}{(old.Out ? " K.O. ou œuf" : shut ? " à la limite" : "")}");
                 if (shut ? won != 0 : i == 0 || share > 0 ? won <= 0 : won != 0) wrong.Add($"{i + 1} : {won} XP");
-                // Le niveau et l'origine changent un peu la part : on n'attend que l'ordre de grandeur.
-                else if (!shut && i > 0 && lead > 0 && share > 0 && (won < lead * share / 300.0 - 1 || won > lead * share / 100.0 * 2 + 1)) wrong.Add($"{i + 1} : {won} XP, loin de {share} % de {lead}");
+                // Le niveau et l'origine changent un peu la part : on n'attend que l'ordre de grandeur. Un gain coupé par la limite ne se compare pas.
+                else if (!shut && i > 0 && lead > 0 && (cap == 0 || had[0].Level < cap && now[0].Level < cap && now[i].Level < cap) && share > 0 && (won < lead * share / 300.0 - 1 || won > lead * share / 100.0 * 2 + 1)) wrong.Add($"{i + 1} : {won} XP, loin de {share} % de {lead}");
                 if (cap > 0 && old.Level < cap && now[i].Level > cap) wrong.Add($"{i + 1} : au-dessus de {cap}");
             }
+            if (!xpReady) wrong.Add("réglage refusé : le code du jeu n'est pas celui attendu");
             if (now.All(m => had.Any(h => h.Key == m.Key && h.Exp == m.Exp))) wrong.Add("personne n'a rien gagné"); if (now.Length < 2) wrong.Add("il faut au moins deux Pokémon");
             Say(wrong.Count == 0 ? $"XP JUSTE : part {share} %, limite {cap}" : $"XP FAUSSE : part {share} %, limite {cap} ; {string.Join(" ; ", wrong)}");
         }
@@ -118,7 +121,7 @@ internal static class JeuLab
             var w = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); int N(int i, int d = 0) => i < w.Length ? int.Parse(w[i]) : d; string Out(string ext) => Path.Combine(work, Path.GetFileName(w[1]) + ext);
             switch (w[0])
             {
-                case "fiche": Console.WriteLine($"FICHE {s.GameName} suivi={s.Support} voyage={noTravel ?? (travel == null ? "cartes illisibles" : "oui")} repousse={noRepel ?? "oui"} xp={(xp == null ? "non" : "oui")} limites={(LevelCaps.Knows(xp?.GameName ?? s.GameName) ? "oui" : "non")} menu={(support?.Moves != null || support == null && MoveMenu.Known(id.GameCode) ? "oui" : "non")}"); break;
+                case "fiche": Console.WriteLine($"FICHE {s.GameName} suivi={s.Support} voyage={noTravel ?? (travel == null ? "cartes illisibles" : "oui")} repousse={noRepel ?? "oui"} duo={(PokeCoop.Pokemon.Duo.DuoGame.Create(id, true) == null ? "non" : "oui")} xp={(xp == null ? "non" : "oui")} limites={(LevelCaps.Knows(xp?.GameName ?? s.GameName) ? "oui" : "non")} menu={(support?.Moves != null || support == null && MoveMenu.Known(id.GameCode) ? "oui" : "non")}"); break;
                 case "boot": // l'intro, le menu « Continuer », puis les résumés que certains jeux affichent
                     Until(() => s is { SaveLoaded: true, InOverworld: true }, N(1, 6000), i => i < 120 ? PadButtons.None : Tap(i, i / 40 % 3 == 0 ? PadButtons.Start : PadButtons.A, 40)); bool ok = Free();
                     Say(ok ? $"SUR LA CARTE : {s.Position?.ZoneName}" : $"PAS ATTEINT : la carte (partie={s.SaveLoaded} carte={s.InOverworld})"); break;
@@ -129,6 +132,12 @@ internal static class JeuLab
                 case "go": Leave(Convert.FromHexString(w[1])); break;
                 case "place": Say($"{(from is { } a && s.Position is { } b && (a.MapGroup, a.MapId, a.X, a.Y) == (b.MapGroup, b.MapId, b.X, b.Y) ? "MÊME CASE" : "AUTRE CASE")} {s.Position?.ZoneName} {s.Position?.X},{s.Position?.Y}"); break;
                 case "repel": (repel ?? throw new InvalidOperationException("ERREUR repousse : " + noRepel)).Enabled = N(1) != 0; break;
+                case "vers":
+                {
+                    var to = w[1].Split(',').Select(int.Parse).ToArray(); int n = Until(() => InBattle() || s.Position is { } p && p.X == to[0] && p.Y == to[1], N(2, 900), _ => s.Position is not { } p || Math.Abs(p.X - to[0]) is > 0 and < 1 || p.X == to[0] && Math.Abs(p.Y - to[1]) < 1 ? PadButtons.None /* un pas commencé se finit seul */
+                        : p.X != to[0] ? p.X < to[0] ? PadButtons.Right : PadButtons.Left : p.Y < to[1] ? PadButtons.Down : PadButtons.Up);
+                    Say($"{(s.Position is { } q && q.X == to[0] && q.Y == to[1] ? "ARRIVÉ À PIED" : "ARRÊTÉ")} {s.Position?.ZoneName} {s.Position?.X},{s.Position?.Y} après {n} images"); break;
+                }
                 case "hunt": // une case de chaque côté du point de départ, pour ne jamais sortir des hautes herbes ; de haut en bas si un mur empêche de bouger
                 {
                     if (!Free(1200) || s.Position is not { } home) { Say("PAS LIBRE pour chercher un combat"); break; }
@@ -148,10 +157,29 @@ internal static class JeuLab
                     var zone = WildZones.Read(path, id.GameCode, p.ZoneName, o.ContainsKey("mixed"), $"route:{p.ZoneId}"); var all = zone?.Groups.SelectMany(g => g.Mons).ToList() ?? []; var foe = s.Battle?.Foes.FirstOrDefault();
                     Say($"{(foe != null && all.Any(m => m.Species == foe.SpeciesName) ? "DANS LA LISTE" : "PAS DANS LA LISTE")} {p.ZoneName} : {foe?.SpeciesName} N.{foe?.Level} ; {string.Join(", ", all.Select(m => m.Species).Distinct())}"); break;
                 }
+                case "icones": // celles des Pokémon du lieu, comme le tableau de PokeCoop ; « icones nom » les garde en image
+                {
+                    var read = support != null ? support.Icons(c, path) : ds ? SpeciesIcon.ReadGen5(c, path) : dex => SpeciesIcon.ReadGba(path, dex);
+                    var here = WildZones.Read(path, id.GameCode, s.Position?.ZoneName ?? "", o.ContainsKey("mixed"), $"route:{s.Position?.ZoneId}")?.Groups.SelectMany(g => g.Mons).DistinctBy(m => m.Dex).ToList() ?? [];
+                    var seen = here.Select(m => read?.Invoke(m.Dex)).ToList(); var missing = here.Where((_, i) => seen[i] is not { Width: 32, Height: 32 } image || image.Pixels.Where(p => p != 0).Distinct().Count() < 3).Select(m => m.Species).ToList();
+                    if (w.Length > 1) { var strip = new int[here.Count * 32 * 32]; for (int i = 0; i < seen.Count; i++) for (int y = 0; y < 32 && seen[i] != null; y++) Array.Copy(seen[i]!.Pixels, y * 32, strip, y * here.Count * 32 + i * 32, 32); File.WriteAllBytes(Out(".png"), Png.Encode(strip, here.Count * 32, 32)); }
+                    Say(here.Count == 0 ? "ICÔNES : aucun Pokémon connu ici" : missing.Count > 0 ? $"ICÔNES ILLISIBLES : {string.Join(", ", missing)}" : $"ICÔNES LUES {here.Count} : {string.Join(", ", here.Select(m => m.Species))}"); break;
+                }
+                case "effets":
+                {
+                    Until(() => s.Matchup is { Mine.Count: > 0, Foes.Count: > 0 }, N(1, 1500), _ => PadButtons.None); var mine = s.Matchup?.Mine.FirstOrDefault();
+                    Say($"{(mine == null ? "EFFETS INCONNUS" : "EFFETS")} {mine?.SpeciesName} contre {s.Matchup?.Foes.FirstOrDefault()?.SpeciesName} : {string.Join(", ", mine?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break;
+                }
                 case "menu":
                 {
                     int seen = 0; Until(() => (seen = Buttons()) != 0, 3000, i => i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None);
                     Say($"{(seen != 0 ? "MENU VU" : "MENU PAS VU")} {seen} : {string.Join(", ", s.Matchup?.Mine.FirstOrDefault()?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break;
+                }
+                case "ami": // comme CoopSession : trois images de carte libre, puis la place que donne le suivi
+                {
+                    for (int i = 0; i < 4; i++) Step(); var d = (w.ElementAtOrDefault(1) ?? "0,0").Split(',').Select(int.Parse).ToArray(); const int wide = 16, high = 32;
+                    var told = clear < 3 ? "AMI CACHÉ" : s.Position is { } p && tracker.TryProject(p with { X = p.X + d[0], Y = p.Y + d[1] }, wide, high, out var x, out var y) ? $"AMI VU {MathF.Round(x + wide / 2f)},{MathF.Round(y + high)}" : "AMI HORS DE L'ÉCRAN";
+                    Say($"{told} : {d[0]},{d[1]} depuis {s.Position?.X},{s.Position?.Y}"); break;
                 }
                 case "strong": // l'équipe frappe fort et tient bon, pour finir vite un combat
                     Points(); for (int i = 0; i < s.Party.Count; i++)
@@ -160,7 +188,8 @@ internal static class JeuLab
                         for (int k = unit + 2; k < unit + 16; k += 2) BitConverter.TryWriteBytes(m.AsSpan(k), (ushort)300); c.Write(at, ds ? MonCodec.EncodeDs(m) : m);
                     }
                     Step(); break;
-                case "xp": if (w.Length > 2 && w[2] == "haut" && s.Party.Select(p => p.Level).Distinct().Count() < 2) throw new InvalidDataException("ERREUR limite : il faut une équipe de niveaux différents"); share = N(1); cap = w.Length > 2 && w[2] == "haut" ? s.Party.Max(p => p.Level) : N(2); if (xp == null) throw new InvalidOperationException("ERREUR XP : ce jeu ne sait pas partager l'expérience"); break;
+                case "xp": if (w.Length > 2 && w[2] == "haut" && s.Party.Select(p => p.Level).Distinct().Count() < 2) throw new InvalidDataException("ERREUR limite : il faut une équipe de niveaux différents"); share = N(1); if (xp == null) throw new InvalidOperationException("ERREUR XP : ce jeu ne sait pas partager l'expérience");
+                    cap = w.ElementAtOrDefault(2) switch { "haut" => s.Party.Max(p => p.Level), "défi" => LevelCaps.For(LevelCaps.Auto, xp.GameName, xp.ReadBadges(c)), _ => N(2) }; break;
                 case "points": had = Points(); Say($"XP {string.Join(" | ", had.Select((m, i) => $"{s.Party[i].SpeciesName} N.{m.Level} {m.Exp}"))}"); break;
                 case "fight": // A d'abord ; B aussi si le combat traîne, pour sortir d'une question
                 { int n = Until(() => !InBattle() && Ready(), N(1, 12000), i => Tap(i, i < 3000 || i / 24 % 10 < 6 ? PadButtons.A : PadButtons.B)); Say($"{(Ready() ? "COMBAT FINI" : "COMBAT PAS FINI")} après {n} images"); break; }
