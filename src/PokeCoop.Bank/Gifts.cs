@@ -12,7 +12,10 @@ namespace PokeCoop.Bank;
 public sealed partial class PokemonBank
 {
     const string GiftPrefix = "PKC1-";
-    sealed record Gift(string Id, string Format, byte[] Raw, string? Origin);
+    sealed record Gift(string Id, string Format, byte[] Raw, string? Origin)
+    {
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public MonCard? Card { get; init; }
+    }
     string GiftLog => Path.Combine(Path.GetDirectoryName(_file)!, "envois.txt");
     string UsedLog => Path.Combine(Path.GetDirectoryName(_file)!, "recus.txt");
 
@@ -22,7 +25,7 @@ public sealed partial class PokemonBank
         Edit(boxes =>
         {
             var e = boxes[box].Slots[slot] ?? throw new BankException("Cette case est vide.");
-            code = Pack(new(Convert.ToHexString(RandomNumberGenerator.GetBytes(8)), e.Format, e.Raw, e.Origin));
+            code = Pack(new(Convert.ToHexString(RandomNumberGenerator.GetBytes(8)), e.Format, e.Raw, e.Origin) { Card = e.Card });
             // Noté avant de retirer le Pokémon : une coupure ne peut pas le perdre.
             File.AppendAllText(GiftLog, $"{DateTime.Now:yyyy-MM-dd HH:mm}  {Mons.Describe(e).SpeciesName}{Environment.NewLine}{code}{Environment.NewLine}{Environment.NewLine}");
             Put(boxes, box, slot, null);
@@ -33,9 +36,9 @@ public sealed partial class PokemonBank
     /// <summary>Range le Pokémon dans la première case libre à partir de la boîte donnée.</summary>
     public (BankMon Mon, int Box) Receive(string code, int fromBox = 0)
     {
-        var g = Unpack(code); var e = new Entry(g.Format, g.Raw, g.Origin); PKM pk;
-        try { pk = e.ToPkm(); } catch (Exception x) when (x is ArgumentException or IndexOutOfRangeException) { throw new BankException("Ce code ne contient pas un Pokémon lisible.", x); }
-        if (pk.Species == 0 || pk.Species > pk.MaxSpeciesID || !pk.ChecksumValid) throw new BankException("Ce code ne contient pas un Pokémon valide.");
+        var g = Unpack(code); var e = new Entry(g.Format, g.Raw, g.Origin) { Card = g.Card };
+        // Au format des boîtes : le jeu refera les statistiques, celles du code n'entrent pas.
+        if (e.IsHack) { Check(e); e = e with { Raw = RadicalRedMon.Compress(e.Raw) }; } else CheckPkm(e);
         int at = -1;
         Edit(boxes =>
         {
@@ -48,6 +51,20 @@ public sealed partial class PokemonBank
             if (at < 0) throw new BankException("La banque est pleine.");
         });
         File.AppendAllText(UsedLog, g.Id + Environment.NewLine); ContentVersion++; return (Mons.Describe(e), at);
+    }
+
+    static void CheckPkm(Entry e)
+    {
+        PKM pk;
+        try { pk = e.ToPkm(); } catch (Exception x) when (x is ArgumentException or IndexOutOfRangeException) { throw new BankException("Ce code ne contient pas un Pokémon lisible.", x); }
+        if (pk.Species == 0 || pk.Species > pk.MaxSpeciesID || !pk.ChecksumValid) throw new BankException("Ce code ne contient pas un Pokémon valide.");
+    }
+    /// <summary>Un code vient d'un ami : tailles, numéros et description sont contrôlés avant d'entrer dans la banque.</summary>
+    static void Check(Entry e)
+    {
+        if (e.Raw.Length is not (RadicalRedMon.BoxSize or RadicalRedMon.PartySize) || !RadicalRedRom.Plausible(RadicalRedMon.Compress(e.Raw))
+            || e.Card is not { Dex: <= 1025, Level: >= 1 and <= 100, Species.Length: > 0 and <= 20, Ability.Length: <= 20, Item.Length: <= 20, Types.Length: <= 2, Moves.Length: <= 4 } c || c.Moves.Any(m => m is not { Length: <= 20 }))
+            throw new BankException("Ce code ne contient pas un Pokémon valide.");
     }
 
     static void Put(List<BoxData> boxes, int box, int slot, Entry? e) { var s = boxes[box].Slots.ToArray(); s[slot] = e; boxes[box] = boxes[box] with { Slots = s }; }

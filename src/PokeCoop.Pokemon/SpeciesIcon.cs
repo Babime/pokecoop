@@ -56,7 +56,7 @@ public static class SpeciesIcon
         };
     }
 
-    static SpriteImage Decode(ReadOnlySpan<byte> tiles, ReadOnlySpan<byte> palette)
+    internal static SpriteImage Decode(ReadOnlySpan<byte> tiles, ReadOnlySpan<byte> palette)
     {
         const int size = 32;
         var pixels = new int[size * size];
