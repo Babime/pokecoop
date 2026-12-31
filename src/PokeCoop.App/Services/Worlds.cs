@@ -23,7 +23,7 @@ public sealed record World(GameEntry Game, RunEntry? Run)
     public DateTime LastPlayed => Run?.LastPlayed ?? Game.LastPlayed;
     public DateTime Recent => Run is { } r && r.Created > LastPlayed ? r.Created : LastPlayed;
     public bool Started => PlaySeconds > 0 || HasOwnSave && Worlds.HasFiles(Saves.Directory);
-    public string PlayTimeText => Started && PlaySeconds < 60 ? "0 h 00" : GameEntry.Time(PlaySeconds);
+    public string PlayTimeText => Started && PlaySeconds < 60 ? "Moins d'une minute" : GameEntry.Time(PlaySeconds);
     /// <summary>La configuration de ce monde, pour la réutiliser ou l'exporter.</summary>
     public GamePreset ToPreset()
     {
@@ -58,6 +58,9 @@ public sealed class TrashedWorld
 /// <summary>Liste, création, suppression et récupération des mondes.</summary>
 public static class Worlds
 {
+    // La banque lit les noms des Pokémon d'un jeu modifié dans sa ROM.
+    static Worlds() => Bank.SaveSession.RomOf = sav => All().FirstOrDefault(w => w.HasOwnSave && string.Equals(Path.GetFullPath(w.Saves.SavPath), sav, StringComparison.OrdinalIgnoreCase))?.Game.RomPath;
+
     public static bool HasFiles(string dir) => Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any();
     /// <summary>La partie habituelle d'un jeu n'est un monde qu'une fois commencée.</summary>
     static bool HasMain(GameEntry g) => g.PlaySeconds > 0 || HasFiles(AppState.Saves(g).Directory);
@@ -71,6 +74,11 @@ public static class Worlds
         if (!alreadyListed && HasMain(g)) yield return new(g, null);
         foreach (var run in g.Runs) yield return new(g, run);
     }
+    /// <summary>Un jeu et ses copies mélangées : pour le joueur, c'est un seul jeu.</summary>
+    public static IEnumerable<GameEntry> Family(GameEntry g) => g.Randomized ? [g] : AppState.Library.Where(x => x == g || x.BaseSha1 != null && x.BaseSha1 == g.Sha1);
+    public static IReadOnlyList<World> OfFamily(GameEntry g) => [.. Family(g).SelectMany(Of).OrderByDescending(w => w.Recent)];
+    /// <summary>La partie que le gros bouton d'un jeu lance : la dernière jouée, sinon la dernière créée, sinon la partie habituelle.</summary>
+    public static World Next(GameEntry g) { var l = OfFamily(g).Where(w => !w.Game.Missing).ToList(); return l.Where(w => w.LastPlayed > DateTime.MinValue).MaxBy(w => w.LastPlayed) ?? l.FirstOrDefault() ?? new(g, null); }
     /// <summary>Celui que « Continuer » relance : le dernier joué, sinon le dernier créé.</summary>
     public static World? Last() { var l = All().Where(w => !w.Game.Missing).ToList(); return l.Where(w => w.LastPlayed > DateTime.MinValue).MaxBy(w => w.LastPlayed) ?? l.FirstOrDefault(); }
 

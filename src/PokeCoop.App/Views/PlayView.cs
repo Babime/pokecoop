@@ -40,7 +40,7 @@ public sealed class PlayView : Grid
 
     public PlayView(PlaySession s)
     {
-        Session = s; _tags = new(_screen, s) { IsHitTestVisible = false }; _moves = new(_screen) { IsHitTestVisible = false }; _moveMenuSeen = MoveMenu.Known(s.Game.GameCode); Focusable = true; FocusVisualStyle = null; Background = Brushes.Black; _tab = s.Online ? "coop" : "equipe";
+        Session = s; _tags = new(_screen, s) { IsHitTestVisible = false }; _moves = new(_screen) { IsHitTestVisible = false }; _moveMenuSeen = s.Support?.Moves != null || MoveMenu.Known(s.Game.GameCode); _moves.Own = s.Support?.Moves; Focusable = true; FocusVisualStyle = null; Background = Brushes.Black; _tab = s.Online ? "coop" : "equipe";
         ColumnDefinitions.Add(new()); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         RenderOptions.SetBitmapScalingMode(_watchImage, BitmapScalingMode.NearestNeighbor); _watch.Child = Ui.Frame(_watchImage, Ui.Green); _status.Child = Ui.Frame(_statusText, pad: new(24, 12, 24, 12)); _hud.Child = new Border { Background = Ui.Hex("#B00B1226"), Padding = new(10, 4, 10, 4), Child = _hudText }; _timer.Child = new Border { Background = Ui.Hex("#B00B1226"), Padding = new(10, 4, 10, 4), Child = _timerText };
         foreach (var e in new FrameworkElement[] { _side, _menu, _feed, _status, _hud, _timer, _pace, _watch, _ask, _effects }) e.LayoutTransform = _scale;
@@ -70,8 +70,8 @@ public sealed class PlayView : Grid
             _screen.Show(_buffer, w, h, Session.Game.System == GameSystem.NintendoDS);
             _nativeDs = Session.Game.System == GameSystem.NintendoDS && w == MoveMenu.Width && h == MoveMenu.Height;
             _nativeGba = Session.Game.System == GameSystem.GameBoyAdvance && w == MoveMenu.GbaWidth && h == MoveMenu.GbaHeight;
-            var fight = MoveMenu.Searched(Session.Game.GameCode) ? Session.Coop.Snapshot?.Matchup : null; int gba = fight is { Mine: [{ } mine, ..] } ? (1 << mine.Moves.Count) - 1 : 0;
-            _moveButtons = fight == null ? 0 : _nativeDs ? MoveMenu.Read(_buffer, w, h) : _nativeGba && MoveMenu.ReadGba(_buffer, w, h) ? gba : 0; _moveMenuSeen |= _moveButtons != 0;
+            var own = Session.Support?.Moves; var fight = own != null || MoveMenu.Searched(Session.Game.GameCode) ? Session.Coop.Snapshot?.Matchup : null; int gba = fight is { Mine: [{ } mine, ..] } ? (1 << mine.Moves.Count) - 1 : 0;
+            _moveButtons = fight == null ? 0 : own != null ? own.Read(_buffer, w, h, fight is { Mine: [{ } me, ..] } ? me.Moves.Count : 0) : _nativeDs ? MoveMenu.Read(_buffer, w, h) : _nativeGba && MoveMenu.ReadGba(_buffer, w, h) ? gba : 0; _moveMenuSeen |= _moveButtons != 0;
         }
         ShowMatchup(); _tags.Tick(); if (_hudUntil != 0 && Environment.TickCount64 > _hudUntil) { _hudUntil = 0; _hud.Visibility = Visibility.Collapsed; }
     }
@@ -81,8 +81,8 @@ public sealed class PlayView : Grid
         bool side = left >= (MatchupPanel.SideWidth + 16) * _scale.ScaleX;
         // Sur les boutons du jeu quand on sait les reconnaître. À plusieurs sur le terrain, rien ne dit lequel choisit : la fiche reste à côté.
         bool buttons = s.ShowMatchup && (_nativeDs || _nativeGba) && _moveMenuSeen && m is { Mine.Count: 1 }; _moves.Show(buttons ? m!.Mine[0].Moves : null, _moveButtons, _nativeGba);
-        if (m != null && !_iconsAsked && NeedDsIcons) { _iconsAsked = true; _ = AskDsIcons(); }
-        var now = (m, side, new FoeSheet(s.ShowMatchup && !buttons, s.FoeTypes, s.FoeWeaknesses, s.FoeStats, s.FoeEvolutions), s.EnglishNames, _dsIconsChecked);
+        if (m != null && !_iconsAsked && NeedIcons) { _iconsAsked = true; _ = AskIcons(); }
+        var now = (m, side, new FoeSheet(s.ShowMatchup && !buttons, s.FoeTypes, s.FoeWeaknesses, s.FoeStats, s.FoeEvolutions), s.EnglishNames, _readIcon != null);
         if (!ReferenceEquals(m, _shown.M) || now != _shown)
         {
             _shown = now; _effects.Child = m == null ? null : MatchupPanel.Build(m, side, now.Item3, dex => Portrait(dex, 64)) is { } panel ? new Viewbox { Child = panel, StretchDirection = StretchDirection.DownOnly } : null;
@@ -92,9 +92,9 @@ public sealed class PlayView : Grid
         // Une question posée au salon prend la place du bandeau.
         _effects.Visibility = _effects.Child == null || !side && _ask.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     }
-    async Task AskDsIcons()
+    async Task AskIcons()
     {
-        try { UseDsIcons(await Session.Host.Do(core => PokeCoop.Pokemon.SpeciesIcon.ReadBlack2PaletteIds(core))); }
+        try { UseIcons(await Session.Host.Do(ReadIcons)); }
         catch (Exception e) when (e is OperationCanceledException or InvalidOperationException) { }
     }
     void Hud(string t, int ms = 1400) { _hudText.Text = t; _hud.Visibility = Visibility.Visible; _hudUntil = Environment.TickCount64 + ms; }
@@ -435,14 +435,14 @@ public sealed class PlayView : Grid
     async Task<FrameworkElement> BoardTab()
     {
         var e = Session.Coop.Challenge!; var o = new StackPanel(); var me = AppState.Settings.PlayerId; var here = Session.Coop.Peers.Select(p => p.Member.PlayerId).ToArray();
-        bool needDsIcons = NeedDsIcons;
-        var (rules, all, names, state, paletteIds) = await Session.Host.Do(core =>
+        bool needIcons = NeedIcons;
+        var (rules, all, names, state, icons) = await Session.Host.Do(core =>
         {
             var l = e.Entries.ToArray(); var ids = l.Select(a => a.PlayerId).Concat(here).Append(me).Distinct().ToArray();
             return (e.Rules, l.Where(a => a.SlotKey != EncounterEntry.Run).ToArray(), ids.ToDictionary(i => i, e.NameOf), ids.OrderBy(i => i != me).Select(i => (Id: i, S: e.Status(i))).ToArray(),
-                needDsIcons ? PokeCoop.Pokemon.SpeciesIcon.ReadBlack2PaletteIds(core) : null);
+                needIcons ? ReadIcons(core) : null);
         });
-        UseDsIcons(paletteIds);
+        UseIcons(icons);
         string Who(string id) => id == me ? "Moi" : Session.Coop.Peers.FirstOrDefault(p => p.Member.PlayerId == id)?.Member.Name ?? names.GetValueOrDefault(id) ?? "Absent"; int Count(EncounterOutcome x) => all.Count(a => a.PlayerId == me && a.Outcome == x); bool soul = rules.Mode == ChallengeMode.SoulLink;
         o.Children.Add(Ui.T(ChallengeEditor.Describe(rules), 22).M(4, 4)); o.Children.Add(Ui.T($"Vivants {Count(EncounterOutcome.Caught) + (soul ? 0 : Count(EncounterOutcome.Boxed))} · Tombés {Count(EncounterOutcome.Dead)}{(soul && Count(EncounterOutcome.Boxed) is > 0 and var stuck ? $" · Bloqués {stuck}" : "")}{(state.Length > 1 ? "" : $" · Ratés {state[0].S.Misses}")}", 17, Ui.Yellow).M(4, 0, 0, 6));
         var mineState = state[0].S; if (mineState.LevelCap > 0) o.Children.Add(Ui.T($"Limite actuelle : niveau {mineState.LevelCap}", 17).M(4, 0, 0, 4));
@@ -538,17 +538,20 @@ public sealed class PlayView : Grid
     }
 
     readonly Dictionary<ushort, BitmapSource?> _boardIcons = [];
-    Func<ushort, SpriteImage?>? _readDsIcon;
-    bool _dsIconsChecked;
+    Func<ushort, SpriteImage?>? _readIcon;
 
-    bool NeedDsIcons => !_dsIconsChecked && Session.Game.System == GameSystem.NintendoDS && Session.Game.GameCode == "IREO" && Session.Game.Revision == 0;
-    /// <summary>Les couleurs des icônes de Noir 2 se lisent dans la mémoire du jeu, une fois qu'il a démarré.</summary>
-    void UseDsIcons(byte[]? palettes)
+    bool NeedIcons => _readIcon == null && (Session.Support != null || Session.Game is { System: GameSystem.NintendoDS, GameCode: "IREO", Revision: 0 });
+    /// <summary>Sur le fil d'émulation : les couleurs des icônes DS se lisent dans la mémoire du jeu, une fois qu'il a démarré.</summary>
+    Func<ushort, SpriteImage?>? ReadIcons(LibretroCore core)
     {
-        if (palettes == null) return; _dsIconsChecked = true; _boardIcons.Clear();
-        try { _readDsIcon = PokeCoop.Pokemon.SpeciesIcon.ReadBlack2(Session.Game.RomPath, palettes); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try
+        {
+            if (Session.Support is { } own) return own.Icons(core, Session.Game.RomPath);
+            return PokeCoop.Pokemon.SpeciesIcon.ReadBlack2PaletteIds(core) is { } palettes ? PokeCoop.Pokemon.SpeciesIcon.ReadBlack2(Session.Game.RomPath, palettes) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
+    void UseIcons(Func<ushort, SpriteImage?>? read) { if (read == null) return; _readIcon = read; _boardIcons.Clear(); }
     FrameworkElement BoardIcon(ushort species, int size) => species == 0 ? new Border() : Portrait(species, size) ?? Dim(species);
     static FrameworkElement Dim(ushort species) { var t = Ui.T($"#{species:000}", 15, Ui.Muted); t.VerticalAlignment = VerticalAlignment.Center; return t; }
     FrameworkElement? Portrait(ushort species, int size)
@@ -558,7 +561,7 @@ public sealed class PlayView : Grid
         {
             try
             {
-                var icon = Session.Game.System == GameSystem.GameBoyAdvance ? PokeCoop.Pokemon.SpeciesIcon.ReadGba(Session.Game.RomPath, species) : _readDsIcon?.Invoke(species);
+                var icon = _readIcon != null ? _readIcon(species) : Session.Game.System == GameSystem.GameBoyAdvance ? PokeCoop.Pokemon.SpeciesIcon.ReadGba(Session.Game.RomPath, species) : null;
                 if (icon != null) bitmap = PixelArt.ToBitmap(icon);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -666,8 +669,8 @@ public sealed class PlayView : Grid
         if (!Session.Online) Item("retour", "DERNIÈRE SAUVEGARDE", BackToSave, "Repart de ta dernière sauvegarde faite dans le jeu.");
         Item("globe", "CE MONDE", () => WorldsPage.Rules(new(Session.Game, Session.Run)), "Le défi, le mélange et la graine de ce monde.");
         Item("ecran", "CAPTURE D'ÉCRAN", () => Now(() => { Shot(); ToggleMenu(); }), "Enregistre l'image du jeu (F12).");
-        Item("reglages", "RÉGLAGES", async () => { var p = new SettingsPage(); await w.Sheet("Réglages", _ => { p.Height = 480; p.Refresh(); return p; }, 960); LoadKeys(); Session.ApplySharing(); }, "Commandes, image, son et partage.");
-        Item("quitter", "ÉCRAN TITRE", async () => { if (!Session.Online || await w.Ask("Quitter le salon ?", Session.Room!.IsHost && Session.Room.Members.Count > 1 ? "Tu es l'hôte. Si le salon est hébergé sur ton PC, il se ferme pour tout le monde. Chacun garde sa progression." : "Ta progression est enregistrée.", "Quitter", "Rester") == 0) await w.StopPlay(); }, "Quitte ce monde. Ta progression est enregistrée automatiquement.");
+        Item("reglages", "RÉGLAGES", async () => { var p = new SettingsPage("Jeu"); await w.Sheet("Réglages", _ => { p.Height = 480; p.Refresh(); return p; }, 960); LoadKeys(); Session.ApplySharing(); }, "Commandes, image, son et partage.");
+        Item("quitter", "RETOUR À MES JEUX", async () => { if (!Session.Online || await w.Ask("Quitter le salon ?", Session.Room!.IsHost && Session.Room.Members.Count > 1 ? "Tu es l'hôte. Si le salon est hébergé sur ton PC, il se ferme pour tout le monde. Chacun garde sa progression." : "Ta progression est enregistrée.", "Quitter", "Rester") == 0) await w.StopPlay(); }, "Quitte ce monde. Ta progression est enregistrée automatiquement.");
         if (o.Children.Count > 11) foreach (Button b in o.Children) b.Height = Math.Min(38, 612.0 / o.Children.Count);
         var foot = Ui.T($"{host.CoreVersion} · {host.MeasuredFps:0} images/s · {host.FrameMs:0.0} ms par image{(Session.Room is { } r ? $" · {r.LatencyMs} ms" : "")}", 14, Ui.Muted, true);
         _menu.Children.Clear(); _menu.Children.Add(new Border { Background = Ui.Hex("#A0080C1A") }); var p2 = Ui.Panel(Session.Run?.Name ?? new World(Session.Game, null).Name, "globe", Ui.V(8, o, new Border { Background = Ui.NavyDark, Padding = new(12, 8, 12, 8), MinHeight = 62, Child = help }, foot.M(6, 0, 6, 4)), pad: new(0, 8, 0, 4)); p2.Width = 350; p2.HorizontalAlignment = HorizontalAlignment.Left; p2.VerticalAlignment = VerticalAlignment.Center; p2.Margin = new(40, 0, 0, 0); _menu.Children.Add(p2);
@@ -700,7 +703,7 @@ public sealed class PlayView : Grid
             status.Text = ok ? "Le code est copié." : "Le presse-papiers est indisponible. Réessaie ou sélectionne le code pour le copier.";
             if (!ok) { f.Focus(); f.SelectAll(); }
         }, null, "Main");
-        await w.Sheet("Code du salon", _ => Ui.V(12, Ui.T("Envoie ce code à tes amis. Dans PokeCoop, ils ouvrent Multijoueur puis le collent dans « Rejoindre un ami ».", 20, wrap: true), f, button, status, Ui.T($"Jeu : {Session.Room?.Info.GameTitle}. Chacun a besoin de sa propre ROM.", 17, Ui.Muted, true)), 700);
+        await w.Sheet("Code du salon", _ => Ui.V(12, Ui.T("Envoie ce code à tes amis. Dans PokeCoop, ils le collent dans « Rejoindre un ami », sur le premier écran.", 20, wrap: true), f, button, status, Ui.T($"Jeu : {Session.Room?.Info.GameTitle}. Chacun a besoin de sa propre ROM.", 17, Ui.Muted, true)), 700);
     }
 
     public void Close()

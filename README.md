@@ -8,8 +8,8 @@ Jouer à ses jeux Pokémon GBA, Game Boy et Nintendo DS à plusieurs, à distanc
 ## Démarrer
 
 1. Télécharge `PokeCoopApp-win-Setup.exe` sur la [page des versions](https://github.com/Babime/pokecoop/releases/latest) et lance-le (Windows 10 ou 11, 64 bits). Windows peut afficher un avertissement, car le programme n'est pas signé : **Informations complémentaires → Exécuter quand même**. Sous Linux, voir [Installer sur Ubuntu](#installer-sur-ubuntu).
-2. Ajoute une ROM (`.gba`, `.gb`, `.gbc`, `.nds` ou `.zip`), ou glisse-la dans la fenêtre. Un patch (`.ips`, `.bps`, `.ups`, `.xdelta`) ou une sauvegarde (`.sav`, `.dsv`) se glisse pareil.
-3. **Mondes → Nouveau monde** pour commencer une aventure, ou **À plusieurs → Ouvrir le salon** : envoie le code à tes amis, ils le collent dans **Rejoindre un ami**.
+2. Choisis le dossier où sont tes ROM (`.gba`, `.gb`, `.gbc`, `.nds` ou `.zip`) : chaque jeu trouvé a sa carte. Tu peux aussi glisser une ROM dans la fenêtre. Un patch (`.ips`, `.bps`, `.ups`, `.xdelta`) ou une sauvegarde (`.sav`, `.dsv`) se glisse pareil.
+3. Clique sur un jeu, puis sur **Jouer**. Pour jouer ensemble, choisis **Monde partagé** ou **Partie partagée** sur la même fiche : envoie le code à tes amis, ils le collent dans **Rejoindre un ami**, sur le premier écran.
 
 Tout le monde doit avoir le même fichier de ROM. PokeCoop vérifie l'empreinte et n'envoie jamais la ROM.
 
@@ -25,7 +25,7 @@ Il faut Ubuntu 24.04 ou plus récent, sur un PC 64 bits (Intel ou AMD). C'est le
    Wine s'installe tout seul s'il manque. Prévois environ 130 Mo pour PokeCoop, 150 à 250 Mo de plus pour Wine et ses dépendances, et 2 Go de place.
 3. Ouvre **PokeCoop** depuis le menu des applications. Le premier lancement prend jusqu'à une demi-minute.
 
-- **Trouver une ROM** : dans la fenêtre « Ajouter des jeux », clique sur **My Computer**, puis sur **H:**. C'est ton dossier personnel.
+- **Trouver tes ROM** : dans la fenêtre qui s'ouvre, clique sur **My Computer**, puis sur **H:**. C'est ton dossier personnel.
 - **Mettre à jour** : sous Linux, PokeCoop n'annonce pas les nouvelles versions. Regarde la page des versions de temps en temps, ou si un ami a une « version différente ». Télécharge le nouveau `.deb`, supprime l'ancien fichier, puis refais l'étape 2.
 - **Tes parties** sont dans `~/.local/share/PokeCoop`.
 - **Désinstaller** : `sudo apt remove pokecoop`. Tes parties restent. Le dossier `~/.local/share/PokeCoop-wine` ne sert plus : tu peux l'effacer.
@@ -35,21 +35,35 @@ Essayé sur des Ubuntu 24.04 et 26.04 neufs, dans une machine virtuelle. Pas enc
 
 ## Mises à jour
 
-Sous Windows, PokeCoop cherche une nouvelle version à chaque lancement et l'annonce sur l'écran titre. **Installer et redémarrer** la télécharge, vérifie son empreinte, ferme PokeCoop et le rouvre. Rien ne s'installe sans ton accord, ni pendant une partie. Tes parties et tes réglages ne bougent pas.
+Sous Windows, PokeCoop cherche une nouvelle version à chaque lancement et l'annonce en haut de **Mes jeux**. **Installer et redémarrer** la télécharge, vérifie son empreinte, ferme PokeCoop et le rouvre. Rien ne s'installe sans ton accord, ni pendant une partie. Tes parties et tes réglages ne bougent pas.
 
 - **Chercher tout de suite** : **Réglages → À propos → Mise à jour**.
 - **Coupure en plein téléchargement** : ta version reste en place, il suffit de réessayer.
 - **Copie venant d'un ancien zip** : elle ne sait pas se mettre à jour. Installe une fois la dernière version, tes parties seront reprises. Si tu avais créé `portable.txt`, tes parties sont dans le dossier `Données` de l'ancienne copie : prends la version portable et déplace-les comme indiqué dans [Où sont mes parties ?](#où-sont-mes-parties-).
 - **Version différente de celle de l'hôte** : PokeCoop le dit avant d'entrer dans le salon.
 
+## Mes jeux
+
+PokeCoop s'ouvre sur ta bibliothèque : une carte par jeu, avec son affiche, sa console, sa langue, ta dernière partie, tes badges et ton temps de jeu. **Continuer**, en haut, relance la dernière partie. À côté, tu colles le code d'un ami.
+
+- **Dossier de ROM** : il se choisit au premier lancement, puis dans **Réglages → Bibliothèque**. Il est relu à l'ouverture et dès qu'il change : un jeu ajouté apparaît, un jeu retiré disparaît. PokeCoop lit ce dossier, il n'y change jamais rien.
+- **Un jeu retiré** garde ses mondes et ses sauvegardes : ils reviennent avec son fichier. Si le dossier est débranché ou introuvable, la bibliothèque reste affichée et PokeCoop le dit.
+- **Même fichier en double** : une seule carte. Les fichiers que PokeCoop ne lit pas (`.3ds`…) sont laissés de côté, avec la raison.
+- **Affiches** : PokeCoop les dessine, avec un Pokémon lu dans ta ROM quand il sait la lire. Aucune image officielle n'est fournie.
+- **Hacks** : Radical Red et Emerald Imperium portent leur nom. Un autre hack prend celui de son fichier ; **Plus d'options → Renommer** le change.
+
+**La fiche d'un jeu** réunit tout ce qu'on peut faire avec lui : le gros bouton **Jouer** ou **Continuer**, puis nouvelle partie, défi, jeu mélangé, monde partagé, partie partagée et rejoindre un ami. En dessous, tes parties et **Ce que PokeCoop ajoute** : chaque ligne dit si la fonction marche avec ce jeu, et pourquoi quand on clique dessus. À gauche : équipe, sauvegardes, banque, codes de triche et moteur.
+
+**À la manette** : la croix déplace la sélection, A valide, B revient en arrière, L et R changent d'onglet.
+
 ## Mondes
 
-Un **monde** est une aventure avec ses règles, son équipe et sa sauvegarde. Tu peux en avoir plusieurs sur le même jeu. **Continuer** ouvre l'accueil ; le bouton vert de l'accueil lance le dernier monde.
+Un **monde** est une aventure avec ses règles, son équipe et sa sauvegarde. Tu peux en avoir plusieurs sur le même jeu. Ils sont tous dans l'onglet **Mondes**, et ceux d'un jeu sur sa fiche.
 
-- **Nouveau monde** : quatre étapes (jeu et nom, genre de partie, réglages, récapitulatif). **Comme la dernière fois** ou un preset mène droit au récapitulatif.
+- **Nouveau monde** : quatre étapes (jeu et nom, genre de partie, réglages, récapitulatif). Depuis la fiche d'un jeu, celles qui sont déjà choisies sont sautées. **Comme la dernière fois** ou un preset mène droit au récapitulatif.
 - **Fiche d'un monde** : jouer, l'ouvrir à des amis, voir ses règles, le garder comme preset, refaire le même avec une nouvelle graine, gérer ses sauvegardes, le renommer.
 - **Supprimer** : le monde part avec sa sauvegarde, après confirmation. **Mondes supprimés** le remet en place. Rien n'est effacé tout seul : les fichiers restent dans `Mondes supprimés`, dans le dossier du jeu.
-- **Jeu mélangé** : il appartient à son monde et n'apparaît pas dans **Mes jeux**. Sa ROM est effacée quand elle ne sert plus, puis refabriquée à l'identique (même graine) quand tu rejoues. Il faut donc garder le jeu d'origine. Les sauvegardes ne sont jamais effacées avec elle. La ligne **Jeux mélangés de tes mondes**, dans **Mes jeux**, libère la place tout de suite.
+- **Jeu mélangé** : il appartient à son monde et n'apparaît pas dans **Mes jeux**. Sa ROM est effacée quand elle ne sert plus, puis refabriquée à l'identique (même graine) quand tu rejoues. Il faut donc garder le jeu d'origine. Les sauvegardes ne sont jamais effacées avec elle. **Réglages → Bibliothèque** permet de libérer la place tout de suite.
 - Tes parties d'avant apparaissent comme des mondes, sans rien changer à leurs fichiers. Un ancien salon joué sur la partie habituelle partage sa sauvegarde : supprimer la partie retire aussi ce monde, et PokeCoop le dit avant.
 
 ## Presets
@@ -79,7 +93,7 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 - **Vies** : chaque Pokémon perdu en coûte une, par joueur ou pour toute l'équipe. En Soul Link, une perte ne compte qu'une fois, chez celui dont le Pokémon est tombé ; ses Pokémon liés tombent aussi, sans coûter de vie aux autres. À zéro, le joueur est éliminé ; le défi finit quand tout le monde l'est. Sans vies, un joueur est éliminé quand tous ses Pokémon sont tombés, et un Pokémon reçu d'un ami le ramène.
 - **Tableau des liens** : une ligne par zone, avec l'icône et le vrai nom de chaque Pokémon. L'hôte est à gauche, puis chacun dans l'ordre de sa première arrivée ; cet ordre ne change plus. Clique sur un nom pour ouvrir sa page Poképédia, sur une icône pour corriger la ligne. Un lien brisé nomme le joueur par qui c'est arrivé. **Cacher les liens non actifs** retire les liens tombés, ratés ou bloqués.
 - **Rencontre ratée** : seul le joueur qui rate est noté « Raté ». Les autres peuvent encore faire leur rencontre dans cette zone, mais le Pokémon obtenu ne peut pas être joué.
-- **Voir les Pokémon** : une fois ta rencontre faite ou ratée, ce lien à côté de la zone montre tous ses Pokémon sauvages. Sur Noir, Blanc, Noir 2, Blanc 2 et Émeraude française, la liste est lue dans ta ROM, mélangée ou non, avec niveaux et chances. Sur les autres jeux, elle vient du journal du mélange ou de la version d'origine, sans les chances.
+- **Voir les Pokémon** : une fois ta rencontre faite ou ratée, ce lien à côté de la zone montre tous ses Pokémon sauvages. Sur Noir, Blanc, Noir 2, Blanc 2, Émeraude, Rouge Feu et Vert Feuille en français, et Radical Red, la liste est lue dans ta ROM, mélangée ou non, avec niveaux et chances. Sur les autres jeux, elle vient du journal du mélange ou de la version d'origine, sans les chances.
 - **Limite de niveau** : le niveau de l'as du prochain champion, ou ta propre liste. En salon, elle suit le joueur qui a le moins de badges.
 
 ## Décider ensemble
@@ -91,7 +105,7 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 
 ### Rassemblement et Unstuck
 
-Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0) et **Pokémon Émeraude en français** (BPEF v0), randomisés ou non, seul ou en monde partagé. Ailleurs, le Rassemblement reste un simple vote et le menu explique pourquoi Unstuck est indisponible.
+Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0), **Pokémon Émeraude, Rouge Feu et Vert Feuille en français** (BPEF, BPRF et BPGF v0), randomisés ou non, et **Pokémon Radical Red** (la version connue de PokeCoop), seul ou en monde partagé. Ailleurs, le Rassemblement reste un simple vote et le menu explique pourquoi Unstuck est indisponible.
 
 - **Départ** : ta position est prise au moment du départ, quand tu ne bouges plus. Chacun part dès qu'il est libre : un combat, un dialogue ou un menu en cours se termine d'abord. Après cinq minutes d'attente, le départ est abandonné et PokeCoop le dit.
 - **Accord** : seuls les joueurs qui ont répondu « prêt » sont déplacés.
@@ -116,7 +130,7 @@ En Monde partagé, l'icône aux épées sur la ligne d'un joueur propose de fair
 
 Dans le menu de jeu (**Échap**), **MultiXP** propose **Off** ou une part de 50 à 100 %. Le réglage est personnel et enregistré pour ce jeu. En monde partagé, l'hôte peut aussi le fixer pour tout le salon, à la création (**À plusieurs → MultiXP**) ou en cours de partie. Les Pokémon ayant participé au K.O. gardent leur gain normal. Les équipiers valides en réserve reçoivent la part choisie, avec un seul gain par adversaire K.O.
 
-Sur **Pokémon Émeraude (français, BPEF v0)** et **Pokémon Noir 2 (USA/Europe, IREO v0)**, randomisé ou non, et sur **Pokémon Émeraude d'origine en anglais (BPEE v0)**, la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
+Sur **Pokémon Émeraude, Rouge Feu et Vert Feuille en français (BPEF, BPRF et BPGF v0)** et **Pokémon Noir 2 (USA/Europe, IREO v0)**, randomisés ou non, sur **Pokémon Émeraude d'origine en anglais (BPEE v0)** et sur **Pokémon Radical Red** (la version connue de PokeCoop), la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
 
 ## Banque et échanges
 
@@ -150,7 +164,7 @@ Clique sur une commande, puis appuie sur la touche ou le bouton voulu.
 
 **Auto-clic** : au même endroit, choisis une touche ou un bouton pour **A en rafale** ou **B en rafale**. Tant que tu le tiens, PokeCoop appuie environ sept fois par seconde (plus vite en accéléré). En jeu, cette touche ne sert plus qu'à cela. L2 et R2 perdent leur raccourci si tu leur donnes un rôle.
 
-**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Dans Noir 2 en anglais et dans Émeraude en français, il est écrit dans le menu des attaques du jeu ; ailleurs, dans un panneau à côté. Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
+**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Dans Noir 2 en anglais, dans Émeraude, Rouge Feu et Vert Feuille en français et dans Radical Red, il est écrit dans le menu des attaques du jeu ; ailleurs, dans un panneau à côté. Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
 
 **Fiche de l'adversaire** : types, faiblesses et résistances, stats de base, évolutions. Chaque information s'active à part dans **Réglages → Jeu**. PokeCoop ne montre que ce qui est public pour l'espèce, jamais l'objet, le talent, les attaques ou les stats exactes de ce Pokémon. Une information changée par le mélange est cachée.
 
@@ -177,7 +191,7 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 - Radical Red : les échanges par câble marchent. Un combat entre joueurs se joue jusqu'au dernier K.O., mais se bloque ensuite : il faut redémarrer le jeu (la sauvegarde d'avant le combat reste bonne). Son « Minimal Grinding Mode » cache les hôtesses du club, donc empêche échanges et combats.
 - Câble GBA : une coupure réseau de 3 secondes fait échouer l'échange en cours. Avec un ping de 250 ms, l'échange passe mais les joueurs peuvent rester bloqués dans la salle.
 - Sans fil DS (combats et salle Union) : expérimental. Il faut choisir le moteur melonDS DS dans la fiche du jeu. Les deux consoles se trouvent, mais la liaison est très lente (5 à 15 images/s mesurées sur un même PC) et ne convient pas à distance.
-- Hors de Noir 2 en anglais, d'Émeraude en français et d'Émeraude d'origine en anglais, les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
+- Hors de Noir 2 en anglais, d'Émeraude, Rouge Feu et Vert Feuille en français, de Radical Red et d'Émeraude d'origine en anglais, les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
 
 ## Pour les développeurs
 

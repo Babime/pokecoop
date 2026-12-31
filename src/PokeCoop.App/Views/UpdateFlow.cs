@@ -10,7 +10,7 @@ static class UpdateFlow
     /// <summary>Au lancement : un PC hors ligne ou GitHub en panne ne dérange pas le joueur.</summary>
     public static async Task SearchQuietly()
     {
-        try { if (await Updates.Search() != null && MainWindow.Current is { InGame: false, Shown: HomePage home }) home.Refresh(); }
+        try { if (await Updates.Search() != null && MainWindow.Current is { InGame: false, Shown: Library home }) home.Refresh(); }
         catch (Exception e) { AppState.Log("[mise à jour] recherche : " + e.Message); }
     }
 
@@ -49,7 +49,7 @@ static class UpdateFlow
         w.Close();
     }
 
-    /// <summary>Bandeau de l'écran titre, ou null s'il n'y a rien à proposer.</summary>
+    /// <summary>Bandeau de la bibliothèque, ou null s'il n'y a rien à proposer.</summary>
     public static FrameworkElement? Banner(Action refresh)
     {
         if (Updates.Available is not { } v) return null;

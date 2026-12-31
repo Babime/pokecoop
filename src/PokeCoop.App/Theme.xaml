@@ -36,6 +36,23 @@
     </Setter.Value></Setter>
   </Style>
 
+  <!-- Onglet de la barre du haut -->
+  <Style x:Key="Tab" TargetType="Button" BasedOn="{StaticResource Base}">
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="Button">
+        <Border x:Name="b" Background="Transparent" BorderThickness="0,0,0,5" BorderBrush="Transparent" Padding="13,5,13,0">
+          <ContentPresenter VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="Tag" Value="on"><Setter TargetName="b" Property="Background" Value="{StaticResource BlueDeep}" /><Setter TargetName="b" Property="BorderBrush" Value="#E8364A" /></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Selected}" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Selected}" /></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+
   <!-- Carte ou bouton encadré, crochets rouges sur la sélection -->
   <Style x:Key="Card" TargetType="Button" BasedOn="{StaticResource Base}">
     <Setter Property="Background" Value="{StaticResource Navy}" />
@@ -68,9 +85,10 @@
   </Style>
   <!-- Ligne de réglage -->
   <Style x:Key="Line" TargetType="Button" BasedOn="{StaticResource Base}">
+    <Setter Property="Padding" Value="12,7" />
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="Button">
-        <Border x:Name="b" Background="Transparent" Padding="12,7" CornerRadius="3"><ContentPresenter VerticalAlignment="Center" /></Border>
+        <Border x:Name="b" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="3"><ContentPresenter VerticalAlignment="Center" /></Border>
         <ControlTemplate.Triggers>
           <Trigger Property="Tag" Value="on"><Setter TargetName="b" Property="Background" Value="{StaticResource BlueDeep}" /></Trigger>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource NavyLight}" /></Trigger>

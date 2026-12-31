@@ -2,8 +2,14 @@ using PKHeX.Core;
 using PokeCoop.Core.Pokemon;
 namespace PokeCoop.Pokemon;
 
+interface IBattleRules
+{
+    MatchupMove? Rate(int move, IndividualValues? ivs, IReadOnlyList<int[]> foes);
+    MatchupFoe Describe(Active foe);
+}
+
 /// <summary>Attaques d'une ROM dont les types sont ceux d'origine. Une ROM aux types modifiés n'en a pas : mieux vaut ne rien dire que se tromper.</summary>
-sealed class BattleRules
+sealed class BattleRules : IBattleRules
 {
     readonly int _gen; readonly string _code; readonly byte[] _type, _power; // puissance 0 : attaque de statut
     public SpeciesFacts Facts { get; }
@@ -100,9 +106,9 @@ sealed class BattleRules
 readonly record struct Active(string Name, int[] Types, ushort[] Moves, IndividualValues? IVs, ushort Dex = 0);
 
 /// <summary>Prépare l'indicateur : règles de la ROM lues une fois à part, résultat refait seulement quand le terrain change.</summary>
-sealed class MatchupBuilder(RomImage rom, int gen, string code, bool alt)
+sealed class MatchupBuilder(RomImage rom, int gen, string code, bool alt, Func<RomImage, IBattleRules>? custom = null)
 {
-    readonly Task<BattleRules?> _rules = Task.Run(() => BattleRules.Read(rom, gen, code, alt));
+    readonly Task<IBattleRules?> _rules = Task.Run(() => custom != null ? custom(rom) : BattleRules.Read(rom, gen, code, alt));
     readonly List<int> _seen = []; Matchup? _last; int _hold;
     /// <summary>Relevés gardés quand un camp est vide : un K.O. est noté avant d'être montré, l'indicateur n'a pas à l'annoncer.</summary>
     const int Hold = 20;

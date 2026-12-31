@@ -38,7 +38,7 @@ sealed class Gen3Tracker : IGameTracker
         Header = 0x0202E828, Objects = 0x030048A0, Avatar = 0x0202E858, Sprites = 0x02020004, CoordX = 0x030024D0, CoordY = 0x030027E0, Camera = 0x03004880, Palette = 0x0202EAC8, Main = 0x03001770, Active = 0x02024A80,
     });
 
-    readonly IGameMemory _m; readonly RomImage _rom; readonly Gen3Family _fam; readonly Gen3Species _species; readonly string _name; string _world; readonly string _sha; readonly bool _noKnown;
+    readonly IGameMemory _m; readonly RomImage _rom; readonly Gen3Family _fam; readonly Gen3Map _known; readonly Gen3Species _species; readonly string _name; string _world; readonly string _sha; readonly bool _noKnown;
     uint _fieldControls;
     Gen3Map _a; bool _locked; int _badFrames; long _n;
     byte[] _rawParty = [], _rawFoe = []; List<PartyMon> _party = [], _foe = []; int _partyBad;
@@ -63,9 +63,9 @@ sealed class Gen3Tracker : IGameTracker
         return new(m, fam, name, rom.Path, rom.Sha1, false, rom.GameCode) { _fieldControls = NativeFieldOverlay.EmeraldLock(rom) };
     }
 
-    internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly, string code = "")
+    internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly, string code = "", Func<RomImage, ushort, ushort>? dex = null, Func<RomImage, IBattleRules>? rules = null, Gen3Map? known = null)
     {
-        _m = m; _fam = fam; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers); _matchups = new(_rom, 3, code, false); _a = searchOnly ? new() : fam.Known; _ = GameData.Species(1);
+        _m = m; _fam = fam; _known = known ?? fam.Known; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers, dex == null ? null : s => dex(_rom, s)); _matchups = new(_rom, 3, code, false, rules); _a = searchOnly ? new() : _known; _ = GameData.Species(1);
     }
     internal Gen3Map Addresses => _a;
 
@@ -196,7 +196,16 @@ sealed class Gen3Tracker : IGameTracker
     void ReadPosition()
     {
         _shown = default;
-        bool ok = FindPlayer(out var ob) && _a.Sprites != 0; _overworld = ok && !_inBattle && OnField(); if (!ok || _inBattle) return;
+        // Radical Red remet le personnage en place dès l'écran-titre : tant qu'aucune carte n'est chargée, il n'est nulle part.
+        bool loaded = _a.Header == 0 || _m.Bytes(_a.Header, 0x1C) is { } header && header.AsSpan().ContainsAnyExcept((byte)0);
+        byte[] ob = []; bool ok = loaded && FindPlayer(out ob) && _a.Sprites != 0; _overworld = ok && !_inBattle && OnField();
+        if (_inBattle && loaded && _pos == null && _a.Header != 0 && _a.Sb1Ptr != 0)
+        {
+            // Reprise directe en combat, sans image sur la carte pour initialiser le lieu.
+            uint save = Sb1; int z = _m.U8(_a.Header + 0x14);
+            _pos = new(_world, _m.U8(save + 4), _m.U8(save + 5), _m.S16(save), _m.S16(save + 2), Facing.Down, false, z, GameData.Location(3, z));
+        }
+        if (!ok || _inBattle) return;
         uint sb1 = Sb1; int group = (sbyte)_m.U8(sb1 + 4), map = _m.U8(sb1 + 5); if (group < 0) return;
         int cx = S(ob, 0x10) - 7, cy = S(ob, 0x12) - 7, px = S(ob, 0x14) - 7, py = S(ob, 0x16) - 7; float x = cx, y = cy;
         // Pendant un pas, la caméra avance de 1 à 15 pixels entre la case de départ et la case d'arrivée.
@@ -381,7 +390,7 @@ sealed class Gen3Tracker : IGameTracker
         uint tid = _f.Sb2Ptr == 0 ? 0 : _m.U32(_m.U32(_f.Sb2Ptr) + 0xA);
         var starts = _parties.Where(a => !_parties.Contains(a - 100)).ToList(); if (starts.Count == 0) return;
         uint p = starts.FirstOrDefault(a => tid != 0 && W(_ew.AsSpan((int)(a - Ew)), 4) == tid); if (p == 0) p = tid == 0 ? starts[0] : 0; if (p == 0) return;
-        var k = _fam.Known; uint D(uint known) => known == 0 ? 0 : p + (known - k.Party); // même agencement que le jeu d'origine autour de l'équipe
+        var k = _known; uint D(uint known) => known == 0 ? 0 : p + (known - k.Party); // même agencement que le jeu d'origine autour de l'équipe
         _f = _f with { Party = p, Enemy = D(k.Enemy), BattleType = D(k.BattleType), Outcome = D(k.Outcome), Active = D(k.Active) };
         if (_fam.Pointers && _m.U8(D(k.PartyCount)) == Enumerable.Range(0, 6).TakeWhile(i => _parties.Contains(p + (uint)i * 100)).Count()) _f = _f with { PartyCount = D(k.PartyCount) };
     }
@@ -397,7 +406,7 @@ sealed class Gen3Tracker : IGameTracker
             {
                 int ob = a - id * 0x24, av = ob + 0x240; if (ob < 0 || av + 0x24 > EwLen || _ew[av + 5] != id || _ew[av + 4] != _ew[a + 4] || _ew[av + 7] > 1) continue;
                 uint header = 0; for (int h = ob - 0x1C; h > ob - 0x80 && h >= 0; h -= 4) if (_rom.IsGba(W(_ew, h)) && _rom.IsGba(W(_ew, h + 4)) && H(_ew, h + 0x12) == layout && H(_ew, h + 0x12) != 0) { header = Ew + (uint)h; break; }
-                int sp = _ew[a + 4], sprites = FindSprites(sp, id, ob); if (sprites < 0) continue; var k = _fam.Known;
+                int sp = _ew[a + 4], sprites = FindSprites(sp, id, ob); if (sprites < 0) continue; var k = _known;
                 _f = _f with
                 {
                     Objects = Ew + (uint)ob, Avatar = Ew + (uint)av, Header = header, Sprites = Ew + (uint)sprites, CoordX = Ew + (uint)sprites + 0x158C, CoordY = Ew + (uint)sprites + 0x158E,
@@ -425,7 +434,7 @@ sealed class Gen3Tracker : IGameTracker
     {
         if (_f.Party == 0 && _f.Objects == 0) return;
         if (_f.Party == 0 && _a.Party != 0 || _f.Objects == 0 && _a.Objects != 0 && !_noKnown && SaveOk()) return; // rien de mieux que ce qu'on a
-        var k = _fam.Known; bool shifted = _f.Objects != 0 && _f.Objects != k.Objects;
+        var k = _known; bool shifted = _f.Objects != 0 && _f.Objects != k.Objects;
         _a = _f; _rawParty = []; _rawFoe = []; _cbKnown = default;
         // Un jeu recompilé a en général ses propres cartes : seuls les joueurs de la même ROM se voient.
         _world = shifted && _sha.Length >= 8 ? $"{_fam.World}#{_sha[..8]}" : _fam.World; _pos = null;

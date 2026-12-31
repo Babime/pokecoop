@@ -24,10 +24,11 @@ public static class LevelCaps
         var p = (text ?? "").Split([',', ';', ' ', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); if (p.Length is 0 or > 20) return null;
         var l = new int[p.Length]; for (int i = 0; i < p.Length; i++) if (!int.TryParse(p[i], out l[i]) || l[i] is < 1 or > 100) return null; return l;
     }
-    public static bool Knows(string game) => Games.ContainsKey(game);
+    public static bool Knows(string game) => Of(game) != null;
+    static int[]? Of(string game) => Jeux.GameSupports.Named(game)?.LevelCaps ?? Games.GetValueOrDefault(game);
     /// <summary>0 = pas de limite (désactivée, jeu inconnu ou hack, ou tout est déjà gagné).</summary>
     public static int For(string rule, string game, int badges)
     {
-        var l = rule == Auto ? Games.GetValueOrDefault(game) : Parse(rule); return l != null && badges >= 0 && badges < l.Length ? l[badges] : 0;
+        var l = rule == Auto ? Of(game) : Parse(rule); return l != null && badges >= 0 && badges < l.Length ? l[badges] : 0;
     }
 }

@@ -8,26 +8,46 @@ using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Net;
 namespace PokeCoop.App.Views;
 
-public sealed class SettingsPage : Page
+/// <param name="tab">Onglet ouvert. En jeu, « Jeu » : la bibliothèque ne se change pas pendant une partie.</param>
+public sealed class SettingsPage(string tab = "Bibliothèque") : Page
 {
     public override string Menu => "reglages";
-    string _tab = "Jeu"; string? _shownTab; ScrollViewer? _scroll;
-    static readonly (string, string)[] Tabs = [("Jeu", "jouer"), ("Image", "ecran"), ("Son", "son"), ("Commandes", "manette"), ("Multijoueur", "coop"), ("Profil", "coeur"), ("À propos", "note")];
+    public override string Hint => "Survole un réglage pour savoir ce qu'il change.";
+    protected override object Place => _tab; string _tab = tab; string? _shownTab; ScrollViewer? _scroll;
+    static readonly (string, string)[] Tabs = [("Bibliothèque", "dossier"), ("Jeu", "jouer"), ("Image", "ecran"), ("Son", "son"), ("Commandes", "manette"), ("Multijoueur", "coop"), ("Profil", "coeur"), ("À propos", "note")];
     public static readonly (PadButtons B, string Name)[] Pads = [(PadButtons.Up, "Haut"), (PadButtons.Down, "Bas"), (PadButtons.Left, "Gauche"), (PadButtons.Right, "Droite"), (PadButtons.A, "A"), (PadButtons.B, "B"), (PadButtons.X, "X (DS)"), (PadButtons.Y, "Y (DS)"), (PadButtons.L, "L"), (PadButtons.R, "R"), (PadButtons.Start, "Start"), (PadButtons.Select, "Select")];
 
     public override void Refresh()
     {
-        var left = new StackPanel(); foreach (var (t, i) in Tabs) { var b = Ui.Btn(Ui.H(10, Ui.Icon(i, 2), Ui.T(t, 20)), () => { _tab = t; Refresh(); }, null, "Line").Name(t); if (t == _tab) b.Tag = "on"; left.Children.Add(b); }
+        var left = new StackPanel(); foreach (var (t, i) in Tabs) { if (t == "Bibliothèque" && MainWindow.Current.InGame) continue; var b = Ui.Btn(Ui.H(10, Ui.Icon(i, 2), Ui.T(t, 20)), () => { _tab = t; Refresh(); }, null, "Line").Name(t); if (t == _tab) b.Tag = "on"; left.Children.Add(b); }
         // Après un choix, la page reste où elle était.
-        var at = _shownTab == _tab ? _scroll?.VerticalOffset ?? 0 : 0; _shownTab = _tab; _scroll = Ui.Scroll(Tab(_tab)); _scroll.ScrollToVerticalOffset(at);
+        var at = _shownTab == _tab ? _scroll?.VerticalOffset ?? 0 : 0; _shownTab = _tab; _scroll = Ui.Scroll(Narrow(Tab(_tab))); _scroll.ScrollToVerticalOffset(at);
         Content = Ui.Panel("Réglages", "reglages", Ui.G("", "210,*", left.At(0, 0), new Border { Background = Ui.NavyDark, Padding = new(6), Margin = new(8, 0, 0, 0), Child = _scroll }.At(0, 1)));
     }
+    /// <summary>Le réglage et sa valeur restent proches, même dans une grande fenêtre.</summary>
+    static StackPanel Narrow(StackPanel o) { o.MaxWidth = 780; o.HorizontalAlignment = HorizontalAlignment.Left; o.MinWidth = 0; return o; }
     static void Save() => AppState.SaveSettings();
     StackPanel Tab(string t)
     {
         var o = new StackPanel(); var s = AppState.Settings; var w = MainWindow.Current; void Add(UIElement e) => o.Children.Add(e); void Text(string x) => Add(Ui.T(x, 17, Ui.Muted, true).M(12, 8, 12, 6));
         switch (t)
         {
+            case "Bibliothèque":
+                Text("Un dossier, une carte par jeu. PokeCoop le relit à chaque ouverture et dès qu'il change. Il n'y écrit rien, n'y déplace rien et n'y efface rien.");
+                Add(Ui.Row("Dossier de ROM", () => s.RomFolder == "" ? "À choisir" : s.RomFolder.Length > 44 ? "…" + s.RomFolder[^43..] : s.RomFolder, async () => { if (await Library.ChooseFolder()) Refresh(); }, s.RomFolder == "" ? "Choisis le dossier où tu ranges tes ROM. Les jeux que tu as déjà gardent leurs parties." : $"{s.RomFolder}. Clique pour en choisir un autre."));
+                if (s.RomFolder != "")
+                {
+                    Add(Ui.Row("Relire maintenant", () => RomFolder.State switch { FolderState.Reading => "Lecture… " + RomFolder.Progress, FolderState.Absent => "Dossier introuvable", _ => $"{RomFolder.Last.Found.Count} ROM" }, () => { RomFolder.Scan(); return Task.CompletedTask; }, "Utile seulement si un changement n'a pas été vu, par exemple sur un disque réseau."));
+                    if (RomFolder.Last.Skipped.Count > 0) Add(Ui.Row("Fichiers laissés de côté", () => RomFolder.Last.Skipped.Count.ToString(), Library.ShowSkipped, "Ce que PokeCoop ne sait pas lancer, et pourquoi."));
+                    Add(Ui.Row("Ne plus utiliser de dossier", () => "", async () => { if (await w.Ask("Ne plus utiliser de dossier ?", "Tes jeux restent dans la bibliothèque, là où ils sont. Les prochains seront à ajouter à la main.", "Ne plus l'utiliser", "Annuler") == 0) { RomFolder.Choose(""); Refresh(); } }, "Pour gérer tes jeux un par un."));
+                }
+                if (s.HiddenRoms.Count > 0) Add(Ui.Row("Jeux masqués", () => s.HiddenRoms.Count.ToString(), async () =>
+                {
+                    var k = await w.Pick("Jeux masqués", [.. s.HiddenRoms.Select(AppState.HiddenTitle)], -1, "Choisis un jeu à remettre dans ta bibliothèque, avec ses parties."); if (k < 0) return; s.HiddenRoms.RemoveAt(k); Save(); if (s.RomFolder != "") RomFolder.Scan(); Refresh();
+                }, "Les jeux que tu as retirés alors qu'ils sont toujours dans ton dossier."));
+                Add(Ui.Row("Ajouter une ROM rangée ailleurs", () => "", Library.Browse, "Un jeu hors de ton dossier : .gba, .gb, .gbc, .nds ou .zip."));
+                Add(Ui.Row("Créer un jeu avec un patch", () => "", () => Library.Patch(null, null), ".ips, .bps, .ups ou .xdelta. Le jeu d'origine n'est pas modifié."));
+                var (mixes, bytes) = Mixes.OnDisk(true); if (mixes > 0) Add(Ui.Row("Place prise par les jeux mélangés", () => $"{mixes} · {Mixes.Size(bytes)}", Library.Free, "PokeCoop garde une copie du jeu par mélange, et retire celles dont plus aucun monde ne se sert. Clique pour libérer toute la place.")); break;
             case "Jeu":
                 Text("Ces réglages valent pour tous tes mondes. Les règles d'un monde, elles, sont fixées à sa création.");
                 Add(Ui.Choice("Noms des Pokémon, types et lieux", [(false, "Français"), (true, "Anglais")], () => s.EnglishNames, v => { s.EnglishNames = PokeCoop.Pokemon.Names.English = v; Save(); }, "Dans PokeCoop seulement : le jeu garde sa langue. En combat, tes attaques portent toujours le nom que leur donne le jeu. Chaque joueur choisit pour lui."));

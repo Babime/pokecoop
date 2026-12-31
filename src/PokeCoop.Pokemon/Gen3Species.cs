@@ -9,9 +9,10 @@ sealed class Gen3Species
     /// <summary>Les hacks issus de pokeemerald-expansion rangent d'autres données dans les bits hauts.</summary>
     public ushort IdMask { get; } = 0xFFFF; public ushort ItemMask { get; } = 0xFFFF;
 
-    public Gen3Species(RomImage rom, bool header)
+    readonly Func<ushort, ushort>? _dex;
+    public Gen3Species(RomImage rom, bool header, Func<ushort, ushort>? dex = null)
     {
-        _rom = rom;
+        _rom = rom; _dex = dex;
         if (rom.At(0x200, 0x100) is { IsEmpty: false } h && h.IndexOf("RHHEXP"u8) >= 0) { _national = true; IdMask = 0x7FF; ItemMask = 0x3FF; }
         if (header && !_national)
         {
@@ -36,7 +37,7 @@ sealed class Gen3Species
         else
         {
             var n = Name(s); bool ok = n.Length > 1 && _rom.Gba(_names + s * 11u, 11).IndexOf((byte)0xFF) > 0;
-            dex = ok ? GameData.DexFromName(n) : (ushort)0; name = ok ? n : "";
+            dex = ok ? _dex?.Invoke(s) ?? GameData.DexFromName(n) : (ushort)0; name = ok ? n : "";
             if (_info != 0 && _rom.Gba(_info + s * 28u, 8) is { IsEmpty: false } b)
             {
                 int a = GameData.TypeFromGen3(b[6]), c = GameData.TypeFromGen3(b[7]);

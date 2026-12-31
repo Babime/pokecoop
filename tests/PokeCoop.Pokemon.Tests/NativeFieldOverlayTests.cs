@@ -76,7 +76,7 @@ public class NativeFieldOverlayTests
         gba.Set(sb1 + 4, 3, 0); gba.Set(sb1 + 0x234, 1); gba.Set(em.PartyCount, 1); gba.Set(em.Party, MonCodec.EncodeGen3(Synth.Mon3(111, 25, 15, 33)));
         gba.Set32(em.Main, 0x08000101); gba.Set32(em.Main + 4, 0x08000201);
         gba.Set(em.Objects, 1); gba.Set(em.Objects + 8, 0xFF, 0, 3); gba.Set16(em.Objects + 0x10, 17); gba.Set16(em.Objects + 0x12, 15);
-        gba.Set(em.Sprites + 0x3E, 1);
+        gba.Set(em.Sprites + 0x3E, 1); gba.Set32(em.Header, 0x08300000); // une carte est chargée
         gba.Set(0x03000F2C, 1); // verrouillé en mémoire
 
         var unknownEmerald = GameTrackers.Create(gba, Emerald("BPEE", "overlay-autre.gba", true));
