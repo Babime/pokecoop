@@ -9,6 +9,7 @@ using PokeCoop.Pokemon.Categories;
 using PokeCoop.Pokemon.Experience;
 using PokeCoop.Pokemon.Gba;
 using PokeCoop.Pokemon.Jeux;
+using PokeCoop.Pokemon.TousPokemon;
 using PokeCoop.Pokemon.Voyage;
 
 /// <summary>
@@ -31,10 +32,20 @@ internal static class JeuLab
         System.Diagnostics.Process.GetCurrentProcess().Kill(); // un moteur planté peut bloquer la sortie normale
     }
 
+    /// <summary>--boundless dossier : joue la copie de Noir 2 agrandie, faite dans le dossier de travail avec la ROM Boundless trouvée là. --sauvages "lieu niveau Nom,Nom" y met ces espèces.</summary>
+    static string Expanded(string rom, string folder, Dictionary<string, string> o)
+    {
+        var from = Directory.EnumerateFiles(folder, "*.nds").FirstOrDefault(p => { using var f = File.OpenRead(p); var h = new byte[16]; return f.Read(h) == 16 && Encoding.ASCII.GetString(h, 12, 4) == "IMWE"; }) ?? throw new FileNotFoundException("ERREUR : pas de ROM Boundless Black 2 dans " + folder);
+        var work = Path.GetFullPath(o["work"]); Directory.CreateDirectory(work); var made = Path.Combine(work, "etendu.nds");
+        var wild = o.TryGetValue("sauvages", out var w) && w.Replace('_', ' ').Split(' ', 3) is [var zone, var level, var names] ? new Noir2Etendu.WildSwap(int.Parse(zone), int.Parse(level), names.Split(',')) : null;
+        Noir2Etendu.Build(rom, from, made, wild == null ? null : [wild]); return made;
+    }
+
     static void Run(string[] args)
     {
         var o = new Dictionary<string, string>(); var pos = new List<string>(); for (int i = 0; i < args.Length; i++) if (args[i].StartsWith("--")) o[args[i][2..]] = args[++i]; else pos.Add(args[i]);
-        var path = Path.GetFullPath(pos[0]); var id = RomFile.Identify(path); bool ds = id.System == GameSystem.NintendoDS;
+        var path = Path.GetFullPath(pos[0]); if (o.TryGetValue("boundless", out var other)) path = Expanded(path, other, o);
+        var id = RomFile.Identify(path); bool ds = id.System == GameSystem.NintendoDS;
         var work = Path.GetFullPath(o.GetValueOrDefault("work") ?? Path.Combine(Path.GetTempPath(), "pokecoop-jeu")); var saves = Path.Combine(work, "saves"); Directory.CreateDirectory(saves);
         var info = CoreCatalog.Get(o.GetValueOrDefault("core") ?? (ds ? "desmume" : "mgba")); var name = Path.GetFileNameWithoutExtension(path);
         byte[]? sav = null; if (o.TryGetValue("sav", out var file)) { sav = File.ReadAllBytes(file); if (SaveStore.IsDsv(sav)) sav = sav[..^122]; else if (!ds) sav = sav[..Math.Min(sav.Length, 0x20000)]; }
@@ -50,7 +61,7 @@ internal static class JeuLab
         var noRepel = PermanentRepel.UnavailableReason(id, info, false, false); var repel = noRepel == null ? new PermanentRepel(support) : null;
         var tracker = GameTrackers.Create(c, id); var s = tracker.Update(0);
 
-        long f = 0; int share = 0, cap = 0; string fight = "-"; TravelPhase phase = 0; byte[]? spot = null; MapPosition? from = null; int clear = 0; (uint Key, uint Exp, int Level, bool Out)[] had = []; uint party = 0; bool xpReady = true;
+        long f = 0; int share = 0, cap = 0; string fight = "-"; TravelPhase phase = 0; byte[]? spot = null; MapPosition? from = null; int clear = 0; (uint Key, uint Exp, int Level, bool Out)[] had = []; uint party = 0, sheet = 0; int blow = 0; bool xpReady = true;
         void Say(string text) => Console.WriteLine($"{f} {text}");
         bool InBattle() => s.Battle is { Result: BattleResult.None };
         bool Ready() => s is { SaveLoaded: true, InOverworld: true } && !InBattle() && (travel?.Ready(c) ?? s.FieldOverlayClear);
@@ -68,7 +79,7 @@ internal static class JeuLab
         byte[] Saved()
         {
             if (c.GetSaveRam() is { Length: > 0 } ram) return ram; using var f = new FileStream(Path.Combine(saves, name + ".dsv"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite); // DeSmuME garde son fichier ouvert
-            var b = new byte[0x80000]; f.ReadExactly(b); return b;
+            var b = new byte[SaveStore.DsvFooter < f.Length ? f.Length - SaveStore.DsvFooter : f.Length]; f.ReadExactly(b); return b; // 512 Ko, ou 1 Mo pour Noir 2 agrandi
         }
         void Leave(byte[]? to)
         {
@@ -203,6 +214,34 @@ internal static class JeuLab
                 case "load": if (!c.LoadState(File.ReadAllBytes(Out(".state")))) throw new InvalidDataException("ERREUR état refusé"); tracker = GameTrackers.Create(c, id); s = tracker.Update(f); break; // le suivi croirait encore au combat d'avant
                 case "sram": File.WriteAllBytes(Out(".sav"), Saved()); break;
                 case "partie": { var (made, note) = Partie.Make(Saved(), path, string.Join(' ', w[3..]), N(2)); File.WriteAllBytes(Out(".sav"), made); Say($"PARTIE : {note}"); break; }
+                case "verser": foreach (var (at, data) in Partie.Pour(File.ReadAllBytes(o["verser"]), (at, n) => c.Bytes(at, n))) if (!c.Write(at, data)) throw new InvalidOperationException("ERREUR écriture refusée"); party = 0; Step(); break;
+                case "apprend": // « apprend place attaque… » : les attaques d'un Pokémon DS de l'équipe
+                {
+                    Points(); uint at = party + (uint)(N(1) * size); var m = c.Bytes(at, size)!; if (!ds || !MonCodec.TryDecodeDs(m)) throw new InvalidOperationException("ERREUR apprend : Pokémon illisible");
+                    for (int k = 0; k < 4; k++) { BitConverter.TryWriteBytes(m.AsSpan(0x28 + k * 2), (ushort)N(2 + k)); m[0x30 + k] = (byte)(N(2 + k) > 0 ? 10 : 0); }
+                    c.Write(at, MonCodec.EncodeDs(m)); Step(); break;
+                }
+                case "coup": // « coup n fois » : l'attaque n du premier Pokémon, et les PV perdus en face, comparés à la première attaque essayée. On garde le plus petit coup qui a touché : ni critique, ni raté
+                {
+                    // La fiche de combat (génération 5) : adresse du Pokémon, espèce en 0xC, PV au plus, PV, niveau en 0x18.
+                    int Hp()
+                    {
+                        if (s.Battle?.Foes.FirstOrDefault() is not { } foe) return 0;
+                        bool Is(ReadOnlySpan<byte> b) => BitConverter.ToUInt32(b) is >= 0x02000000 and < 0x02400000 && BitConverter.ToUInt16(b[0xC..]) == foe.Species && BitConverter.ToUInt16(b[0xE..]) == foe.MaxHp && BitConverter.ToUInt16(b[0x10..]) <= foe.MaxHp && b[0x18] == foe.Level;
+                        if (sheet == 0 || c.Bytes(sheet, 0x1C) is not { } known || !Is(known)) { sheet = 0; var ram = c.Bytes(0x02000000, 0x400000)!; for (int i = 0; i + 0x1C <= ram.Length; i += 4) if (Is(ram.AsSpan(i))) { sheet = 0x02000000 + (uint)i; break; } }
+                        return sheet == 0 ? throw new InvalidOperationException("ERREUR coup : fiche du Pokémon d'en face introuvable") : BitConverter.ToUInt16(c.Bytes(sheet + 0x10, 2)!);
+                    }
+                    int n = N(1) - 1, least = 0; void Touch(int x, int y) { for (int i = 0; i < 90; i++) Step(i < 6 ? new(PadButtons.None, true, (byte)x, (byte)y) : default); }
+                    for (int r = 0; r < N(2, 1); r++)
+                    {
+                        if (!InBattle()) throw new InvalidOperationException("ERREUR coup : pas de combat"); int before = Hp();
+                        Touch(128, 80); Touch(128, 80); /* le premier appui est parfois ignoré ; le second tombe entre les attaques */ Touch(n % 2 == 0 ? 64 : 192, n < 2 ? 40 : 90); Until(() => !InBattle() || Hp() != before, 420, _ => PadButtons.None);
+                        int lost = before - Hp(); if (lost > 0 && (least == 0 || lost < least)) least = lost; Until(() => !InBattle(), 900, _ => PadButtons.None);
+                    }
+                    if (blow == 0) blow = least; Say($"COUP {n + 1} : {least} PV, {(blow == 0 ? 0 : least * 100 / blow)} % du premier"); break;
+                }
+                case "relance": // éteindre et rallumer : seul ce que le jeu a sauvegardé reste
+                    c.Reset(); tracker = GameTrackers.Create(c, id); s = tracker.Update(f); party = 0; for (int i = 0; i < 60; i++) Step(); if (s.SaveLoaded) throw new InvalidOperationException("ERREUR relance : la partie est encore en mémoire"); break;
                 case "peek": Say($"{w[1]} {Convert.ToHexString(c.Bytes(Convert.ToUInt32(w[1], 16), N(2, 4)) ?? [])}"); break;
                 case "poke": if (!c.Write(Convert.ToUInt32(w[1], 16), Convert.FromHexString(w[2]))) throw new InvalidOperationException("ERREUR écriture refusée"); break;
                 default:

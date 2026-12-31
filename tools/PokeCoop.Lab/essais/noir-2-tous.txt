@@ -1,0 +1,61 @@
+# Noir 2 avec les Pokémon de tous les jeux et le type Fée : la copie est fabriquée à chaque essai avec ta ROM Boundless Black 2 (code IMWE), rangée dans le même dossier.
+# La sauvegarde de cette copie ne se modifie pas de l'extérieur : « verser » met l'équipe de test dans la mémoire du jeu, qui sauvegarde lui-même.
+# Au départ, un Pokémon d'Unys est déjà vu : sans cela, le Pokédex se fige (Boundless aussi). DeSmuME seulement : melonDS efface encore cette sauvegarde de 1 Mo.
+titre: Noir 2 tous Pokémon
+rom: IREO 512
+avec: IMWE
+moteurs: desmume
+sauvegarde: noir-2-tous.sav
+
+[préparer]
+duree: 150
+banc: jeu {rom} --boundless {roms} --sauvages 445_3_Patrat --core {moteur} --work {work} --cores {moteurs} --verser {sauvegardes}/noir-2.dsv --script
+joue: wait 1500; A 6 24 380; B 6 30 20; free; verser; wait 30; go 0100000001000000BD01FFFF020000000000000000801F001F00020000800D00;
+  hunt 1500; wait 600; T@128,170 6 300; B 6 60 3; free; X 6 90; T@64,140 6 200; A 6 60; A 6 200; wait 2400; B 6 60 3; free; sram depart; relance; boot; info
+attend: combat : Wild Ran contre Ratentif N\.3
+attend: SUR LA CARTE : Ranch d'Amaillide
+attend: Pikachu N\.20 .* Roucool N\.15
+
+# Fletchling (n° 661) évolue au niveau 17. Il n'a qu'une attaque, pour ne pas avoir à en oublier une.
+[nouvelle espèce : rencontrée, capturée, évolue, gardée après extinction]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_16_Fletchling --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; apprend 3 33 0 0 0;
+  X 6 60; T@64,100 6 150; Right 6 60 2; A 6 60 2; Right 6 30; Down 6 30; A 6 200; A 6 100 3; wait 200; A 6 100; wait 1200; A 6 150; B 6 100 5; free; info;
+  X 6 90; T@64,140 6 200; A 6 60; A 6 200; wait 2400; B 6 60 3; free; relance; boot; info
+attend: combat : Wild Caught contre Fletchling N\.16
+attend: SUIVI .* Fletchindr N\.17
+attend: SUR LA CARTE : Ranch d'Amaillide
+attend: SUIVI .* Pikachu N\.20 .* Rattata N\.24 .* Roucool N\.15 .* Fletchindr N\.17
+
+[le capturé combat et gagne de l'expérience]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_16_Fletchling --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free;
+  X 6 60; T@64,40 6 200; Right 6 30 2; Down 6 30; A 6 60; Down 6 30; A 6 60; Up 6 30; Left 6 30; A 6 200; B 6 100 3; free; strong; hunt 1500; wait 600; points; fight 5000; points
+attend: XP Fletchling N\.16 2535 \|
+attend: combat : Wild Won contre Fletchling
+attend: XP Fletchling N\.\d+ (?!2535 )\d+ \|
+
+# Pistolet à O (55) est neutre contre ces Pokémon : il sert de mesure à Vent Féérique (584), de même puissance. Draco-Griffe (337) ne fait rien à une Fée.
+[type Fée : deux fois plus contre un Combat]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Machop --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; wait 700; coup 1 2; coup 2 2
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 2 : [1-9]\d* PV, (1[5-9]|2\d)\d %
+
+[type Fée : moitié moins contre un Acier]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Klink --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; wait 700; coup 1 2; coup 2 2
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 2 : [1-9]\d* PV, [3-6]\d %
+
+[type Fée : insensible au Dragon]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Dedenne --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; wait 700; coup 1; coup 3 3
+attend: combat : Wild None contre Dedenne N\.90
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 3 : 0 PV

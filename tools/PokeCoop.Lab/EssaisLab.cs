@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 /// Code de sortie : 0 tout est bon, 1 au moins un échec, 2 rien d'échoué mais des essais n'ont pas pu être faits.
 /// </summary>
 /// <remarks>
-/// Un fichier par jeu. Avant la première [section] : « rom: CODE taille-en-Mo », « moteurs: a b », « sauvegarde: fichier », « banc: arguments du banc ».
+/// Un fichier par jeu. Avant la première [section] : « rom: CODE taille-en-Mo », « moteurs: a b », « sauvegarde: fichier », « avec: CODE » (une deuxième ROM nécessaire), « banc: arguments du banc ».
 /// Dans une [section] : « joue: script » (plusieurs lignes = plusieurs programmes en même temps), « attend: motif » (dans l'ordre), « refuse: motif »,
 /// « compte: 0 motif » ou « compte: >=3 motif », « moteurs: », « duree: secondes », « banc: ». [préparer] fabrique « depart.sav », qui devient la sauvegarde si elle manque.
 /// {rom} {roms} {moteur} {moteurs} (leur dossier) {work} {sav} {sauvegardes} sont remplacés. Une ligne qui commence par deux espaces continue la précédente.
@@ -28,7 +28,7 @@ internal static class EssaisLab
     }
     sealed class Game
     {
-        public string Title = "", Code = "", Save = "", Bench = "", Grass = ""; public int Megabytes; public string[] Cores = [""];
+        public string Title = "", Code = "", Save = "", Bench = "", Grass = "", With = ""; public int Megabytes; public string[] Cores = [""];
         public Test? Prepare; public readonly List<Test> Tests = [];
     }
     sealed record Result(Game Game, Test Test, string Core, string State, string Detail, double Seconds);
@@ -59,7 +59,7 @@ internal static class EssaisLab
             // La sauvegarde n'est fabriquée qu'une fois, par le premier essai du jeu qui en a besoin.
             var ready = new Lazy<string?>(() =>
             {
-                if (rom == null) return $"ROM {g.Code} de {g.Megabytes} Mo absente de {roms}"; if (sav == "" || File.Exists(sav)) return null; if (g.Prepare == null) return $"sauvegarde absente : {sav}";
+                if (rom == null) return $"ROM {g.Code} de {g.Megabytes} Mo absente de {roms}"; if (g.With != "" && !known.Any(k => k.Id.Item1 == g.With)) return $"ROM {g.With} absente de {roms}"; if (sav == "" || File.Exists(sav)) return null; if (g.Prepare == null) return $"sauvegarde absente : {sav}";
                 var r = Play(g, g.Prepare, g.Cores[0], rom, "préparer"); if (r.State == "OK" && Directory.GetFiles(root, "depart.sav", SearchOption.AllDirectories).FirstOrDefault(f => f.Contains(Slug(g.Title))) is { } made) File.Copy(made, sav);
                 return File.Exists(sav) ? null : $"la sauvegarde de départ n'a pas pu être fabriquée. {r.Detail}";
             });
@@ -148,6 +148,7 @@ internal static class EssaisLab
             {
                 case "titre" when t == null: g.Title = v; break;
                 case "rom" when t == null: { var p = v.Split(' '); (g.Code, g.Megabytes) = (p[0], int.Parse(p[1])); break; }
+                case "avec" when t == null: g.With = v; break;
                 case "sauvegarde" when t == null: g.Save = v; break;
                 case "herbes" when t == null: g.Grass = v; break;
                 case "commun" when t == null:

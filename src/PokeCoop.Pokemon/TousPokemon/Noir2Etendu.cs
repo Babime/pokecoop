@@ -1,0 +1,220 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+namespace PokeCoop.Pokemon.TousPokemon;
+
+/// <summary>
+/// Fabrique, sur le PC du joueur et à partir de ses deux ROM, une copie de Noir 2 qui connaît les 1025 espèces, leurs formes et le type Fée.
+/// Boundless Black 2 est fait sur la même ROM de Noir 2 : ses fichiers prolongent ceux du jeu sans changer les numéros existants. On reprend son code agrandi
+/// et ses fichiers de Pokémon ; les cartes, l'histoire, les dresseurs et les boutiques restent ceux de Noir 2, et le code de Boundless qui les concerne n'est pas repris.
+/// Rien ne vient de PokeCoop lui-même : il ne contient que des adresses et des noms de fichiers. Les deux ROM ne sont que lues.
+/// </summary>
+public static class Noir2Etendu
+{
+    public const string Noir2Sha1 = "e51e6dfb8678a3d19dcd2a10691b96a569ca0abb", BoundlessSha1 = "991eeed0106c972e325f1da3c90b2760769712ff";
+
+    /// <summary>Fichiers pris en entier dans Boundless. Tous les autres restent ceux de Noir 2.</summary>
+    static readonly string[] Taken =
+    [
+        "a/0/0/4", "a/0/0/7", "a/1/6/5",                       // images de combat, icônes, empreintes
+        "a/0/1/6", "a/0/1/8", "a/0/1/9", "a/1/2/4",            // fiches, attaques apprises, évolutions, attaques d'œuf
+        "a/0/2/1", "a/0/6/5", "a/0/1/1",                       // attaques, leurs animations et leurs effets
+        "a/0/2/4", "a/0/2/5", "a/2/2/8",                       // objets, leurs icônes, leur poche en combat
+        "a/0/9/7", "a/1/7/6",                                  // Pokédex : recherche et lieux
+        "a/0/8/2",                                             // icônes des types
+        "a/0/4/7", "a/0/4/8",                                  // personnages de la carte : sans eux, une attaque récente arrête le jeu
+        "swan_sound_data.sdat",                                // cris
+    ];
+    const string SystemText = "a/0/0/2", Encounters = "a/1/2/7", Zones = "a/0/1/2";
+    /// <summary>Textes de Noir 2 à garder : introduction, lieux, dresseurs, plan, tournois, étoile Pokéwood… Boundless y ajoute les siens.</summary>
+    static readonly int[] KeptTexts = [6, 15, 37, 54, 109, 368, 377, 381, 382, 383, 384, 393, 405, 407, 408, 409, 410, 411, 412, 485];
+    const int SpeciesNames = 90;
+
+    /// <summary>Morceaux de code remis comme dans Noir 2 : (overlay, ou -1 pour le programme principal, début, fin exclue).</summary>
+    static readonly (int Overlay, uint From, uint To)[] Restored =
+    [
+        (-1, 0x02017E54, 0x02017F00), (-1, 0x020185D0, 0x020186A0),                                    // difficulté choisie au départ
+        (-1, 0x020308C0, 0x020308D0), (-1, 0x02092390, 0x02092800),                                    // équipes et musiques des dresseurs
+        (12, 0x02154E00, 0x02154F80), (12, 0x0215BFAA, 0x0215C060), (12, 0x02162640, 0x02162880),      // Centres Pokémon, plan de la région, Métro de Combat
+        (33, 0x0217B400, 0x0217C000),                                                                  // partenaires du Métro
+        (36, 0x0218251C, 0x02182580), (36, 0x021C8C98, 0x021C91A0),                                    // clairières cachées
+        (36, 0x021AC77C, 0x021AC900), (36, 0x021D0900, 0x021D0940), (36, 0x021D5100, 0x021D5200),      // boutiques
+        (36, 0x021C98A8, 0x021C9900),                                                                  // tournois
+        (186, 0x021AB000, 0x021AC400),                                                                 // badges de Johto
+    ];
+    /// <summary>Overlays gardés entiers : tournois, Tour Noire, plan, introduction, palmarès, enregistrements de combat.</summary>
+    static readonly int[] KeptOverlays = [50, 55, 56, 127, 132, 134, 135, 144, 273, 294, 326];
+
+    /// <summary>Limite de niveau selon les badges, pour les Super Bonbons et l'expérience. PokeCoop a déjà la sienne, au choix du joueur.</summary>
+    const uint LevelCap = 0x022141F0;
+
+    /// <summary>Met ces espèces, à ce niveau, dans toutes les hautes herbes, l'eau et la pêche d'un lieu. Pour essayer ; la vraie répartition viendra par-dessus.</summary>
+    /// <param name="Species">Noms anglais tels que le jeu les écrit.</param>
+    public sealed record WildSwap(int Zone, int Level, IReadOnlyList<string> Species);
+
+    /// <summary>Pourquoi ces deux ROM ne conviennent pas ; null si tout va bien. Lit les deux fichiers en entier.</summary>
+    public static string? Problem(string noir2, string boundless)
+    {
+        if (!File.Exists(noir2) || Hash(noir2) != Noir2Sha1) return "Il faut la ROM d'origine de Pokémon Noir 2 en anglais (IREO, révision 0).";
+        if (!File.Exists(boundless)) return "Il faut aussi ta ROM de Pokémon Boundless Black 2 : PokeCoop y lit les nouveaux Pokémon.";
+        return Hash(boundless) == BoundlessSha1 ? null : "Cette ROM de Boundless Black 2 n'est pas la version que PokeCoop connaît.";
+    }
+    static string Hash(string path) { using var f = File.OpenRead(path); return Convert.ToHexString(SHA1.HashData(f)).ToLowerInvariant(); }
+
+    public static void Build(string noir2, string boundless, string output, IReadOnlyList<WildSwap>? wild = null)
+    {
+        if (Problem(noir2, boundless) is { } why) throw new InvalidDataException(why);
+        var a = new Cartridge(noir2); var b = new Cartridge(boundless); var changed = new Dictionary<int, byte[]>(); var overlays = new HashSet<int>();
+        foreach (var name in Taken) changed[a.Id(name)] = b.File(b.Id(name)).ToArray();
+
+        var mine = Files(a, SystemText); var texts = Files(b, SystemText); foreach (int i in KeptTexts) texts[i] = mine[i]; changed[a.Id(SystemText)] = PackNarc(texts);
+        if (wild is { Count: > 0 }) changed[a.Id(Encounters)] = PlaceWild(Files(a, Encounters), a.File(a.Id(Zones)).ToArray(), SpeciesIds(texts[SpeciesNames]), wild);
+
+        for (int i = 0; i < a.Overlays; i++)
+        {
+            if (KeptOverlays.Contains(i)) continue; var (from, to) = (a.Overlay(i), b.Overlay(i)); if (from.Code.AsSpan().SequenceEqual(to.Code)) continue;
+            if (from.Address != to.Address || from.Code.Length != to.Code.Length) throw new InvalidDataException($"Overlay {i} inattendu.");
+            Restore(i, from.Address, from.Code, to.Code); changed[from.File] = to.Code; overlays.Add(i);
+        }
+        var main = b.Main(); Restore(-1, Cartridge.MainAddress, a.Main(), main); W32(main, Cartridge.CompressedEnd, 0);
+        W32(main, Added(main, LevelCap), 0x47702000); // « rend 0 » : pas de limite
+        a.Write(output, main, changed, overlays);
+    }
+
+    /// <summary>Place, dans le programme principal, d'une adresse de ses parties chargées ailleurs en mémoire (là où se trouve le code ajouté).</summary>
+    static int Added(byte[] main, uint address)
+    {
+        int Local(int o) => (int)(U32(main, o) - Cartridge.MainAddress); int at = Local(Cartridge.CompressedEnd - 0x14 + 8);
+        for (int e = Local(Cartridge.CompressedEnd - 0x14), end = Local(Cartridge.CompressedEnd - 0x10); e < end; e += 16) { uint start = U32(main, e), size = U32(main, e + 4); if (address >= start && address < start + size) return at + (int)(address - start); at += (int)size; }
+        throw new InvalidDataException($"Adresse {address:X} absente du programme.");
+    }
+
+    static void Restore(int overlay, uint address, byte[] original, byte[] code)
+    {
+        foreach (var (o, from, to) in Restored) if (o == overlay) { int s = (int)(from - address), n = (int)(to - from); original.AsSpan(s, n).CopyTo(code.AsSpan(s)); }
+    }
+
+    // ---- Pokémon sauvages -------------------------------------------------------------------------
+    /// <summary>Numéro interne de chaque espèce, par son nom. Au-delà de 649, il ne suit pas le Pokédex national : viennent d'abord les œufs, les décors de Pokéwood, puis les nouvelles.</summary>
+    internal static Dictionary<string, int> SpeciesIds(byte[] names)
+    {
+        var r = new Dictionary<string, int>(); var list = Gen5Text.Read(names); for (int i = 1; i < list.Count; i++) if (list[i].Length > 0) r.TryAdd(list[i], i); return r;
+    }
+    static byte[] PlaceWild(List<byte[]> files, byte[] zones, Dictionary<string, int> species, IReadOnlyList<WildSwap> wild)
+    {
+        var headers = RomImage.Narc(zones)[0];
+        foreach (var swap in wild)
+        {
+            int file = headers[swap.Zone * 48 + 20]; if (file >= files.Count) throw new InvalidDataException($"Pas de Pokémon sauvage dans le lieu {swap.Zone}.");
+            var ids = swap.Species.Select(n => species.TryGetValue(n, out var id) ? id : throw new InvalidDataException($"Espèce inconnue : {n}.")).ToArray(); var t = files[file] = [.. files[file]];
+            // Par saison : 8 octets de fréquences, puis 56 places « espèce, niveau le plus bas, le plus haut ».
+            for (int season = 0; season + 232 <= t.Length; season += 232) for (int i = 0; i < 56; i++)
+            {
+                int at = season + 8 + i * 4; if (U16(t, at) == 0) continue; W16(t, at, ids[i % ids.Length]); t[at + 2] = t[at + 3] = (byte)swap.Level;
+            }
+        }
+        return PackNarc(files);
+    }
+
+    // ---- Archives ---------------------------------------------------------------------------------
+    static List<byte[]> Files(Cartridge c, string name) => [.. RomImage.Narc(c.File(c.Id(name)).ToArray()).Select(f => f.ToArray())];
+    internal static byte[] PackNarc(IReadOnlyList<byte[]> files)
+    {
+        static int Pad(int n) => n + 3 & ~3;
+        int table = 12 + files.Count * 8, images = 8 + files.Sum(f => Pad(f.Length)), size = 0x10 + table + 16 + images; var r = new byte[size]; r.AsSpan(size - images).Fill(0xFF);
+        "NARC"u8.CopyTo(r); W16(r, 4, 0xFFFE); W16(r, 6, 0x100); W32(r, 8, (uint)size); W16(r, 12, 0x10); W16(r, 14, 3);
+        "BTAF"u8.CopyTo(r.AsSpan(0x10)); W32(r, 0x14, (uint)table); W32(r, 0x18, (uint)files.Count);
+        int names = 0x10 + table; "BTNF"u8.CopyTo(r.AsSpan(names)); W32(r, names + 4, 16); W32(r, names + 8, 4); W32(r, names + 12, 0x10000);
+        int img = names + 16; "GMIF"u8.CopyTo(r.AsSpan(img)); W32(r, img + 4, (uint)images); int at = 0;
+        for (int i = 0; i < files.Count; i++) { files[i].CopyTo(r, img + 8 + at); W32(r, 0x1C + i * 8, (uint)at); W32(r, 0x20 + i * 8, (uint)(at + files[i].Length)); at += Pad(files[i].Length); }
+        return r;
+    }
+
+    internal static uint U32(ReadOnlySpan<byte> b, int o) => BinaryPrimitives.ReadUInt32LittleEndian(b[o..]);
+    internal static ushort U16(ReadOnlySpan<byte> b, int o) => BinaryPrimitives.ReadUInt16LittleEndian(b[o..]);
+    internal static void W32(Span<byte> b, int o, uint v) => BinaryPrimitives.WriteUInt32LittleEndian(b[o..], v);
+    internal static void W16(Span<byte> b, int o, int v) => BinaryPrimitives.WriteUInt16LittleEndian(b[o..], (ushort)v);
+
+    /// <summary>Une cartouche DS lue en entier, et réécrite avec d'autres fichiers.</summary>
+    sealed class Cartridge(string path)
+    {
+        public const uint MainAddress = 0x02004000; public const int CompressedEnd = 0xFC4;   // dans la fiche de démarrage du programme : 0 s'il n'est pas compressé
+        const int FirstFile = 0x368000, Align = 0x200;                                       // avant : en-tête, programmes, overlays, tables et bannière, laissés en place
+        readonly byte[] _d = System.IO.File.ReadAllBytes(path); readonly Dictionary<string, int> _ids = Names(path);
+
+        public int Id(string name) => _ids.TryGetValue(name, out var id) ? id : throw new InvalidDataException($"Fichier absent de la cartouche : {name}.");
+        public ReadOnlySpan<byte> File(int id) { int e = (int)U32(_d, 0x48) + id * 8; int s = (int)U32(_d, e); return _d.AsSpan(s, (int)U32(_d, e + 4) - s); }
+        public int Overlays => (int)U32(_d, 0x54) / 32;
+        public (uint Address, byte[] Code, int File) Overlay(int i)
+        {
+            var e = _d.AsSpan((int)U32(_d, 0x50) + i * 32, 32); int file = (int)U32(e, 24); uint flags = U32(e, 28); var raw = File(file);
+            var code = (flags >> 24 & 1) != 0 ? Unpack(raw[..(int)(flags & 0xFFFFFF)]) : raw.ToArray(); return code.Length == U32(e, 8) ? (U32(e, 4), code, file) : throw new InvalidDataException($"Overlay {i} illisible.");
+        }
+        public byte[] Main() => Unpack(_d.AsSpan((int)U32(_d, 0x20), (int)U32(_d, 0x2C)));
+
+        /// <param name="overlays">Overlays présents dans <paramref name="changed"/> : écrits sans compression.</param>
+        public void Write(string output, byte[] main, Dictionary<int, byte[]> changed, HashSet<int> overlays)
+        {
+            var head = _d.AsSpan(0, FirstFile).ToArray(); long at = FirstFile; using var f = System.IO.File.Create(output); f.Position = at; Span<byte> pad = stackalloc byte[Align]; pad.Fill(0xFF);
+            long Put(ReadOnlySpan<byte> x, Span<byte> pad) { long from = at; f.Write(x); int rest = (int)(-x.Length & Align - 1); f.Write(pad[..rest]); at += x.Length + rest; return from; }
+            int fat = (int)U32(head, 0x48), table = (int)U32(head, 0x50);
+            for (int i = 0; i < U32(head, 0x4C) / 8; i++)
+            {
+                bool other = changed.TryGetValue(i, out var x); if (!other && U32(head, fat + i * 8) < FirstFile) continue;
+                var data = other ? x : File(i); long from = Put(data, pad); W32(head, fat + i * 8, (uint)from); W32(head, fat + i * 8 + 4, (uint)(from + data.Length));
+            }
+            foreach (int i in overlays) { int e = table + i * 32 + 28; W32(head, e, U32(head, e) & 0xFE000000 | (uint)changed[(int)U32(head, table + i * 32 + 24)].Length); }
+            W32(head, 0x20, (uint)Put(main, pad)); W32(head, 0x2C, (uint)main.Length);
+            if (at > 0x20000000) throw new InvalidDataException("La copie dépasse la taille d'une cartouche DS.");
+            // 0x90 et 0x92 : fin de la partie lisible, par tranches de 512 Ko. Au-delà, la console ne donne plus rien et le jeu reste noir.
+            W32(head, 0x80, (uint)at); int end = (int)(at + 0x7FFFF >> 19); W16(head, 0x90, end); W16(head, 0x92, end); W16(head, 0x15E, Crc16(head.AsSpan(0, 0x15E)));
+            f.Position = 0; f.Write(head);
+        }
+
+        static Dictionary<string, int> Names(string path)
+        {
+            var d = new byte[0x2000]; int start; using (var f = System.IO.File.OpenRead(path)) { var h = new byte[0x200]; f.ReadExactly(h); start = (int)U32(h, 0x40); f.Position = start; f.ReadExactly(d); }
+            var r = new Dictionary<string, int>();
+            void Walk(int dir, string under)
+            {
+                int o = (int)U32(d, (dir & 0xFFF) * 8), id = U16(d, (dir & 0xFFF) * 8 + 4);
+                while (d[o] != 0) { int n = d[o] & 0x7F; bool sub = (d[o] & 0x80) != 0; var name = under + Encoding.ASCII.GetString(d, o + 1, n); o += 1 + n; if (sub) { Walk(U16(d, o), name + "/"); o += 2; } else r[name] = id++; }
+            }
+            Walk(0xF000, ""); return r;
+        }
+    }
+
+    /// <summary>Compression « à l'envers » des programmes DS : la fin du fichier dit combien d'octets se déplient, en partant de la fin.</summary>
+    internal static byte[] Unpack(ReadOnlySpan<byte> d)
+    {
+        uint extra = U32(d, d.Length - 4); if (extra == 0) return d.ToArray(); uint info = U32(d, d.Length - 8);
+        var r = new byte[d.Length + (int)extra]; d.CopyTo(r); int s = d.Length - (int)(info >> 24), end = d.Length - (int)(info & 0xFFFFFF), o = r.Length;
+        while (s > end)
+        {
+            int flags = r[--s];
+            for (int i = 0; i < 8 && s > end; i++, flags <<= 1)
+            {
+                if ((flags & 0x80) == 0) { r[--o] = r[--s]; continue; }
+                s -= 2; int v = r[s] | r[s + 1] << 8, back = (v & 0xFFF) + 3; for (int n = (v >> 12) + 3; n > 0; n--) { o--; r[o] = r[o + back]; }
+            }
+        }
+        return r;
+    }
+    static int Crc16(ReadOnlySpan<byte> d) { int c = 0xFFFF; foreach (var x in d) { c ^= x; for (int i = 0; i < 8; i++) c = (c & 1) != 0 ? c >> 1 ^ 0xA001 : c >> 1; } return c; }
+}
+
+/// <summary>Textes de la génération 5 : chaque ligne est brouillée par une clé qui tourne, rangée dans son dernier caractère.</summary>
+static class Gen5Text
+{
+    public static List<string> Read(ReadOnlySpan<byte> d)
+    {
+        var r = new List<string>(); int count = Noir2Etendu.U16(d, 2), block = (int)Noir2Etendu.U32(d, 12);
+        for (int i = 0; i < count; i++)
+        {
+            int e = block + 4 + i * 8, at = block + (int)Noir2Etendu.U32(d, e), n = Noir2Etendu.U16(d, e + 4); if (n == 0) { r.Add(""); continue; }
+            var c = new ushort[n]; int key = Noir2Etendu.U16(d, at + (n - 1) * 2) ^ 0xFFFF; for (int k = n - 1; k >= 0; k--) { c[k] = (ushort)(Noir2Etendu.U16(d, at + k * 2) ^ key); key = (key >> 3 | key << 13) & 0xFFFF; }
+            int stop = Array.IndexOf(c, (ushort)0xFFFF); r.Add(new string([.. c.Take(stop < 0 ? n : stop).Select(x => (char)x)]));
+        }
+        return r;
+    }
+}
