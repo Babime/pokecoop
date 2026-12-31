@@ -13,10 +13,11 @@ using PokeCoop.Pokemon.Voyage;
 /// <summary>
 /// Le banc commun à tous les jeux : il branche les mécaniques comme PlaySession et ne connaît aucune adresse. Un nouveau jeu n'a donc pas besoin du sien.
 /// usage : lab jeu rom [--core x] [--sav f] [--work d] --cores dossier --script "ordre arg …; ordre …"
+/// --partie "badges lieu [x,y]" : refait d'abord la sauvegarde avec l'équipe de test, à cet endroit (voir Partie.cs) ; « _ » vaut un espace. Pour un dialogue ou un dresseur précis.
 /// La sauvegarde doit être dans les hautes herbes : le banc n'a pas de coordonnées, il part de là et y revient.
 /// ordres : fiche (ce que PokeCoop sait faire ici) | boot (jusqu'à la carte) | info | here | home | back | go octets | place (même case que « here » ?) |
-///          repel 0/1 | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | menu | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe) |
-///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | partie nom badges lieu (fabrique une partie de test depuis la sauvegarde du jeu, voir Partie.cs) | peek adresse n | poke adresse octets
+///          repel 0/1 | vers x,y (à pied : de côté d'abord, puis de haut en bas) | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | effets (efficacité connue, sans toucher à rien) | menu | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe) |
+///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | partie nom badges lieu [x,y] (fabrique une partie de test depuis la sauvegarde du jeu, voir Partie.cs) | peek adresse n | poke adresse octets
 /// </summary>
 internal static class JeuLab
 {
@@ -36,6 +37,7 @@ internal static class JeuLab
         var work = Path.GetFullPath(o.GetValueOrDefault("work") ?? Path.Combine(Path.GetTempPath(), "pokecoop-jeu")); var saves = Path.Combine(work, "saves"); Directory.CreateDirectory(saves);
         var info = CoreCatalog.Get(o.GetValueOrDefault("core") ?? (ds ? "desmume" : "mgba")); var name = Path.GetFileNameWithoutExtension(path);
         byte[]? sav = null; if (o.TryGetValue("sav", out var file)) { sav = File.ReadAllBytes(file); if (SaveStore.IsDsv(sav)) sav = sav[..^122]; else if (!ds) sav = sav[..Math.Min(sav.Length, 0x20000)]; }
+        if (sav != null && o.TryGetValue("partie", out var start) && start.Replace('_', ' ').Split(' ', 2) is [var medals, var where]) (sav, _) = Partie.Make(sav, path, where, int.Parse(medals));
         // DeSmuME lit la sauvegarde à côté du jeu ; les autres la reçoivent en mémoire.
         if (sav != null && info.Id == "desmume") { File.Delete(Path.Combine(saves, name + ".dsv")); File.WriteAllBytes(Path.Combine(saves, name + ".sav"), sav); }
 
@@ -129,6 +131,12 @@ internal static class JeuLab
                 case "go": Leave(Convert.FromHexString(w[1])); break;
                 case "place": Say($"{(from is { } a && s.Position is { } b && (a.MapGroup, a.MapId, a.X, a.Y) == (b.MapGroup, b.MapId, b.X, b.Y) ? "MÊME CASE" : "AUTRE CASE")} {s.Position?.ZoneName} {s.Position?.X},{s.Position?.Y}"); break;
                 case "repel": (repel ?? throw new InvalidOperationException("ERREUR repousse : " + noRepel)).Enabled = N(1) != 0; break;
+                case "vers":
+                {
+                    var to = w[1].Split(',').Select(int.Parse).ToArray(); int n = Until(() => InBattle() || s.Position is { } p && p.X == to[0] && p.Y == to[1], N(2, 900), _ => s.Position is not { } p || Math.Abs(p.X - to[0]) is > 0 and < 1 || p.X == to[0] && Math.Abs(p.Y - to[1]) < 1 ? PadButtons.None /* un pas commencé se finit seul */
+                        : p.X != to[0] ? p.X < to[0] ? PadButtons.Right : PadButtons.Left : p.Y < to[1] ? PadButtons.Down : PadButtons.Up);
+                    Say($"{(s.Position is { } q && q.X == to[0] && q.Y == to[1] ? "ARRIVÉ À PIED" : "ARRÊTÉ")} {s.Position?.ZoneName} {s.Position?.X},{s.Position?.Y} après {n} images"); break;
+                }
                 case "hunt": // une case de chaque côté du point de départ, pour ne jamais sortir des hautes herbes ; de haut en bas si un mur empêche de bouger
                 {
                     if (!Free(1200) || s.Position is not { } home) { Say("PAS LIBRE pour chercher un combat"); break; }
@@ -147,6 +155,11 @@ internal static class JeuLab
                     if (s.Position is not { } p) throw new InvalidDataException("ERREUR lieu inconnu"); Until(() => s.Battle?.Foes.Count > 0, 600, _ => PadButtons.None);
                     var zone = WildZones.Read(path, id.GameCode, p.ZoneName, o.ContainsKey("mixed"), $"route:{p.ZoneId}"); var all = zone?.Groups.SelectMany(g => g.Mons).ToList() ?? []; var foe = s.Battle?.Foes.FirstOrDefault();
                     Say($"{(foe != null && all.Any(m => m.Species == foe.SpeciesName) ? "DANS LA LISTE" : "PAS DANS LA LISTE")} {p.ZoneName} : {foe?.SpeciesName} N.{foe?.Level} ; {string.Join(", ", all.Select(m => m.Species).Distinct())}"); break;
+                }
+                case "effets":
+                {
+                    Until(() => s.Matchup is { Mine.Count: > 0, Foes.Count: > 0 }, N(1, 1500), _ => PadButtons.None); var mine = s.Matchup?.Mine.FirstOrDefault();
+                    Say($"{(mine == null ? "EFFETS INCONNUS" : "EFFETS")} {mine?.SpeciesName} contre {s.Matchup?.Foes.FirstOrDefault()?.SpeciesName} : {string.Join(", ", mine?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break;
                 }
                 case "menu":
                 {

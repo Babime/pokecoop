@@ -13,6 +13,56 @@ joue: wait 600; A 6 24 640; info; B 6 30 4; X 6 60; Down 6 20 2; A 6 90 2; A 6 6
 attend: SUIVI Pokémon Noir Full partie=True .* lieu=Renouet
 attend: PARTIE : équipe de 3, 2 badges, Route 1
 
+[combat sauvage : annoncé sauvage, efficacité connue, puis gagné]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 4000; wild; info; effets; fight; info
+attend: combat : Wild None contre \S
+attend: ^\d+ DANS LA LISTE
+attend: SUIVI .* champ=False libre=False
+attend: ^\d+ EFFETS Pikachu contre \S.* ×[\d.]
+attend: combat : Wild Won contre \S
+attend: COMBAT FINI
+attend: SUIVI .* champ=True libre=True
+refuse: combat : (Trainer|Link|Other|Wild (Lost|Ran|Caught|FoeFled))
+
+# Le bouton FUITE est en bas de l'écran tactile.
+[combat sauvage : la fuite]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 4000; wait 600; T@128,170 6 60 3; fight; info
+attend: combat : Wild None contre \S
+attend: combat : Wild Ran contre \S
+attend: COMBAT FINI
+attend: SUIVI .* champ=True libre=True
+refuse: combat : (Trainer|Link|Other|Wild (Lost|Won|Caught|FoeFled))
+
+# Les personnages n'apparaissent qu'en entrant dans un lieu : on part donc d'Ogoesse. Le dresseur, en 784,620, regarde vers la gauche ; pas d'herbe sur le chemin.
+[combat de dresseur : le premier de la Route 2 en venant d'Ogoesse]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 2_Ogoesse_786,606 --script
+joue: boot; vers 786,617; vers 783,617; vers 783,620; info; A 6 60 6; wait 120; effets; fight; info
+attend: SUIVI .* lieu=Route 2 case=783,620 champ=True libre=False
+attend: combat : Trainer None contre \S
+attend: ^\d+ EFFETS Pikachu contre \S.* ×[\d.]
+attend: combat : Trainer Won contre \S
+attend: COMBAT FINI
+attend: SUIVI .* champ=True libre=True
+refuse: combat : (Wild|Link|Other|Trainer (Lost|Ran))
+
+[carte libre : pas avec le menu ouvert]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; info; X 6; info; wait 60; info; B 6 60; info
+attend: SUIVI .* champ=True libre=True
+attend: SUIVI .* champ=True libre=False
+attend: SUIVI .* champ=True libre=False
+attend: SUIVI .* champ=True libre=True
+
+[carte libre : pas pendant un dialogue, devant le panneau de la Route 1]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 2_Route_1_787,688 --script
+joue: boot; info; Up 6 30; info; A 6 60; info; free; info
+attend: SUIVI .* case=787,688 champ=True libre=True
+attend: SUIVI .* case=787,688 champ=True libre=True
+attend: SUIVI .* case=787,688 champ=True libre=False
+attend: SUIVI .* case=787,688 champ=True libre=True
+
 [lancement depuis PokeCoop]
 moteurs:
 banc: ui {work}

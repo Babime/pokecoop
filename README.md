@@ -191,7 +191,7 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 - Radical Red : les échanges par câble marchent. Un combat entre joueurs se joue jusqu'au dernier K.O., mais se bloque ensuite : il faut redémarrer le jeu (la sauvegarde d'avant le combat reste bonne). Son « Minimal Grinding Mode » cache les hôtesses du club, donc empêche échanges et combats.
 - Câble GBA : une coupure réseau de 3 secondes fait échouer l'échange en cours. Avec un ping de 250 ms, l'échange passe mais les joueurs peuvent rester bloqués dans la salle.
 - Sans fil DS (combats et salle Union) : expérimental. Il faut choisir le moteur melonDS DS dans la fiche du jeu. Les deux consoles se trouvent, mais la liaison est très lente (5 à 15 images/s mesurées sur un même PC) et ne convient pas à distance.
-- Hors de Noir 2 en anglais, d'Émeraude, Rouge Feu et Vert Feuille en français, de Radical Red et d'Émeraude d'origine en anglais, les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
+- Hors de Noir 2 en anglais, de Noir, Émeraude, Rouge Feu et Vert Feuille en français, de Radical Red et d'Émeraude d'origine en anglais, les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
 
 ## Pour les développeurs
 

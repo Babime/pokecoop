@@ -79,6 +79,10 @@ Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le P
 - **Radical Red :** les Pokémon ne sont pas chiffrés comme dans Rouge Feu, et les numéros d'espèces sont différents.
 - **Certains jeux affichent un résumé après « Continuer »** (Rouge Feu, Platine) : on n'est sur la carte qu'une fois ce résumé fermé avec B. `boot` s'en charge.
 - **Combats de dresseur :** la question « changer de Pokémon ? » bloque un combat joué au bouton A. Passe le jeu en style « Défini ».
+- **Noir et Blanc ne sont pas Noir 2 en plus vieux :** les fiches du jeu y ont le même début, puis des champs en moins. Une adresse juste ne suffit pas ; compare les deux fiches mot à mot en mémoire (`peek`) avant de reprendre un décalage de Noir 2.
+- **« Trainer » contre un sauvage, « Lost » sans perdre de PV :** le suivi lit la fiche de combat au mauvais endroit, la partie fabriquée n'y est pour rien.
+- **DS : les personnages d'un lieu n'existent qu'après y être entré à pied.** Une partie fabriquée directement sur une route n'a pas de dresseurs. Pose le joueur dans le lieu voisin (`--partie "badges lieu x,y"`), puis entre avec `vers x,y`.
+- **Le `banc:` d'un jeu qui se fabrique sa sauvegarde n'a pas `--sav {sav}`.** Un essai propre à ce jeu doit redonner son `banc:` avec, sinon il échoue sur « PAS ATTEINT : la carte ».
 - **Le dernier Centre Pokémon change dès qu'on entre dans un Centre** : Unstuck ne ramène pas forcément là où l'on croit.
 
 ## Terminer une mécanique

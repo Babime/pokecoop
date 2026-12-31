@@ -10,7 +10,7 @@ internal static class Partie
 {
     static readonly (ushort Species, byte Level, ushort[] Moves)[] Team = [(25, 20, [85, 33, 45, 98]), (19, 24, [33, 98]), (16, 15, [33, 16])];
 
-    /// <param name="place">Lieu voulu, comme PokeCoop l'affiche : « Route 3 ».</param>
+    /// <param name="place">Lieu voulu, comme PokeCoop l'affiche : « Route 3 ». Suivi de « x,y », le joueur est sur cette case au lieu d'être dans l'herbe.</param>
     public static (byte[] Save, string Note) Make(byte[] save, string romPath, string place, int badges)
     {
         var s = SaveUtil.GetVariantSAV(save) ?? throw new InvalidDataException("ERREUR partie : sauvegarde illisible. Le jeu a-t-il vraiment sauvegardé ?"); int slot = 0;
@@ -24,13 +24,14 @@ internal static class Partie
             m.ResetPartyStats(); m.RefreshChecksum(); s.SetPartySlotAtIndex(m, slot++);
         }
         if (s is not SAV5 five) return (s.Write().ToArray(), $"équipe de {slot}, lieu inchangé");
-        five.Misc.Badges = (1 << badges) - 1; var (zone, x, y) = Grass(romPath, place, s is SAV5B2W2);
+        int cut = place.LastIndexOf(' '); int[]? at = cut > 0 && place[(cut + 1)..].Split(',') is [var px, var py] ? [int.Parse(px), int.Parse(py)] : null; if (at != null) place = place[..cut];
+        five.Misc.Badges = (1 << badges) - 1; var (zone, x, y) = Find(romPath, place, s is SAV5B2W2, at);
         // PKHeX appelle Z la hauteur, et Y la case du nord au sud.
         var p = five.PlayerPosition; p.M = zone; p.X = x; p.Y = y; p.Z = 0; return (s.Write().ToArray(), $"équipe de {slot}, {badges} badges, {place} : zone {zone}, case {x},{y}");
     }
 
-    /// <summary>Une case d'herbe entourée d'herbe, dans la zone demandée. Cartes : a/0/1/2 (zones), a/0/0/9 (plans), a/0/0/8 (cases de 8 octets, nature puis droits dans les quatre derniers).</summary>
-    static (int Zone, int X, int Y) Grass(string romPath, string place, bool second)
+    /// <summary>Une case d'herbe entourée d'herbe, dans la zone demandée ; ou la zone qui contient la case voulue. Cartes : a/0/1/2 (zones), a/0/0/9 (plans), a/0/0/8 (cases de 8 octets, nature puis droits dans les quatre derniers).</summary>
+    static (int Zone, int X, int Y) Find(string romPath, string place, bool second, int[]? at)
     {
         using var rom = new RomImage(romPath);
         if (rom.NdsFile("a/0/1/2") is not { } a || rom.NdsFile("a/0/0/9") is not { } b || rom.NdsFile("a/0/0/8", 1 << 28) is not { } c) throw new InvalidDataException("ERREUR partie : cartes illisibles");
@@ -39,11 +40,15 @@ internal static class Partie
         {
             if (zones[z * 48 + 20] == 255 || GameData.Location(5, zones[z * 48 + 26], second) != place) continue;
             var plan = plans[BitConverter.ToUInt16(zones, z * 48 + 4)].ToArray(); bool shared = BitConverter.ToUInt32(plan, 0) != 0; int w = BitConverter.ToUInt16(plan, 4), h = BitConverter.ToUInt16(plan, 6), n = w * h;
+            if (at is [var tx, var ty])
+            {
+                if (tx / 32 < w && ty / 32 < h && (!shared || BitConverter.ToUInt32(plan, 8 + (n + ty / 32 * w + tx / 32) * 4) == z)) return (z, tx, ty); continue;
+            }
             for (int i = 0; i < n; i++)
             {
                 uint map = BitConverter.ToUInt32(plan, 8 + i * 4); if (map >= maps.Count || shared && BitConverter.ToUInt32(plan, 8 + (n + i) * 4) != z) continue;
-                var m = maps[(int)map].ToArray(); int at = (int)BitConverter.ToUInt32(m, 8); if (at + 4 + 32 * 32 * 8 > m.Length || BitConverter.ToUInt16(m, at) != 32) continue;
-                bool Tall(int x, int y) => BitConverter.ToUInt32(m, at + 4 + (y * 32 + x) * 8 + 4) == 0x00240004;
+                var m = maps[(int)map].ToArray(); int cells = (int)BitConverter.ToUInt32(m, 8); if (cells + 4 + 32 * 32 * 8 > m.Length || BitConverter.ToUInt16(m, cells) != 32) continue;
+                bool Tall(int x, int y) => BitConverter.ToUInt32(m, cells + 4 + (y * 32 + x) * 8 + 4) == 0x00240004;
                 for (int y = 2; y < 30; y++) for (int x = 2; x < 30; x++)
                 {
                     if (!Tall(x, y) || !Tall(x - 1, y) || !Tall(x + 1, y)) continue; int around = 0; for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) if (Tall(x + dx, y + dy)) around++;
@@ -51,6 +56,6 @@ internal static class Partie
                 }
             }
         }
-        return best.Around > 0 ? (best.Zone, best.X, best.Y) : throw new InvalidDataException($"ERREUR partie : pas de hautes herbes à « {place} »");
+        return best.Around > 0 ? (best.Zone, best.X, best.Y) : throw new InvalidDataException($"ERREUR partie : {(at == null ? "pas de hautes herbes" : "pas de case " + string.Join(',', at))} à « {place} »");
     }
 }

@@ -15,7 +15,11 @@ sealed class DsTracker : IGameTracker
     const uint Ram = 0x02000000; const int ChunkBytes = 1 << 20, Overlap = 256;
 
     /// <summary>Position des données dans le bloc de sauvegarde, tel que recopié en mémoire.</summary>
-    internal sealed record Layout(string Name, string World, int Gen, bool Alt, int Party, int Trainer, int Location, int Balls, int BallSlots, int Money, int Badges);
+    internal sealed record Layout(string Name, string World, int Gen, bool Alt, int Party, int Trainer, int Location, int Balls, int BallSlots, int Money, int Badges)
+    {
+        /// <summary>Génération 5 : résultat du combat, compté depuis l'adresse de l'équipe adverse dans la fiche de préparation. Celle de Noir et Blanc est plus courte.</summary>
+        internal uint Result => Alt ? 0x80u : 0x64u;
+    }
     internal static Layout? For(string code) => code.Length < 3 ? null : code[..3] switch
     {
         "ADA" => new("Pokémon Diamant", "sinnoh", 4, false, 0x90, 0x64, 0x1238, 0xCE0, 15, 0x78, 0x7E),
@@ -325,8 +329,8 @@ sealed class DsTracker : IGameTracker
             uint t = _m.U32(a - 8);
             return ((t & 4) != 0 ? BattleKind.Link : (t & 1) != 0 ? BattleKind.Trainer : (t & 0x600) != 0 ? BattleKind.Other : BattleKind.Wild, (t & 0x1A) != 0);
         }
-        // Génération 5 : un dresseur adverse a sa propre fiche ; un sauvage n'en a pas.
-        bool trainer = false; for (uint o = 0x1C; o < 0x40; o += 4) trainer |= InRam(_m.U32(a + o));
+        // Génération 5 : un dresseur adverse a sa propre fiche ; un sauvage n'en a pas. Dans Noir et Blanc, des adresses de la sauvegarde suivent dès 0x30.
+        bool trainer = false; for (uint o = 0x1C; o < 0x30; o += 4) trainer |= InRam(_m.U32(a + o));
         bool link = InRam(_m.U32(a + 0x10));
         return (link ? BattleKind.Link : trainer ? BattleKind.Trainer : BattleKind.Wild, _foes.TryGetValue(_m.U32(a), out var f) && !trainer && f.Count > 1);
     }
@@ -335,7 +339,7 @@ sealed class DsTracker : IGameTracker
         if (_setup == 0 || !InRam(_m.U32(_setup)) || !InRam(_m.U32(_setup - 4))) return BattleResult.None;
         if (_l.Gen == 4) return (_m.U32(_setup + 0xC) & 0xF) switch { 1 => BattleResult.Won, 2 or 3 => BattleResult.Lost, 4 => BattleResult.Caught, 5 => BattleResult.Ran, 6 => BattleResult.FoeFled, _ => BattleResult.None };
         // Vaut 1 (gagné) dès le début : n'est fiable qu'une fois le combat refermé.
-        uint v = _m.U32(_setup + 0x80); if (_inBattle && v == 1) return BattleResult.None;
+        uint v = _m.U32(_setup + _l.Result); if (_inBattle && v == 1) return BattleResult.None;
         return v switch { 0 or 2 => BattleResult.Lost, 1 => BattleResult.Won, 3 => BattleResult.Ran, 4 => BattleResult.FoeFled, 5 => BattleResult.Caught, _ => BattleResult.None };
     }
 

@@ -119,6 +119,22 @@ public class TrackerTests
         Assert.Equal([0, 11], Run(m, t, 5).Party.Select(p => p.Hp)); Assert.False(t.TryFaint(0x7222));
     }
 
+    /// <summary>La fiche de préparation de Noir est plus courte que celle de Noir 2 : des adresses de la sauvegarde y suivent les dresseurs, et le résultat est ailleurs.</summary>
+    [Theory]
+    [InlineData("IRBF", false, 1, BattleResult.Won), InlineData("IRBF", false, 3, BattleResult.Ran), InlineData("IRBF", false, 5, BattleResult.Caught), InlineData("IRBF", true, 1, BattleResult.Won), InlineData("IRBF", true, 2, BattleResult.Lost)]
+    [InlineData("IREO", false, 1, BattleResult.Won), InlineData("IREO", false, 3, BattleResult.Ran), InlineData("IREO", true, 1, BattleResult.Won)]
+    public void Ds_combat_de_la_generation_5(string code, bool trainer, int result, BattleResult expected)
+    {
+        var (m, t, party) = Ds(code); const uint mine = 0x02280000, foe = 0x02281000, card = 0x02282000, setup = 0x02283028, live = 0x02284028; bool second = code == "IREO"; Run(m, t, 200);
+        m.Set(mine, m.Bytes(party, 0x534)!); m.Set32(foe, 6); m.Set32(foe + 4, 1); m.Set(foe + 8, MonCodec.EncodeDs(Synth.MonDs(5, 0xABCD, 506, 12, 12)));
+        m.Set(card, m.Bytes(0x02200000 + (uint)DsTracker.For(code)!.Trainer, 0x28)!);
+        m.Set32(setup - 4, mine); m.Set32(setup, foe); m.Set32(setup + 0xC, card); if (trainer) m.Set32(setup + 0x24, 0x02285000);
+        for (uint i = 0; i < 7; i++) m.Set32(setup + (second ? 0x48u : 0x30u) + i * 4, 0x02286000 + i * 0x100);
+        uint end = setup + (second ? 0x80u : 0x64u); m.Set32(end, 1); m.Set32(live - 4, mine); m.Set32(live, foe);
+        var b = Run(m, t, 40).Battle; Assert.Equal((trainer ? BattleKind.Trainer : BattleKind.Wild, false, BattleResult.None), (b!.Kind, b.IsDouble, b.Result)); Assert.Equal(0xABCDu, Assert.Single(b.Foes).Key);
+        m.Set32(end, (uint)result); m.Set32(live - 4, 0); m.Set32(live, 0); Assert.Equal(expected, Run(m, t, 3).Battle!.Result);
+    }
+
     [Fact]
     public void Rouge_equipe_et_position()
     {
