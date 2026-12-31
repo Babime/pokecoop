@@ -195,6 +195,8 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 
 ## Pour les développeurs
 
+Pour donner les fonctions de PokeCoop à un nouveau jeu : [docs/ajouter-un-jeu.md](docs/ajouter-un-jeu.md).
+
 .NET 8 SDK. `dotnet test` lance les tests ; `tools\publier.ps1` fabrique `dist\PokeCoop`. GitHub relance les tests à chaque pull request et à chaque changement de `master` (`.github/workflows/tests.yml`).
 
 `tools\essayer-jeux.ps1` essaie PokeCoop dans les vrais jeux, sur ton PC : il lance chaque jeu, rejoue des parties de test et vérifie seul le suivi, les déplacements, la Repousse, le MultiXP, la limite de niveau et un salon à deux. Il répond « OK » ou montre ce qui a raté. Il lui faut tes ROM (dossier `ROMs` du Bureau, `-Roms` ou `POKECOOP_TEST_ROMS`), les moteurs dans `moteurs` et, pour Noir 2, Platine et Radical Red, une sauvegarde dans `sauvegardes-essais`. Ce dossier reste sur ton PC. `-Jeu "Noir 2"` n'essaie qu'un jeu. Les essais sont décrits dans `tools/PokeCoop.Lab/essais`, un fichier par jeu.

@@ -1,0 +1,80 @@
+# Ajouter un jeu
+
+Pour donner à un nouveau jeu les mécaniques que PokeCoop a déjà ailleurs. Lis cette page, puis seulement les fichiers qu'elle nomme pour ta mécanique.
+
+## Règles de travail
+
+- **Une mécanique par conversation.** Elle se termine quand ses essais communs passent, avec une pull request verte. La suivante repart d'ici, pas de l'historique.
+- **Pas d'essai à la main pour ce que le banc sait faire.** Une capture sert à comprendre un échec, pas à prouver une réussite.
+- **Un banc de plus n'est presque jamais utile.** `lab jeu` marche avec tous les jeux. S'il lui manque un ordre, ajoute-le dans `JeuLab.cs`, sans adresse propre à un jeu.
+- **Bloqué après trois pistes sérieuses ?** Écris ce qui a été écarté dans la pull request et demande, au lieu de chercher sans fin.
+
+## Avant de commencer
+
+1. **La sauvegarde**, dans `sauvegardes-essais` (jamais dans git) : le joueur debout dans les hautes herbes, un Centre Pokémon déjà visité, au moins deux Pokémon de niveaux différents. Le premier obéit (attrapé dans cette partie, ou assez de badges), il est plus fort que les sauvages du lieu et il a une attaque qui fait des dégâts en première place. Si elle manque, demande-la à l'utilisateur : la fabriquer coûte bien plus cher.
+2. **Ce qui marche déjà.** Le suivi, les types et l'équipe sont souvent déjà là :
+   ```powershell
+   dotnet build tools\PokeCoop.Lab -c Release -v q --nologo
+   tools\PokeCoop.Lab\bin\Release\net8.0\PokeCoop.Lab.exe jeu "<rom>" --cores moteurs --work <dossier temporaire> --sav sauvegardes-essais\<sauvegarde> --script "fiche; boot; info"
+   ```
+   `fiche` dit ce que PokeCoop sait faire avec ce jeu, et pourquoi il ne sait pas faire le reste. Les ordres sont en tête de `tools/PokeCoop.Lab/JeuLab.cs`.
+3. **Le fichier d'essais**, `tools/PokeCoop.Lab/essais/<jeu>.txt` :
+   ```
+   titre: Noire
+   rom: IRBF 256
+   moteurs: desmume
+   sauvegarde: noire.dsv
+   commun: suivi
+   ```
+   À chaque mécanique terminée, ajoute son mot à `commun:`. Les essais viennent de `_commun.txt`, sans rien écrire de plus.
+
+## Les mécaniques, dans l'ordre
+
+Un jeu a son fichier dans `src/PokeCoop.Pokemon/Jeux`, une classe `GameSupport` ajoutée à `GameSupports.All`. Ce qui n'y est pas redéfini garde le comportement commun. L'application, la fiche du jeu et le banc la lisent tous : il n'y a rien à brancher ailleurs.
+
+| Ordre | Mécanique | À redéfinir | Mot de `commun:` | Modèle GBA | Modèle DS |
+|---|---|---|---|---|---|
+| 1 | Suivi : équipe, lieu, combat | `Tracker`, `FieldClear` | `suivi` | `KantoGba.cs` | `DsTracker.cs` (table `For`) |
+| 2 | Pokémon sauvages du lieu | `Wild`, `Icons` | `rencontres` | `KantoWild.cs` | `WildZones.cs` |
+| 3 | Efficacité dans le menu d'attaque | `Moves` | `attaques` | `KantoMoveMenu` | `MoveMenu.cs` |
+| 4 | Repousse permanente | `RepelReason`, `SyncRepel`, `CleanSaveState` | `repousse` | `KantoRepel` | `PermanentRepel.cs` |
+| 5 | Rassemblement et Unstuck | `Travel` | `voyage` | `KantoTravel.cs`, `tools/kanto-gba/travel.c` | `VoyageGen5.cs`, `tools/voyage-nds` |
+| 6 | MultiXP et limite de niveau | `Prepare`, `Experience`, `LevelCaps` | `xp limite` | `KantoExperience.cs`, `tools/kanto-gba/experience.c` | `Gen5Experience.cs`, `tools/experience-nds` |
+
+Émeraude et Noir 2 sont antérieurs à ce registre et restent branchés directement. Un jeu de la même famille (Noir avec Noir 2) reprend leur code en le paramétrant par édition, sans le recopier. Un hack au moteur changé suit plutôt `RadicalRed*.cs`. Le combat de dresseur à deux est un chantier à part.
+
+## Trouver les adresses
+
+1. **Partir des noms.** Les fonctions utiles sont déjà nommées avec leur adresse dans les `.ld` de `tools/*` et dans les commentaires du code. Cherche les mêmes noms dans le projet qui décompile le nouveau jeu : [pokeemerald](https://github.com/pret/pokeemerald) et [pokefirered](https://github.com/pret/pokefirered) pour la GBA, [pokeplatinum](https://github.com/pret/pokeplatinum) et [pokeheartgold](https://github.com/pret/pokeheartgold) pour la génération 4, [pokebw2](https://github.com/fuddlesworth/pokebw2) pour Noir 2 et Blanc 2.
+2. **Sinon, partir des octets.** D'une langue ou d'une version à l'autre, le code d'une fonction change peu, mais ses adresses changent. Cherche le début de la fonction connue dans la nouvelle ROM, en ignorant les appels (`BL`) et les constantes. Une seule réponse : c'est elle. Écris un petit script pour toute la liste plutôt que de chercher fonction par fonction.
+3. **Vérifier chaque adresse** en lisant la mémoire pendant la partie (`peek` du banc) avant d'écrire du code qui s'en sert.
+
+Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le PATH, donne son dossier `bin` à `compiler.ps1` avec `-Gcc` (sous Windows : `C:\Program Files\Arm\GNU Toolchain…\bin`).
+
+## Ce qu'il ne faut pas casser
+
+- Le fichier du joueur n'est jamais modifié. Sur GBA, les programmes vont dans une copie en mémoire ; sur DS, dans la RAM inutilisée.
+- Un programme n'est posé que si le code du jeu est exactement celui attendu : somme de contrôle, comme `KantoRom.Fingerprint`. Une version inconnue garde le jeu normal et dit pourquoi.
+- En partie partagée, rien ne change dans ce que le jeu exécute (`active` à faux).
+- Un état rapide ne garde pas de trace de la Repousse (`CleanSaveState`).
+- Une ROM mélangée par le randomizer doit continuer à marcher : reconnais le code, pas les données.
+
+## Pièges déjà rencontrés
+
+- **DS et Radical Red : le hasard suit l'horloge du PC.** N'attends jamais une espèce ou une XP précise. Émeraude, Rouge Feu et Vert Feuille donnent toujours le même résultat.
+- **Un essai peut réussir pour rien.** La Repousse semblait marcher dans Noir 2 parce que le personnage sortait des herbes. `hunt` reste maintenant à une case de son départ et compte les pas.
+- **Après `load`, le suivi doit repartir de zéro**, sinon il croit encore au combat d'avant. Le banc le fait.
+- **XP de la génération 5 :** elle dépend du niveau de chaque Pokémon. La moitié de la part n'est pas la moitié du nombre affiché.
+- **Un combat qui n'en finit pas : le Pokémon désobéit.** Un Pokémon reçu d'un autre dresseur, ou fabriqué, n'obéit pas au-dessus du niveau permis par les badges (Pikachu niveau 20 sans badge dans Radical Red).
+- **Radical Red :** les Pokémon ne sont pas chiffrés comme dans Rouge Feu, et les numéros d'espèces sont différents.
+- **Certains jeux affichent un résumé après « Continuer »** (Rouge Feu, Platine) : on n'est sur la carte qu'une fois ce résumé fermé avec B. `boot` s'en charge.
+- **Combats de dresseur :** la question « changer de Pokémon ? » bloque un combat joué au bouton A. Passe le jeu en style « Défini ».
+- **Le dernier Centre Pokémon change dès qu'on entre dans un Centre** : Unstuck ne ramène pas forcément là où l'on croit.
+
+## Terminer une mécanique
+
+1. `tools\essayer-jeux.ps1 -Jeu "<jeu>"` : aucun « RATÉ ». Casse ensuite la mécanique exprès une fois, pour voir l'essai échouer.
+2. `dotnet test PokeCoop.sln`, avec un test sans ROM pour ce qui peut se tromper sans bruit (tables, sommes de contrôle).
+3. `tools\essayer-jeux.ps1` en entier, une fois.
+4. Le README (listes des jeux pris en charge) et, pour l'XP, `docs/experience.md`.
+5. Un piège nouveau, une adresse difficile à trouver : une ligne ici, pour le jeu suivant.

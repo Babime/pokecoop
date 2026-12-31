@@ -1,0 +1,56 @@
+# Les essais communs à tous les jeux, sur le banc « jeu » : aucune adresse, aucune valeur propre à un jeu.
+# Un jeu les prend avec « commun: suivi voyage rencontres repousse attaques xp limite » ; n'y mettre que ce qui existe déjà pour ce jeu.
+# Sauvegarde : dans les hautes herbes (sinon « herbes: »), un Centre Pokémon déjà visité, au moins deux Pokémon de niveaux différents,
+# le premier obéissant, plus fort que les sauvages du lieu, au-dessous du niveau 100, avec une attaque qui fait des dégâts en première place.
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+
+[suivi : partie, lieu et équipe]
+joue: boot; info
+attend: SUR LA CARTE : \S
+attend: SUIVI \S.* Full partie=True dresseur=\S.* lieu=\S.* champ=True libre=True avatar=\w+ : \S.* N\.\d+ \d+/[1-9]
+
+[voyage : Unstuck au Centre, puis Rassemblement sur la case de départ]
+joue: boot; {herbes}; here; home; place; back; place
+attend: ICI [0-9A-F]+
+attend: ARRIVÉ : \S
+attend: AUTRE CASE
+attend: ARRIVÉ : \S
+attend: MÊME CASE
+
+[rencontres : le Pokémon sauvage est dans la liste du lieu]
+joue: boot; {herbes}; hunt 4000; wild
+attend: RENCONTRE
+attend: ^\d+ DANS LA LISTE
+
+[repousse : sans elle, des Pokémon arrivent]
+duree: 90
+joue: boot; {herbes}; state r; load r; wait 1; hunt 800; load r; wait 37; hunt 800; load r; wait 74; hunt 800; load r; wait 111; hunt 800; load r; wait 148; hunt 800
+compte: >=3 RENCONTRE
+
+[repousse : avec elle, aucun plus faible n'arrive]
+duree: 90
+joue: boot; {herbes}; repel 1; state r; load r; wait 1; hunt 800; load r; wait 37; hunt 800; load r; wait 74; hunt 800; load r; wait 111; hunt 800; load r; wait 148; hunt 800; free; info
+compte: 5 PERSONNE
+attend: SUIVI .* libre=True
+
+[attaques : l'efficacité est connue quand le menu s'ouvre]
+joue: boot; {herbes}; hunt 4000; menu
+attend: MENU VU [1-9]\d* : .*×[\d.]
+
+[xp : la réserve reçoit la moitié]
+duree: 90
+joue: boot; {herbes}; strong; points; xp 50 0; hunt 4000; fight; gains
+attend: COMBAT FINI
+attend: XP JUSTE : part 50 %, limite 0
+
+[xp : sans partage, la réserve ne reçoit rien]
+duree: 90
+joue: boot; {herbes}; strong; points; xp 0 0; hunt 4000; fight; gains
+attend: COMBAT FINI
+attend: XP JUSTE : part 0 %, limite 0
+
+[limite : rien au-dessus du niveau permis]
+duree: 90
+joue: boot; {herbes}; strong; points; xp 100 haut; hunt 4000; fight; gains
+attend: COMBAT FINI
+attend: XP JUSTE : part 100 %, limite [1-9]
