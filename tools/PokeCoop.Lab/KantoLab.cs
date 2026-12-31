@@ -112,6 +112,7 @@ internal static class KantoLab
                 case "points": kit.SetExp(Number(1), (uint)Number(2)); break;
                 case "badges": kit.Badges(Number(1)); break;
                 case "item": kit.Item(Number(1), Number(2), Number(3)); break;
+                case "masterballs": kit.MasterBalls(Number(1)); break;
                 case "bag": Console.WriteLine($"{core.FrameCount} sac {kit.Bag()}"); break;
                 case "encounters":
                     var position = snapshot.Position ?? throw new InvalidOperationException("Carte indisponible.");
@@ -165,8 +166,12 @@ internal static class KantoLab
                         Step(frame % 30 < 4 ? PadButtons.A : PadButtons.None);
                     break;
                 case "moves":
-                    int count = snapshot.Matchup?.Mine.FirstOrDefault()?.Moves.Count ?? 0;
-                    Console.WriteLine($"attaques={count} boutons={support.Moves?.Read(core.Frame, core.Width, core.Height, count)}");
+                    var moves = snapshot.Matchup?.Mine.FirstOrDefault()?.Moves ?? [];
+                    int visible = support.Moves.Read(core.Frame, core.Width, core.Height, moves.Count);
+                    Console.WriteLine($"attaques={moves.Count} boutons={visible}");
+                    for (int i = 0; i < moves.Count; i++)
+                        if ((visible & (1 << i)) != 0 && moves[i].Against is { } effects)
+                            Console.WriteLine($"{moves[i].Name} : {string.Join(", ", effects.Select(effect => $"×{effect}"))}");
                     break;
                 case "shot":
                     File.WriteAllBytes(Output(".png"), Png.Encode(core.Frame, core.Width, core.Height));
@@ -176,6 +181,9 @@ internal static class KantoLab
                     break;
                 case "sram":
                     File.WriteAllBytes(Output(".sav"), core.GetSaveRam()!);
+                    break;
+                case "bank":
+                    KantoBank.Check(Output(".sav"), Path.Combine(work, Path.GetFileName(words[2]) + ".sav"), path);
                     break;
                 default:
                     var buttons = words[0] == "wait" ? PadButtons.None : Enum.Parse<PadButtons>(words[0].Replace('+', ','));

@@ -65,7 +65,9 @@ static class KantoRom
         return file.Exists && Known.GetOrAdd((file.FullName, file.Length, file.LastWriteTimeUtc, program.Name), _ =>
         {
             using var image = new RomImage(rom.Path);
-            return image.Length == Size && image.At(0, Size) is var bytes && CodeOf(bytes) is { } code && Fits(bytes, code, program);
+            return image.Length == Size && image.At(0, Size) is var bytes && CodeOf(bytes) is { } code
+                && !bytes.Slice((int)(program.Address - Cartridge), program.Room).ContainsAnyExcept((byte)0xFF)
+                && Fits(bytes, code, program);
         });
     }
 

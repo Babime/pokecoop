@@ -51,7 +51,7 @@ internal sealed class KantoKit(LibretroCore core, byte[] rom)
             Put(0x2C + i * 2, moves[i]);
             mon[0x34 + i] = 20;
         }
-        mon[0x45] = 101;
+        mon[0x45] = 88; // L'équipe de départ est déclarée à Bourg Palette.
         BitConverter.TryWriteBytes(mon.AsSpan(0x48), 0x1FFFFFFFu >> 0 & 0x3FFFFFFF & ~(1u << 30));
 
         mon[0x54] = (byte)level;
@@ -99,6 +99,9 @@ internal sealed class KantoKit(LibretroCore core, byte[] rom)
     {
         core.Write(Save + Items + (uint)slot * 4, [.. BitConverter.GetBytes((ushort)item), .. BitConverter.GetBytes((ushort)(count ^ (Key & 0xFFFF)))]);
     }
+
+    public void MasterBalls(int count) =>
+        core.Write(Save + 0x430, [1, 0, .. BitConverter.GetBytes((ushort)(count ^ (Key & 0xFFFF)))]);
     public string Bag() => string.Join(", ", Enumerable.Range(0, ItemSlots).Select(i => (Item: core.U16(Save + Items + (uint)i * 4), Count: core.U16(Save + Items + (uint)i * 4 + 2) ^ (int)(Key & 0xFFFF)))
         .Where(x => x.Item != 0).Select(x => $"{x.Item}x{x.Count}"));
 
