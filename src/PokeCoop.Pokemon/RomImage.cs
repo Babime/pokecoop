@@ -25,7 +25,7 @@ sealed unsafe class RomImage : IDisposable
     public uint Gba32(uint a) => a < 0x08000000 ? 0 : U32(a - 0x08000000L);
 
     /// <summary>Contenu d'un fichier de cartouche DS, par chemin (ex. "a/0/1/2").</summary>
-    public byte[]? NdsFile(string path)
+    public byte[]? NdsFile(string path, int max = 1 << 24)
     {
         long fnt = U32(0x40), fat = U32(0x48); int dir = 0xF000;
         var parts = path.Split('/');
@@ -36,7 +36,7 @@ sealed unsafe class RomImage : IDisposable
             {
                 var h = At(o, 1); if (h.IsEmpty || h[0] == 0) break; int len = h[0] & 0x7F; var name = Encoding.ASCII.GetString(At(o + 1, len)); o += 1 + len;
                 if ((h[0] & 0x80) != 0) { int sub = U16(o); o += 2; if (name == parts[k] && k < parts.Length - 1) { dir = sub; found = true; break; } }
-                else { if (name == parts[k] && k == parts.Length - 1) { long s = U32(fat + id * 8L), t = U32(fat + id * 8L + 4); return t > s && t - s < 1 << 24 ? At(s, (int)(t - s)).ToArray() : null; } id++; }
+                else { if (name == parts[k] && k == parts.Length - 1) { long s = U32(fat + id * 8L), t = U32(fat + id * 8L + 4); return t > s && t - s < max ? At(s, (int)(t - s)).ToArray() : null; } id++; }
             }
             if (!found) return null;
         }

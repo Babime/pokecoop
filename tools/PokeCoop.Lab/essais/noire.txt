@@ -1,6 +1,17 @@
-# Pas encore de fonctions propres à ce jeu dans PokeCoop : on vérifie seulement qu'il se lance.
+# Noir en français. La partie de départ est fabriquée une fois, sans jouer : l'introduction, une sauvegarde, puis « partie » ajoute l'équipe,
+# les badges et la place dans l'herbe de la Route 1. Pikachu N.20, Rattata N.24, Roucool N.15, deux badges.
 titre: Noire
 rom: IRBF 256
+moteurs: desmume
+sauvegarde: noire.sav
+commun: suivi rencontres
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --script
+
+[préparer]
+duree: 150
+joue: wait 600; A 6 24 640; info; B 6 30 4; X 6 60; Down 6 20 2; A 6 90 2; A 6 600; partie depart 2 Route 1
+attend: SUIVI Pokémon Noir Full partie=True .* lieu=Renouet
+attend: PARTIE : équipe de 3, 2 badges, Route 1
 
 [lancement depuis PokeCoop]
 moteurs:

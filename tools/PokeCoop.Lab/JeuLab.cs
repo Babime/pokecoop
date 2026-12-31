@@ -16,7 +16,7 @@ using PokeCoop.Pokemon.Voyage;
 /// La sauvegarde doit être dans les hautes herbes : le banc n'a pas de coordonnées, il part de là et y revient.
 /// ordres : fiche (ce que PokeCoop sait faire ici) | boot (jusqu'à la carte) | info | here | home | back | go octets | place (même case que « here » ?) |
 ///          repel 0/1 | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | menu | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe) |
-///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | peek adresse n | poke adresse octets
+///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | partie nom badges lieu (fabrique une partie de test depuis la sauvegarde du jeu, voir Partie.cs) | peek adresse n | poke adresse octets
 /// </summary>
 internal static class JeuLab
 {
@@ -62,6 +62,11 @@ internal static class JeuLab
         // Libre pendant une demi-seconde : les bandeaux et les portes laissent la main une image ou deux.
         bool Free(int max = 3000) { int calm = 0; Until(() => (calm = Ready() ? calm + 1 : 0) > 30, max, i => calm > 0 ? PadButtons.None : Tap(i, PadButtons.B)); return calm > 30; }
         int Buttons() { int n = s.Matchup?.Mine.FirstOrDefault()?.Moves.Count ?? 0; if (n == 0) return 0; if (support != null) return support.Moves?.Read(c.Frame, c.Width, c.Height, n) ?? 0; return ds ? c.Width == MoveMenu.Width && c.Height == MoveMenu.Height ? MoveMenu.Read(c.Frame, c.Width, c.Height) : 0 : MoveMenu.ReadGba(c.Frame, c.Width, c.Height) ? (1 << n) - 1 : 0; }
+        byte[] Saved()
+        {
+            if (c.GetSaveRam() is { Length: > 0 } ram) return ram; using var f = new FileStream(Path.Combine(saves, name + ".dsv"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite); // DeSmuME garde son fichier ouvert
+            var b = new byte[0x80000]; f.ReadExactly(b); return b;
+        }
         void Leave(byte[]? to)
         {
             if (travel == null) throw new InvalidOperationException("ERREUR déplacements : " + (noTravel ?? "cartes illisibles")); var stuck = travel.Stuck(c);
@@ -165,7 +170,8 @@ internal static class JeuLab
                 case "shot": File.WriteAllBytes(Out(".png"), Png.Encode(c.Frame, c.Width, c.Height)); break;
                 case "state": File.WriteAllBytes(Out(".state"), (repel != null ? repel.CleanSaveState(c) : c.SaveState())!); break;
                 case "load": if (!c.LoadState(File.ReadAllBytes(Out(".state")))) throw new InvalidDataException("ERREUR état refusé"); tracker = GameTrackers.Create(c, id); s = tracker.Update(f); break; // le suivi croirait encore au combat d'avant
-                case "sram": File.WriteAllBytes(Out(".sav"), c.GetSaveRam() is { Length: > 0 } ram2 ? ram2 : File.ReadAllBytes(Path.Combine(saves, name + ".dsv"))); break;
+                case "sram": File.WriteAllBytes(Out(".sav"), Saved()); break;
+                case "partie": { var (made, note) = Partie.Make(Saved(), path, string.Join(' ', w[3..]), N(2)); File.WriteAllBytes(Out(".sav"), made); Say($"PARTIE : {note}"); break; }
                 case "peek": Say($"{w[1]} {Convert.ToHexString(c.Bytes(Convert.ToUInt32(w[1], 16), N(2, 4)) ?? [])}"); break;
                 case "poke": if (!c.Write(Convert.ToUInt32(w[1], 16), Convert.FromHexString(w[2]))) throw new InvalidOperationException("ERREUR écriture refusée"); break;
                 default:
