@@ -67,6 +67,12 @@ public sealed class TeamControl : IDisposable
         if (!_room.IsHost) return; _room.UpdateInfo(_room.Info with { MultiXp = share });
         Publish(share switch { < 0 => "Chacun règle son MultiXP.", 0 => "Le MultiXP est désactivé pour tout le salon.", _ => $"Le MultiXP passe à {share} % pour tout le salon." });
     }
+    /// <summary>Hôte : catégories modernes ou règle d'origine, pour tout le salon. Deux règles différentes fausseraient les combats entre joueurs.</summary>
+    public void SetMoveSplit(bool on)
+    {
+        if (!_room.IsHost) return; _room.UpdateInfo(_room.Info with { MoveSplit = on });
+        Publish(on ? "Catégories modernes pour tout le salon : chaque attaque est physique ou spéciale." : "Retour aux catégories d'origine : le type de l'attaque décide.");
+    }
     /// <summary>Hôte, chaque seconde : cale le salon sur le PC le plus lent.</summary>
     /// <param name="capacities">Vitesse que chaque joueur peut tenir ; 0 : inconnue, il ne compte pas.</param>
     public void Balance(IEnumerable<(int Player, double Speed)> capacities)

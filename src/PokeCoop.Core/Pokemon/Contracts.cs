@@ -47,7 +47,11 @@ public sealed record TypeEffect(string Type, double Times);
 public sealed record FoeEvolution(string SpeciesName, string How);
 public sealed record MatchupMon(string SpeciesName, IReadOnlyList<MatchupMove> Moves);
 /// <param name="Against">Multiplicateur contre chaque adversaire, dans l'ordre ; null pour une attaque de statut ou de type variable.</param>
-public sealed record MatchupMove(string Name, string Type, double[]? Against);
+public sealed record MatchupMove(string Name, string Type, double[]? Against)
+{
+    /// <summary>Physique ou spéciale, quand le joueur a choisi les catégories modernes ; null : rien à en dire.</summary>
+    public bool? Physical { get; init; }
+}
 
 public enum TrackerSupport : byte
 {

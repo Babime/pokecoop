@@ -158,7 +158,14 @@ public sealed class GamePage(GameEntry g) : Page
     }
     async Task Explain(Feature x)
     {
-        var w = MainWindow.Current; if (x is not { Kind: FeatureKind.MultiXp, Works: true }) { await w.Ask(x.Name, x.Why, "D'accord"); return; }
+        var w = MainWindow.Current;
+        if (x.Kind == FeatureKind.Split && PokeCoop.Pokemon.Categories.MoveSplits.Offered(g.Identity()))
+        {
+            int k = await w.Ask(x.Name, GameFeatures.SplitText + "\n\nCe réglage vaut pour toutes tes parties de ce jeu. En salon, c'est l'hôte qui choisit. Tu peux aussi le changer en jeu, avec Échap.", g.MoveSplit ? "Garder" : "Activer", g.MoveSplit ? "Revenir à la règle d'origine" : "Annuler");
+            if (k == (g.MoveSplit ? 1 : 0)) { bool on = !g.MoveSplit; foreach (var e in Worlds.Family(g)) e.MoveSplit = on; AppState.SaveLibrary(); Refresh(); }
+            return;
+        }
+        if (x is not { Kind: FeatureKind.MultiXp, Works: true }) { await w.Ask(x.Name, x.Why, "D'accord"); return; }
         if (await MultiXpSheet.Edit("MultiXP", "Les Pokémon restés en réserve reçoivent une part de l'expérience. Ce réglage vaut pour toutes tes parties de ce jeu ; tu peux aussi le changer en jeu, avec Échap.", g.MultiXp, false) is { } share) { foreach (var e in Worlds.Family(g)) e.MultiXp = share; AppState.SaveLibrary(); Refresh(); }
     }
 

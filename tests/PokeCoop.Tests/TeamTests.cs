@@ -30,6 +30,14 @@ public sealed class TeamTests : IAsyncDisposable
         var c = await Add("Cleo", a); Assert.Equal(75, c.Room.Info.MultiXp); Assert.Equal(SpeedRule.Vote, c.Room.Info.Speed);
         a.Team.SetMultiXp(-1); await Until(() => b.Room.Info.MultiXp == -1 && c.Room.Info.MultiXp == -1);
     }
+    [Fact] public async Task L_hote_choisit_les_categories_de_tout_le_salon()
+    {
+        var a = await Add("Ava"); var b = await Add("Ben", a); Assert.False(b.Room.Info.MoveSplit);
+        a.Team.SetMoveSplit(true); await Until(() => a.Room.Info.MoveSplit && b.Room.Info.MoveSplit && Heard(b, "modernes"));
+        b.Team.SetMoveSplit(false); await Task.Delay(100); Assert.True(a.Room.Info.MoveSplit); // un invité ne change rien
+        var c = await Add("Cleo", a); Assert.True(c.Room.Info.MoveSplit); a.Team.SetMoveSplit(false); await Until(() => !b.Room.Info.MoveSplit && !c.Room.Info.MoveSplit);
+        Assert.False(Wire.Unpack<RoomInfo>("{\"name\":\"Salon\",\"mode\":\"SharedWorld\"}"u8)!.MoveSplit); // un hôte plus ancien
+    }
     [Fact] public async Task Les_places_du_tableau_suivent_l_ordre_d_arrivee_et_restent()
     {
         var a = await Add("Ava"); var b = await Add("Ben", a); await Until(() => b.Room.Info.Seats?.Length == 2); var c = await Add("Cleo", a); await Until(() => c.Room.Info.Seats?.Length == 3);

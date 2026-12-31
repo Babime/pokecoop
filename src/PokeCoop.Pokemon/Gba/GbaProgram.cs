@@ -40,27 +40,33 @@ static class GbaProgram
                 W4(r, back, now); W4(r, at, to); continue;
             }
             at &= ~1u; if ((at & 3) != 0 || (R2(r, at) & 0xFE00) != 0xB400) return null;               // une fonction Thumb commence par « push »
+            if (kind == 4)
+            {
+                // La fonction reçoit un paramètre dans r3 : il est gardé dans r12, et le détour prend six instructions au lieu de quatre.
+                if (!Relocate(r, at, back, 6)) return null;
+                W2(r, at, 0x469C); W2(r, at + 2, 0x4B01); W2(r, at + 4, 0x4718); W2(r, at + 6, 0x46C0); W4(r, at + 8, to | 1); continue;   // mov r12, r3 ; ldr r3, =to ; bx r3 ; nop
+            }
             if (kind == 0 && !Relocate(r, at, back)) return null;
             W2(r, at, 0x4B00); W2(r, at + 2, 0x4718); W4(r, at + 4, to | 1);                           // ldr r3, =to ; bx r3
         }
         return r;
     }
 
-    /// <summary>Recopie les quatre premières instructions, puis revient à la cinquième sans toucher aux registres.</summary>
-    static bool Relocate(byte[] r, uint from, uint slot)
+    /// <summary>Recopie les premières instructions, en nombre pair, puis revient à la suivante sans toucher aux registres.</summary>
+    static bool Relocate(byte[] r, uint from, uint slot, int count = 4)
     {
         var literals = new List<(int Index, uint Value)>();
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < count; i++)
         {
             uint a = from + (uint)i * 2; ushort op = R2(r, a);
             if ((op & 0xF800) == 0x4800) literals.Add((i, R4(r, (a + 4 & ~3u) + (uint)(op & 0xFF) * 4)));   // ldr rX, [pc, …]
             else if ((op & 0xF000) is 0xD000 or 0xE000 or 0xF000 || (op & 0xFF00) == 0x4700 || (op & 0xF800) == 0xA000 || (op & 0xFF87) == 0x4687 || (op & 0xFF78) == 0x4478) return false;
             W2(r, slot + (uint)i * 2, op);
         }
-        uint tail = slot + 8, pool = slot + 16;
+        uint tail = slot + (uint)count * 2, pool = tail + 8;
         void Load(uint at, int reg, uint value) { W2(r, at, (ushort)(0x4800 | reg << 8 | (int)(pool - (at + 4 & ~3u)) / 4)); W4(r, pool, value); pool += 4; }
         foreach (var (i, v) in literals) Load(slot + (uint)i * 2, R2(r, slot + (uint)i * 2) >> 8 & 7, v);
-        W2(r, tail, 0xB403); Load(tail + 2, 0, from + 8 | 1); W2(r, tail + 4, 0x9001); W2(r, tail + 6, 0xBD01);  // push {r0,r1} ; ldr r0 ; str r0,[sp,#4] ; pop {r0,pc}
-        return pool <= slot + 40;
+        W2(r, tail, 0xB403); Load(tail + 2, 0, from + (uint)count * 2 | 1); W2(r, tail + 4, 0x9001); W2(r, tail + 6, 0xBD01);  // push {r0,r1} ; ldr r0 ; str r0,[sp,#4] ; pop {r0,pc}
+        return pool <= slot + 32 + (uint)count * 2;
     }
 }

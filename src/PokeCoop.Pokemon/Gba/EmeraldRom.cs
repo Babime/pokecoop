@@ -1,6 +1,7 @@
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Roms;
+using PokeCoop.Pokemon.Categories;
 using PokeCoop.Pokemon.Duo;
 using PokeCoop.Pokemon.Experience;
 using PokeCoop.Pokemon.Voyage;
@@ -39,7 +40,7 @@ public static class EmeraldRom
     public static bool Is(RomIdentity rom) => Of(rom) != null;
 
     /// <summary>
-    /// Copie avec tous les programmes que ce jeu accepte : MultiXP et plafond, combat à deux, déplacements et Repousse. Null si aucun ne va.
+    /// Copie avec tous les programmes que ce jeu accepte : MultiXP et plafond, combat à deux, déplacements et Repousse, catégories des attaques. Null si aucun ne va.
     /// Le fichier du joueur n'est jamais touché.
     /// </summary>
     /// <param name="active">Faux en partie partagée : tout est posé, rien n'est appelé, et chaque joueur exécute exactement le même jeu.</param>
@@ -58,6 +59,7 @@ public static class EmeraldRom
         if (Gen3Experience.Prepare(r, active, out var xp) is { } a) { r = a; experience = xp; }
         r = DuoRom.Prepare(r, active) ?? r;                                             // après l'expérience : il l'appelle pour chaque joueur
         r = VoyageGen3.Prepare(r, active) ?? r;
+        r = EmeraldSplit.Prepare(r, active) ?? r;
         return ReferenceEquals(r, rom) ? null : r;
     }
 }

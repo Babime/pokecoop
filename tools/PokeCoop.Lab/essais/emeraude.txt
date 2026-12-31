@@ -3,7 +3,7 @@ titre: Émeraude
 rom: BPEF 16
 moteurs: mgba gpsp
 sauvegarde: emeraude.sav
-commun: voyage rencontres repousse attaques xp limite
+commun: voyage rencontres repousse attaques xp limite categories
 banc: terrain {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
 
 [préparer]
@@ -23,6 +23,55 @@ attend: Raichu N\.24 58/58 exp 13824 .*\| Rattatac N\.30 .*\| Pikachu N\.15 40/4
 joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; xp 50 24; party; trainer 318; wait 400; fight 12000; party
 attend: Trainer Won
 attend: Raichu N\.24 .* exp 13824 .*\| Rattatac N\.30 .* exp 27000 .*\| Pikachu N\.15 .* exp 3404 .*\| Rattatac N\.20 .* exp 8029
+
+# Attaque très forte, Attaque Spéciale presque nulle, face à Trempette : le total dit laquelle a compté.
+[catégories modernes : Poing-Feu frappe avec l'Attaque]
+duree: 90
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; hunt 4000; menu; B 4 60; categories 1; combattant 0 400 100 5 100 900 7; combattant 1 5 100 5 100 900 150; tour
+attend: catégories : True
+attend: TOUR : adversaire -[1-9]\d+, moi -0
+
+[règle d'origine : Poing-Feu frappe avec l'Attaque Spéciale]
+duree: 90
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; hunt 4000; menu; B 4 60; categories 0; combattant 0 400 100 5 100 900 7; combattant 1 5 100 5 100 900 150; tour
+attend: catégories : False
+attend: TOUR : adversaire -[1-9], moi -0
+
+[catégories modernes : Bombe Beurk frappe avec l'Attaque Spéciale]
+duree: 90
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; hunt 4000; menu; B 4 60; categories 1; combattant 0 5 100 400 100 900 188; combattant 1 5 100 5 100 900 150; tour
+attend: catégories : True
+attend: TOUR : adversaire -[1-9]\d+, moi -0
+
+# Voile Miroir (243) ne renvoie que le spécial, Riposte (68) que le physique.
+[catégories modernes : Voile Miroir renvoie Bombe Beurk]
+duree: 90
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; hunt 4000; menu; B 4 60; categories 1; combattant 0 5 100 5 100 900 243; combattant 1 5 100 200 100 900 188; tour
+attend: catégories : True
+attend: TOUR : adversaire -[1-9]\d+, moi -[1-9]\d+
+
+[règle d'origine : Voile Miroir ne renvoie pas Bombe Beurk]
+duree: 90
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; hunt 4000; menu; B 4 60; categories 0; combattant 0 5 100 5 100 900 243; combattant 1 200 100 5 100 900 188; tour
+attend: catégories : False
+attend: TOUR : adversaire -0, moi -[1-9]\d+
+
+[catégories modernes : Riposte renvoie Poing-Feu]
+duree: 90
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; hunt 4000; menu; B 4 60; categories 1; combattant 0 5 100 5 100 900 68; combattant 1 200 100 5 100 900 7; tour
+attend: catégories : True
+attend: TOUR : adversaire -[1-9]\d+, moi -[1-9]\d+
+
+# Le jeu ne dégèle que sur des dégâts spéciaux : un Poing-Feu devenu physique doit encore le faire. 0x02024128 : statut de l'adversaire.
+[catégories modernes : Poing-Feu dégèle toujours sa cible]
+duree: 90
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; hunt 4000; menu; B 4 60; categories 1; combattant 0 100 100 5 100 900 7; combattant 1 5 100 5 100 900 150; poke 0x02024128 20000000; tour; peek 0x02024128
+attend: TOUR : adversaire -[1-9]
+attend: 0x02024128 : 00000000
+
+[catégories modernes : un combat de dresseur va jusqu'au bout]
+joue: wait 220; Start 4 30 8; A 4 40 6; mash B 1500; categories 1; trainer 318; wait 400; fight 12000; party
+attend: Trainer Won
 
 [lancement depuis PokeCoop]
 moteurs:

@@ -150,6 +150,9 @@ static class Program
             case "scroll": Find<ScrollViewer>(W).Last(x => x.IsVisible && x.ScrollableHeight > 0).ScrollToVerticalOffset(double.Parse(v)); break;
             case "slide": Find<Slider>(W).Last(x => x.IsVisible).Value = double.Parse(v, System.Globalization.CultureInfo.InvariantCulture); break;
             case "xp": var xs = W.Play!.Session; for (int z = 0; z < 200 && !xs.ExperienceSupported; z++) await Task.Delay(100); Console.WriteLine($"[{AppState.Settings.PlayerName}] {v} MultiXP {xs.MultiXp}, commun {xs.CommonMultiXp?.ToString() ?? "non"}, perso {xs.Game.MultiXp}, actif {xs.ExperienceSupported}, en mémoire {await xs.Host.Do(c => c.U32(0x023D8004).ToString("X"))}"); break;
+            case "categories": // categories:1 : l'hôte les active pour tous ; categories: seul dit où on en est, jeu compris
+                if (v != "") { W.Play!.Session.Coop.Team!.SetMoveSplit(v == "1"); await Task.Delay(500); }
+                Console.WriteLine($"[{AppState.Settings.PlayerName}] CATÉGORIES {(W.Play!.Session.MoveSplit ? "modernes" : "origine")}, en mémoire {await W.Play.Session.Host.Do(c => PokeCoop.Pokemon.Categories.EmeraldSplit.Instance.Active(c))}"); break;
             case "type": var f = Find<TextBox>(W).Last(b => b.IsVisible); f.Text = v; break;
             case "shot": await Task.Delay(250); Shot(Path.Combine(dir, v + ".png")); break;
             default: throw new("étape inconnue : " + k);

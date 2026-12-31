@@ -44,7 +44,7 @@ sealed class Gen3Tracker : IGameTracker
     byte[] _rawParty = [], _rawFoe = []; List<PartyMon> _party = [], _foe = []; int _partyBad;
     string _trainer = ""; uint _tid; int _badges, _money, _minutes, _balls;
     bool _inBattle, _fresh, _overworld; BattleState? _battle; int _hold; MapPosition? _pos;
-    readonly MatchupBuilder _matchups; Matchup? _matchup; readonly List<Active> _mine = [], _others = [];
+    readonly Categories.IMoveSplit? _split; readonly MatchupBuilder _matchups; Matchup? _matchup; readonly List<Active> _mine = [], _others = [];
     readonly record struct View(int Group, int Map, float X, float Y, float FeetX, float FeetY, bool Ok);
     // Les vues sont numérotées par le compteur de balayages du jeu : l'image affichée est en retard sur la mémoire.
     readonly View[] _views = new View[4]; readonly uint[] _viewId = new uint[4]; View _shown; uint _scan, _ahead; int _pace;
@@ -65,7 +65,7 @@ sealed class Gen3Tracker : IGameTracker
 
     internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly, string code = "", Func<RomImage, ushort, ushort>? dex = null, Func<RomImage, IBattleRules>? rules = null, Gen3Map? known = null)
     {
-        _m = m; _fam = fam; _known = known ?? fam.Known; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers, dex == null ? null : s => dex(_rom, s)); _matchups = new(_rom, 3, code, false, rules); _a = searchOnly ? new() : _known; _ = GameData.Species(1);
+        _m = m; _fam = fam; _known = known ?? fam.Known; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers, dex == null ? null : s => dex(_rom, s)); _matchups = new(_rom, 3, code, false, rules); _split = code == Gba.EmeraldRom.French.Code ? Categories.EmeraldSplit.Instance : null; _a = searchOnly ? new() : _known; _ = GameData.Species(1);
     }
     internal Gen3Map Addresses => _a;
 
@@ -167,7 +167,7 @@ sealed class Gen3Tracker : IGameTracker
         if (_n % 6 != 0) return _matchup;
         _mine.Clear(); _others.Clear(); int n = battle.IsDouble ? 4 : 2;
         if (_m.Bytes(_a.Active, n * ActiveSheet.Gen3.Stride) is { } b) ActiveSheet.Gen3.Read(b, n, _party, battle.Foes, s => _species.Get(s) is var (dex, name, _) ? (dex, name) : default, _mine, _others);
-        return _matchup = _matchups.Build(_mine, _others);
+        return _matchup = _matchups.Build(_mine, _others, _split != null && _split.Active(_m) ? _split : null);
     }
 
     // ---- Position ---------------------------------------------------------------------------------------

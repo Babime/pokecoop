@@ -1,12 +1,13 @@
 using System.IO; using System.Runtime.CompilerServices; using System.Text;
-using PokeCoop.Core.Emulation; using PokeCoop.Core.Net; using PokeCoop.Core.Pokemon; using PokeCoop.Core.Roms; using PokeCoop.Pokemon; using PokeCoop.Pokemon.Experience; using PokeCoop.Pokemon.Gba; using PokeCoop.Pokemon.Voyage;
+using PokeCoop.Core.Emulation; using PokeCoop.Core.Net; using PokeCoop.Core.Pokemon; using PokeCoop.Core.Roms; using PokeCoop.Pokemon; using PokeCoop.Pokemon.Categories; using PokeCoop.Pokemon.Experience; using PokeCoop.Pokemon.Gba; using PokeCoop.Pokemon.Voyage;
 
 /// <summary>
 /// Émeraude (anglaise ou française) dans une seule console, avec tous les programmes de PokeCoop : déplacements, Repousse, MultiXP et plafond.
 /// usage : lab terrain &lt;rom.gba&gt; [--core mgba|gpsp] [--sav f] [--state f] [--work d] [--quiet 1] --cores dossier --script "ordre arg …; ordre …"
 /// ordres : wait n | touche n [pause] [fois] | go groupe carte x y [regard] [niveau] | here | back | home | until phase max | free max | unstuck | repel 0/1 |
 ///          xp part plafond | hunt max | mash touche max | fight max | party | where | shot nom | state nom | load nom | sram nom | poke adresse octets | peek adresse n | candy (5 Super Bonbons) | bag | info |
-///          mon place espèce niveau attaque… | trainer n° | badges nombre | warp groupe carte x y (sans contrôle)
+///          mon place espèce niveau attaque… | trainer n° | badges nombre | warp groupe carte x y (sans contrôle) |
+///          categories 0/1 | combattant place attaque défense attaqueSpé défenseSpé pv attaques (0 : moi, 1 : l'adversaire ; ses quatre attaques) | tour (joue la première attaque et dit les PV perdus par chacun)
 /// </summary>
 public static class TerrainLab
 {
@@ -19,10 +20,10 @@ public static class TerrainLab
         System.Diagnostics.Process.GetCurrentProcess().Kill();
     }
 
-    static long _f; static LibretroCore _c = null!; static ITravelGame _g = null!; static Gen3Experience? _xp; static int _share, _cap; static TravelPhase _phase; static string _where = "", _fight = ""; static IGameTracker _track = null!; static TrackerSnapshot? _snap; static TravelControl _travel = null!;
+    static long _f; static LibretroCore _c = null!; static ITravelGame _g = null!; static Gen3Experience? _xp; static int _share, _cap; static bool _split; static TravelPhase _phase; static string _where = "", _fight = ""; static IGameTracker _track = null!; static TrackerSnapshot? _snap; static TravelControl _travel = null!;
     static void Step(InputState k = default)
     {
-        _f++; _xp?.Apply(_c, _share, _cap); if (_travel.Busy) _travel.BeforeFrame(_c, InBattle); _c.Run(k); _snap = _track.Update(_f);
+        _f++; _xp?.Apply(_c, _share, _cap); EmeraldSplit.Instance.Apply(_c, _split); if (_travel.Busy) _travel.BeforeFrame(_c, InBattle); _c.Run(k); _snap = _track.Update(_f);
         if ((_snap.Battle is { } bt ? $"{bt.Kind} {bt.Result} contre {string.Join(", ", bt.Foes.Select(p => $"{p.SpeciesName} N.{p.Level}"))}" : "-") is var t && t != _fight) { _fight = t; Console.WriteLine($"  {_f} combat : {t}"); }
         if (_g.Phase(_c) is var p && p != _phase) { _phase = p; Console.WriteLine($"  {_f} phase {p}"); }
         if (Map is var w && w != _where) { _where = w; Console.WriteLine($"  {_f} {Where}"); }
@@ -71,6 +72,17 @@ public static class TerrainLab
                 case "repel": { var rp = new PermanentRepel { Enabled = N(1) != 0 }; rp.Sync(core); Console.WriteLine($"  {_f} repousse : {core.U8(0x0203FF48)}"); break; }
                 case "mon": Give(N(1), N(2), N(3), [.. w[4..].Select(int.Parse)]); break;
                 case "menu": { int i = 0; bool seen; while (!(seen = MoveMenu.ReadGba(core.Frame, core.Width, core.Height)) && i++ < 2400) Step(new(i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None)); Console.WriteLine($"  {_f} menu={seen} {string.Join(", ", _snap?.Matchup?.Mine.FirstOrDefault()?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break; }
+                case "categories": _split = N(1) != 0; Step(); Console.WriteLine($"  {_f} catégories : {EmeraldSplit.Instance.Active(core)}"); break;
+                case "combattant":
+                {
+                    uint at = 0x02024084 + (uint)N(1) * 0x58; void Put(uint o, int v) => core.Write(at + o, BitConverter.GetBytes((ushort)v)); Put(2, N(2)); Put(4, N(3)); Put(8, N(4)); Put(10, N(5)); Put(0x28, N(6)); Put(0x2C, N(6));
+                    for (uint i = 0; i < 4; i++) { Put(12 + i * 2, N(7)); core.Write(at + 0x24 + i, [20]); } core.Write(at + 0x20, [0, 0, 0]); break; // ni talent, ni type qui protège
+                }
+                case "tour":
+                {
+                    int Hp(uint n) => core.U16(0x02024084 + n * 0x58 + 0x28); int me = Hp(0), foe = Hp(1); for (int i = 0; i < 1100; i++) Step(new(i < 90 ? i % 30 is > 10 and < 16 ? PadButtons.A : PadButtons.None : i % 16 < 5 ? PadButtons.B : PadButtons.None));
+                    Console.WriteLine($"  {_f} TOUR : adversaire -{foe - Hp(1)}, moi -{me - Hp(0)}"); break;
+                }
                 case "warp": DuoLab.Warp(core, N(1), N(2), N(3), N(4)); break;
                 case "trainer": DuoLab.Trainer(core, N(1), 0, 3); break;
                 case "badges": { uint at = Save + 0x1270 + (0x867 >> 3); int v = core.U8(at) | core.U8(at + 1) << 8, m = ((1 << N(1)) - 1) << 7; v = v & ~(0xFF << 7) | m; core.Write(at, [(byte)v, (byte)(v >> 8)]); break; }

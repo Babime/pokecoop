@@ -1,5 +1,5 @@
 # Les essais communs à tous les jeux, sur le banc « jeu » : aucune adresse, aucune valeur propre à un jeu.
-# Un jeu les prend avec « commun: suivi amis voyage rencontres repousse attaques xp limite » ; n'y mettre que ce qui existe déjà pour ce jeu.
+# Un jeu les prend avec « commun: suivi amis voyage rencontres repousse attaques xp limite categories » ; n'y mettre que ce qui existe déjà pour ce jeu.
 # Sauvegarde : dans les hautes herbes (sinon « herbes: »), un Centre Pokémon déjà visité, au moins deux Pokémon de niveaux différents,
 # le premier obéissant, plus fort que les sauvages du lieu, au-dessous du niveau 100, avec une attaque qui fait des dégâts en première place.
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
@@ -64,3 +64,12 @@ duree: 90
 joue: boot; {herbes}; strong; points; xp 100 haut; hunt 4000; fight; gains
 attend: COMBAT FINI
 attend: XP JUSTE : part 100 %, limite [1-9]
+
+[categories : l'option prend dans le jeu et le menu dit physique ou spéciale]
+joue: boot; {herbes}; categories 1; hunt 4000; menu
+attend: MENU VU [1-9]\d* : .*(PHYSIQUE|SPÉCIALE)
+
+[categories : sans l'option, rien n'est annoncé]
+joue: boot; {herbes}; categories 0; hunt 4000; menu
+attend: MENU VU [1-9]\d* : .*×
+refuse: PHYSIQUE|SPÉCIALE

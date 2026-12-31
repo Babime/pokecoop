@@ -81,7 +81,11 @@ public static class MatchupPanel
     static FrameworkElement Bar(int stat) => new Border { Height = 7, Width = Math.Max(3, Math.Min(stat, 180) / 180.0 * 100), Background = stat < 60 ? Ui.Red : stat < 90 ? Ui.Yellow : Ui.Good, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     static FrameworkElement Center(FrameworkElement e) { e.VerticalAlignment = VerticalAlignment.Center; return e; }
     /// <summary>Un multiplicateur par adversaire, dans le même ordre que leurs noms.</summary>
-    static FrameworkElement Effects(MatchupMove m) => m.Against == null ? Ui.T("–", 17, Ui.Muted) : Ui.H(6, [.. m.Against.Select(x => Ui.T(Label(x), 17, Color(x)))]);
+    static FrameworkElement Effects(MatchupMove m) => Ui.H(6, [m.Physical is { } p ? Center(Ui.T(Category(p), 14, CategoryColor(p))) : null, .. m.Against == null ? [Ui.T("–", 17, Ui.Muted)] : m.Against.Select(x => Ui.T(Label(x), 17, Color(x)))]);
+    /// <summary>Catégories modernes : physique ou spéciale, en trois lettres.</summary>
+    public static string Category(bool physical) => physical ? "PHY" : "SPÉ";
+    public static Brush CategoryColor(bool physical) => physical ? Orange : Blue;
+    static readonly Brush Orange = Ui.Hex("#FFB070"), Blue = Ui.Hex("#8FC4FF");
 }
 
 /// <summary>Multiplicateur posé sur chaque bouton d'attaque du jeu, à la taille de la fenêtre pour rester lisible.</summary>
@@ -104,10 +108,11 @@ public sealed class MoveLayer(GameScreen screen) : FrameworkElement
         if (_moves == null || _at.IsEmpty || _at.Width < 80) return; double k = _at.Width / (_gba ? MoveMenu.GbaWidth : MoveMenu.Width);
         for (int i = 0; i < _moves.Count; i++)
         {
-            if (_moves[i].Against is not { Length: > 0 } against) continue; var (right, middle, text) = Own?.Tag(i) ?? MoveMenu.Tag(_gba, i); double size = Math.Max(13, text * k);
-            var texts = against.Select(a => new FormattedText(MatchupPanel.Label(a), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, size, MatchupPanel.Color(a), null, TextFormattingMode.Display, 1)).ToArray();
-            double gap = (_gba ? 2 : 4) * k, pad = (_gba ? 1.5 : 4) * k, width = texts.Sum(t => t.Width) + gap * (texts.Length - 1) + pad * 2, height = texts[0].Height; var r = new Rect(_at.X + right * k - width, _at.Y + middle * k - height / 2, width, height);
-            dc.DrawRoundedRectangle(Back, new Pen(MatchupPanel.Color(against.Max()), Math.Max(1, _gba ? k / 2 : k)), r, 2 * k, 2 * k); double left = r.X + pad; foreach (var t in texts) { dc.DrawText(t, new(left, r.Y)); left += t.Width + gap; }
+            var against = _moves[i].Against ?? []; var physical = _moves[i].Physical; if (against.Length == 0 && physical == null) continue; var (right, middle, text) = Own?.Tag(i) ?? MoveMenu.Tag(_gba, i); double size = Math.Max(13, text * k);
+            FormattedText Write(string t, Brush color, double size) => new(t, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, size, color, null, TextFormattingMode.Display, 1);
+            var texts = against.Select(a => Write(MatchupPanel.Label(a), MatchupPanel.Color(a), size)).ToList(); if (physical is { } kind) texts.Insert(0, Write(MatchupPanel.Category(kind), MatchupPanel.CategoryColor(kind), Math.Max(11, size * 0.7)));
+            double gap = (_gba ? 2 : 4) * k, pad = (_gba ? 1.5 : 4) * k, width = texts.Sum(t => t.Width) + gap * (texts.Count - 1) + pad * 2, height = texts.Max(t => t.Height); var r = new Rect(_at.X + right * k - width, _at.Y + middle * k - height / 2, width, height);
+            dc.DrawRoundedRectangle(Back, new Pen(against.Length > 0 ? MatchupPanel.Color(against.Max()) : Ui.Muted, Math.Max(1, _gba ? k / 2 : k)), r, 2 * k, 2 * k); double left = r.X + pad; foreach (var t in texts) { dc.DrawText(t, new(left, r.Y + (height - t.Height) / 2)); left += t.Width + gap; }
         }
     }
 }
