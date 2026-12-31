@@ -59,3 +59,34 @@ joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; wait 700; coup 1; coup 3 
 attend: combat : Wild None contre Dedenne N\.90
 attend: COUP 1 : [1-9]\d* PV, 100 %
 attend: COUP 3 : 0 PV
+
+# Sans émulateur : les tables et les images des 1025 espèces et de leurs formes. Le sac de Noir 2 ne contient aucun objet d'évolution récent.
+[toutes les espèces : numéros, images, cris, attaques, évolutions]
+duree: 60
+banc: especes {rom} --boundless {roms} --work {work}
+joue: controle
+attend: CONTRÔLE : 1025 espèces, 353 formes avec leur fiche, \d+ évolutions, 0 défauts
+
+# La Pierre Eau remplace la Pierre Glace, absente de Noir 2 : Goupix d'Alola garde sa forme ; Bergmite prend celle de Hisui.
+[une forme régionale évolue avec une pierre de Noir 2]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_20_Vulpix/1 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --verser {sauvegardes}/noir-2.dsv --script
+joue: boot; verser; wait 30; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; forme 3; apprend 3 33 0 0 0;
+  X 6 60; T@64,95 6 200; Down 6 30 10; A 6 60; A 6 150; T@192,80 6 30; wait 1800; A 6 150 2; B 6 100 6; free; forme 3
+attend: FORME 37 1 N\.20
+attend: FORME 38 1 N\.20
+
+[une pierre de Noir 2 donne la forme de Hisui]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_20_Bergmite --core {moteur} --work {work} --cores {moteurs} --sav {sav} --verser {sauvegardes}/noir-2.dsv --script
+joue: boot; verser; wait 30; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; forme 3; apprend 3 33 0 0 0;
+  X 6 60; T@64,95 6 200; Down 6 30 10; A 6 60; A 6 150; T@192,80 6 30; wait 1800; A 6 150 2; B 6 100 6; free; forme 3
+attend: FORME 950 0 N\.20
+attend: FORME 951 1 N\.20
+
+# 85 PV de base au lieu de 65 : 50 au moins au niveau 15, contre 49 au plus pour la taille normale.
+[Gourgeist ultra : la taille garde ses propres stats]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_15_Gourgeist/3 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; forme 3
+attend: FORME 917 3 N\.15 5\d PV

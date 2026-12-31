@@ -4,6 +4,7 @@ using System.Diagnostics;
 using PokeCoop.Core.Emulation;
 
 if (args is ["essais", ..]) return EssaisLab.Start(args[1..]);
+if (args is ["especes", ..]) return EspecesLab.Start(args[1..]);
 var opt = new Dictionary<string, string>(); var pos = new List<string>();
 for (int i = 0; i < args.Length; i++) if (args[i].StartsWith("--")) { opt[args[i][2..]] = i + 1 < args.Length ? args[++i] : ""; } else pos.Add(args[i]);
 if (opt.ContainsKey("log")) LibretroCore.Log = Console.WriteLine;

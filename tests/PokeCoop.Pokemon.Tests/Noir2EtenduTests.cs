@@ -52,4 +52,24 @@ public class Noir2EtenduTests
         }
         var names = Noir2Etendu.SpeciesIds(Lines("", "Alpha", "", "Bêta", "Alpha")); Assert.Equal(1, names["Alpha"]); Assert.Equal(3, names["Bêta"]); Assert.Equal(2, names.Count);
     }
+
+    [Fact]
+    public void Une_évolution_par_objet_absent_de_Noir_2_demande_une_pierre_et_les_autres_ne_changent_pas()
+    {
+        static byte[] Row(params (int Kind, int Value, int To)[] rows) { var r = new byte[42]; for (int i = 0; i < rows.Length; i++) { Noir2Etendu.W16(r, i * 6, rows[i].Kind); Noir2Etendu.W16(r, i * 6 + 2, rows[i].Value); Noir2Etendu.W16(r, i * 6 + 4, rows[i].To); } return r; }
+        var files = new[] { Row((8, 740, 38)), Row((44, 740, 951 | 2 << 11)), Row((8, 740, 471), (8, 84, 134)), Row((6, 732, 776)), Row((4, 740, 5), (6, 233, 208), (21, 700, 9)) };
+        Noir2Evolutions.Simplify(files);
+        Assert.Equal(Row((8, 84, 38)), files[0]); Assert.Equal(Row((44, 84, 951 | 2 << 11)), files[1]); // la forme demandée reste
+        Assert.Equal(Row((27, 0, 471), (8, 84, 134)), files[2]); Assert.Equal(Row((8, 107, 776)), files[3]); Assert.Equal(Row((4, 740, 5), (6, 233, 208), (21, 700, 9)), files[4]);
+        Assert.Throws<InvalidDataException>(() => Noir2Evolutions.Simplify([Row((8, 1000, 1))]));
+    }
+
+    [Fact]
+    public void Les_tailles_de_Pitrouille_et_Banshitrouye_prennent_des_fiches_vides()
+    {
+        List<byte[]> Blank(int size) => [.. Enumerable.Range(0, 1100).Select(_ => new byte[size])]; var stats = Blank(76); var learned = Blank(4); var evolutions = Blank(42); stats[916][6] = stats[917][6] = 7; learned[917] = [9, 9, 9, 9];
+        Noir2Formes.AddSizes(new Dictionary<string, int> { ["Pumpkaboo"] = 916, ["Gourgeist"] = 917 }, stats, learned, evolutions);
+        Assert.Equal(4, stats[917][32]); Assert.Equal(1089, stats[917][28] | stats[917][29] << 8); Assert.Equal(new byte[] { 85, 100, 122, 54, 58, 75, 7 }, stats[1091][..7]); Assert.Equal(learned[917], learned[1091]);
+        Assert.Throws<InvalidDataException>(() => Noir2Formes.AddSizes(new Dictionary<string, int> { ["Pumpkaboo"] = 916, ["Gourgeist"] = 917 }, stats, learned, evolutions));
+    }
 }

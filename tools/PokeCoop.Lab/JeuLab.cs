@@ -33,7 +33,7 @@ internal static class JeuLab
     }
 
     /// <summary>--boundless dossier : joue la copie de Noir 2 agrandie, faite dans le dossier de travail avec la ROM Boundless trouvée là. --sauvages "lieu niveau Nom,Nom" y met ces espèces.</summary>
-    static string Expanded(string rom, string folder, Dictionary<string, string> o)
+    internal static string Expanded(string rom, string folder, Dictionary<string, string> o)
     {
         var from = Directory.EnumerateFiles(folder, "*.nds").FirstOrDefault(p => { using var f = File.OpenRead(p); var h = new byte[16]; return f.Read(h) == 16 && Encoding.ASCII.GetString(h, 12, 4) == "IMWE"; }) ?? throw new FileNotFoundException("ERREUR : pas de ROM Boundless Black 2 dans " + folder);
         var work = Path.GetFullPath(o["work"]); Directory.CreateDirectory(work); var made = Path.Combine(work, "etendu.nds");
@@ -220,6 +220,11 @@ internal static class JeuLab
                     Points(); uint at = party + (uint)(N(1) * size); var m = c.Bytes(at, size)!; if (!ds || !MonCodec.TryDecodeDs(m)) throw new InvalidOperationException("ERREUR apprend : Pokémon illisible");
                     for (int k = 0; k < 4; k++) { BitConverter.TryWriteBytes(m.AsSpan(0x28 + k * 2), (ushort)N(2 + k)); m[0x30 + k] = (byte)(N(2 + k) > 0 ? 10 : 0); }
                     c.Write(at, MonCodec.EncodeDs(m)); Step(); break;
+                }
+                case "forme": // « forme place » : numéro interne et forme d'un Pokémon DS de l'équipe
+                {
+                    Points(); var m = c.Bytes(party + (uint)(N(1) * size), size)!; if (!ds || !MonCodec.TryDecodeDs(m)) throw new InvalidOperationException("ERREUR forme : Pokémon illisible");
+                    Say($"FORME {BitConverter.ToUInt16(m, 8)} {m[0x40] >> 3} N.{m[0x8C]} {BitConverter.ToUInt16(m, 0x90)} PV"); break;
                 }
                 case "coup": // « coup n fois » : l'attaque n du premier Pokémon, et les PV perdus en face, comparés à la première attaque essayée. On garde le plus petit coup qui a touché : ni critique, ni raté
                 {

@@ -17,7 +17,7 @@ public static class Noir2Etendu
     static readonly string[] Taken =
     [
         "a/0/0/4", "a/0/0/7", "a/1/6/5",                       // images de combat, icônes, empreintes
-        "a/0/1/6", "a/0/1/8", "a/0/1/9", "a/1/2/4",            // fiches, attaques apprises, évolutions, attaques d'œuf
+        "a/1/2/4",                                             // attaques d'œuf
         "a/0/2/1", "a/0/6/5", "a/0/1/1",                       // attaques, leurs animations et leurs effets
         "a/0/2/4", "a/0/2/5", "a/2/2/8",                       // objets, leurs icônes, leur poche en combat
         "a/0/9/7", "a/1/7/6",                                  // Pokédex : recherche et lieux
@@ -25,7 +25,7 @@ public static class Noir2Etendu
         "a/0/4/7", "a/0/4/8",                                  // personnages de la carte : sans eux, une attaque récente arrête le jeu
         "swan_sound_data.sdat",                                // cris
     ];
-    const string SystemText = "a/0/0/2", Encounters = "a/1/2/7", Zones = "a/0/1/2";
+    internal const string Evolutions = "a/0/1/9", Stats = "a/0/1/6", Learned = "a/0/1/8"; const string SystemText = "a/0/0/2", Encounters = "a/1/2/7", Zones = "a/0/1/2";
     /// <summary>Textes de Noir 2 à garder : introduction, lieux, dresseurs, plan, tournois, étoile Pokéwood… Boundless y ajoute les siens.</summary>
     static readonly int[] KeptTexts = [6, 15, 37, 54, 109, 368, 377, 381, 382, 383, 384, 393, 405, 407, 408, 409, 410, 411, 412, 485];
     const int SpeciesNames = 90;
@@ -49,7 +49,7 @@ public static class Noir2Etendu
     const uint LevelCap = 0x022141F0;
 
     /// <summary>Met ces espèces, à ce niveau, dans toutes les hautes herbes, l'eau et la pêche d'un lieu. Pour essayer ; la vraie répartition viendra par-dessus.</summary>
-    /// <param name="Species">Noms anglais tels que le jeu les écrit.</param>
+    /// <param name="Species">Noms anglais tels que le jeu les écrit, suivis de « /2 » pour la forme 2.</param>
     public sealed record WildSwap(int Zone, int Level, IReadOnlyList<string> Species);
 
     /// <summary>Pourquoi ces deux ROM ne conviennent pas ; null si tout va bien. Lit les deux fichiers en entier.</summary>
@@ -68,6 +68,9 @@ public static class Noir2Etendu
         foreach (var name in Taken) changed[a.Id(name)] = b.File(b.Id(name)).ToArray();
 
         var mine = Files(a, SystemText); var texts = Files(b, SystemText); foreach (int i in KeptTexts) texts[i] = mine[i]; changed[a.Id(SystemText)] = PackNarc(texts);
+        var evolutions = Files(b, Evolutions); Noir2Evolutions.Simplify(evolutions);
+        var stats = Files(b, Stats); var learned = Files(b, Learned); Noir2Formes.AddSizes(SpeciesIds(texts[SpeciesNames]), stats, learned, evolutions); changed[a.Id(Stats)] = PackNarc(stats); changed[a.Id(Learned)] = PackNarc(learned);
+        changed[a.Id(Evolutions)] = PackNarc(evolutions);
         if (wild is { Count: > 0 }) changed[a.Id(Encounters)] = PlaceWild(Files(a, Encounters), a.File(a.Id(Zones)).ToArray(), SpeciesIds(texts[SpeciesNames]), wild);
 
         for (int i = 0; i < a.Overlays; i++)
@@ -82,7 +85,7 @@ public static class Noir2Etendu
     }
 
     /// <summary>Place, dans le programme principal, d'une adresse de ses parties chargées ailleurs en mémoire (là où se trouve le code ajouté).</summary>
-    static int Added(byte[] main, uint address)
+    internal static int Added(byte[] main, uint address)
     {
         int Local(int o) => (int)(U32(main, o) - Cartridge.MainAddress); int at = Local(Cartridge.CompressedEnd - 0x14 + 8);
         for (int e = Local(Cartridge.CompressedEnd - 0x14), end = Local(Cartridge.CompressedEnd - 0x10); e < end; e += 16) { uint start = U32(main, e), size = U32(main, e + 4); if (address >= start && address < start + size) return at + (int)(address - start); at += (int)size; }
@@ -106,7 +109,7 @@ public static class Noir2Etendu
         foreach (var swap in wild)
         {
             int file = headers[swap.Zone * 48 + 20]; if (file >= files.Count) throw new InvalidDataException($"Pas de Pokémon sauvage dans le lieu {swap.Zone}.");
-            var ids = swap.Species.Select(n => species.TryGetValue(n, out var id) ? id : throw new InvalidDataException($"Espèce inconnue : {n}.")).ToArray(); var t = files[file] = [.. files[file]];
+            var ids = swap.Species.Select(n => n.Split('/') is var part && species.TryGetValue(part[0], out var id) ? id | (part.Length > 1 ? int.Parse(part[1]) << 11 : 0) : throw new InvalidDataException($"Espèce inconnue : {n}.")).ToArray(); var t = files[file] = [.. files[file]];
             // Par saison : 8 octets de fréquences, puis 56 places « espèce, niveau le plus bas, le plus haut ».
             for (int season = 0; season + 232 <= t.Length; season += 232) for (int i = 0; i < 56; i++)
             {

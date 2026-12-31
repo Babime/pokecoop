@@ -45,11 +45,11 @@ internal static class Partie
     /// </summary>
     public static IEnumerable<(uint Address, byte[] Data)> Pour(byte[] save, Func<uint, int, byte[]?> read)
     {
-        const uint inMemory = 0x0223A6B4; const int masterBall = 1; int[] kept = [25, 26, 45];
+        const uint inMemory = 0x0223A6B4; const int masterBall = 1; int[] kept = [25, 26, 45], stones = [80, 81, 82, 83, 84, 85, 107, 108, 109];
         // Le dresseur de la partie en cours : sinon l'équipe désobéit.
         if (SaveUtil.GetVariantSAV(save) is SAV5B2W2 { AllBlocks: var all } && read(inMemory + (uint)all[27].Offset, 0x20) is { } me) me.CopyTo(save, all[27].Offset);
         if (SaveUtil.GetVariantSAV(Make(save, "", "-", 0).Save) is not SAV5B2W2 s) throw new InvalidDataException("ERREUR verser : il faut une sauvegarde de Noir 2");
-        var bag = s.Inventory; bag.First(p => p.Type == InventoryType.Items).GiveItem(s, masterBall, 30); bag.First(p => p.Type == InventoryType.Medicine).GiveItem(s, RareCandy, 30); s.Inventory = bag; var made = s.Write().ToArray();
+        var bag = s.Inventory; var things = bag.First(p => p.Type == InventoryType.Items); things.GiveItem(s, masterBall, 30); foreach (int stone in stones) things.GiveItem(s, (ushort)stone, 9); bag.First(p => p.Type == InventoryType.Medicine).GiveItem(s, RareCandy, 30); s.Inventory = bag; var made = s.Write().ToArray();
         foreach (int i in kept) { var b = s.AllBlocks[i]; yield return (inMemory + (uint)b.Offset, made[b.Offset..(b.Offset + b.Length)]); }
     }
 
