@@ -17,8 +17,7 @@ public static class Noir2Etendu
     static readonly string[] Taken =
     [
         "a/0/0/4", "a/0/0/7", "a/1/6/5",                       // images de combat, icônes, empreintes
-        "a/1/2/4",                                             // attaques d'œuf
-        "a/0/2/1", "a/0/6/5", "a/0/1/1",                       // attaques, leurs animations et leurs effets
+        "a/0/1/1",                                             // effets des attaques
         "a/0/2/4", "a/0/2/5", "a/2/2/8",                       // objets, leurs icônes, leur poche en combat
         "a/0/9/7", "a/1/7/6",                                  // Pokédex : recherche et lieux
         "a/0/8/2",                                             // icônes des types
@@ -61,15 +60,29 @@ public static class Noir2Etendu
     }
     static string Hash(string path) { using var f = File.OpenRead(path); return Convert.ToHexString(SHA1.HashData(f)).ToLowerInvariant(); }
 
-    public static void Build(string noir2, string boundless, string output, IReadOnlyList<WildSwap>? wild = null)
+    /// <param name="Id">Numéro interne d'une espèce, à qui on impose un à trois talents et, si la liste n'est pas vide, ses seules attaques. Pour essayer.</param>
+    public sealed record Trial(int Id, IReadOnlyList<int> Abilities, IReadOnlyList<int> Moves);
+
+    public static void Build(string noir2, string boundless, string output, IReadOnlyList<WildSwap>? wild = null, IReadOnlyList<Trial>? trials = null)
     {
         if (Problem(noir2, boundless) is { } why) throw new InvalidDataException(why);
         var a = new Cartridge(noir2); var b = new Cartridge(boundless); var changed = new Dictionary<int, byte[]>(); var overlays = new HashSet<int>();
         foreach (var name in Taken) changed[a.Id(name)] = b.File(b.Id(name)).ToArray();
 
-        var mine = Files(a, SystemText); var texts = Files(b, SystemText); foreach (int i in KeptTexts) texts[i] = mine[i]; changed[a.Id(SystemText)] = PackNarc(texts);
+        var mine = Files(a, SystemText); var texts = Files(b, SystemText); foreach (int i in KeptTexts) texts[i] = mine[i]; Noir2Attaques.AddTexts(texts); changed[a.Id(SystemText)] = PackNarc(texts);
+        var records = Files(b, Noir2Attaques.Records); Noir2Attaques.AddRecords(records); changed[a.Id(Noir2Attaques.Records)] = PackNarc(records);
+        var battle = b.Overlay(Noir2Attaques.BattleOverlay); var animations = Files(b, Noir2Attaques.Animations); Noir2Attaques.AddRules(animations, battle.Code, battle.Address); changed[a.Id(Noir2Attaques.Animations)] = PackNarc(animations);
+        var main = b.Main();
         var evolutions = Files(b, Evolutions); Noir2Evolutions.Simplify(evolutions);
-        var stats = Files(b, Stats); var learned = Files(b, Learned); Noir2Formes.AddSizes(SpeciesIds(texts[SpeciesNames]), stats, learned, evolutions); changed[a.Id(Stats)] = PackNarc(stats); changed[a.Id(Learned)] = PackNarc(learned);
+        var stats = Files(b, Stats); var learned = Files(b, Learned); Noir2Formes.AddSizes(SpeciesIds(texts[SpeciesNames]), stats, learned, evolutions);
+        var eggs = Files(b, Noir2Attaques.Eggs); Noir2Attaques.Teach(Mons(main, stats), records, learned, eggs); changed[a.Id(Noir2Attaques.Eggs)] = PackNarc(eggs);
+        foreach (var t in trials ?? [])
+        {
+            // Talent : octet bas en 24 à 26, neuvième bit en 53 à 55 derrière une marque.
+            var s = stats[t.Id]; for (int k = 0; k < 3; k++) { int talent = t.Abilities[k % t.Abilities.Count]; s[24 + k] = (byte)talent; s[53 + k] = (byte)(talent >> 8); } (s[57], s[58], s[59]) = (0x42, 0x32, 1); if (t.Moves.Count == 0) continue;
+            var l = learned[t.Id] = new byte[t.Moves.Count * 4 + 4]; for (int k = 0; k < t.Moves.Count; k++) { W16(l, k * 4, t.Moves[k]); W16(l, k * 4 + 2, 1); } W32(l, t.Moves.Count * 4, 0xFFFFFFFF);
+        }
+        changed[a.Id(Stats)] = PackNarc(stats); changed[a.Id(Learned)] = PackNarc(learned);
         changed[a.Id(Evolutions)] = PackNarc(evolutions);
         if (wild is { Count: > 0 }) changed[a.Id(Encounters)] = PlaceWild(Files(a, Encounters), a.File(a.Id(Zones)).ToArray(), SpeciesIds(texts[SpeciesNames]), wild);
 
@@ -79,9 +92,21 @@ public static class Noir2Etendu
             if (from.Address != to.Address || from.Code.Length != to.Code.Length) throw new InvalidDataException($"Overlay {i} inattendu.");
             Restore(i, from.Address, from.Code, to.Code); changed[from.File] = to.Code; overlays.Add(i);
         }
-        var main = b.Main(); Restore(-1, Cartridge.MainAddress, a.Main(), main); W32(main, Cartridge.CompressedEnd, 0);
+        Restore(-1, Cartridge.MainAddress, a.Main(), main); W32(main, Cartridge.CompressedEnd, 0);
         W32(main, Added(main, LevelCap), 0x47702000); // « rend 0 » : pas de limite
         a.Write(output, main, changed, overlays);
+    }
+
+    /// <summary>Numéro national, forme, fiche et numéro interne de tous les Pokémon.</summary>
+    static List<(int Dex, int Form, int File, int Id)> Mons(byte[] main, IReadOnlyList<byte[]> stats)
+    {
+        const int oldEnd = 650, first = 710, end = 1086, formFile = 28, formCount = 32; const uint national = 0x02206306; int table = Added(main, national); var r = new List<(int, int, int, int)>();
+        for (int id = 1; id < end; id++)
+        {
+            int dex = id < oldEnd ? id : id < first ? 0 : U16(main, table + (id - first) * 2) & 0x3FFF; if (dex == 0) continue; r.Add((dex, 0, id, id));
+            int at = U16(stats[id], formFile); for (int f = 1; f < stats[id][formCount] && at > 0; f++) r.Add((dex, f, at + f - 1, id));
+        }
+        return r;
     }
 
     /// <summary>Place, dans le programme principal, d'une adresse de ses parties chargées ailleurs en mémoire (là où se trouve le code ajouté).</summary>
@@ -209,6 +234,24 @@ public static class Noir2Etendu
 /// <summary>Textes de la génération 5 : chaque ligne est brouillée par une clé qui tourne, rangée dans son dernier caractère.</summary>
 static class Gen5Text
 {
+    public const char NewLine = '\uFFFE'; const char End = '\uFFFF';
+    /// <summary>Le même fichier avec d'autres lignes ; celles qui ne sont pas citées ne changent pas d'un octet.</summary>
+    public static byte[] Replace(ReadOnlySpan<byte> d, IReadOnlyDictionary<int, string> lines)
+    {
+        int count = Noir2Etendu.U16(d, 2), block = (int)Noir2Etendu.U32(d, 12), table = 4 + count * 8; var body = new List<byte>(); var head = d[..(block + table)].ToArray();
+        for (int i = 0; i < count; i++)
+        {
+            int e = block + 4 + i * 8, n = Noir2Etendu.U16(d, e + 4); byte[] raw;
+            if (lines.TryGetValue(i, out var text))
+            {
+                text += End; n = text.Length; raw = new byte[n * 2]; int key = (i + 3) * 0x2983 & 0xFFFF; for (int k = 0; k < n; k++) { Noir2Etendu.W16(raw, k * 2, text[k] ^ key); key = (key << 3 | key >> 13) & 0xFFFF; }
+            }
+            else raw = d.Slice(block + (int)Noir2Etendu.U32(d, e), n * 2).ToArray();
+            Noir2Etendu.W32(head, e, (uint)(table + body.Count)); Noir2Etendu.W16(head, e + 4, n); body.AddRange(raw); while (body.Count % 4 != 0) body.Add(0);
+        }
+        Noir2Etendu.W32(head, block, (uint)(table + body.Count)); Noir2Etendu.W32(head, 4, (uint)(table + body.Count)); return [.. head, .. body];
+    }
+
     public static List<string> Read(ReadOnlySpan<byte> d)
     {
         var r = new List<string>(); int count = Noir2Etendu.U16(d, 2), block = (int)Noir2Etendu.U32(d, 12);

@@ -65,7 +65,7 @@ attend: COUP 3 : 0 PV
 duree: 60
 banc: especes {rom} --boundless {roms} --work {work}
 joue: controle
-attend: CONTRÔLE : 1025 espèces, 353 formes avec leur fiche, \d+ évolutions, 0 défauts
+attend: CONTRÔLE : 1025 espèces, 353 formes avec leur fiche, \d+ évolutions, 241 attaques récentes, \d+ fois apprises parmi les ajoutées, 0 défauts
 
 # La Pierre Eau remplace la Pierre Glace, absente de Noir 2 : Goupix d'Alola garde sa forme ; Bergmite prend celle de Hisui.
 [une forme régionale évolue avec une pierre de Noir 2]
@@ -90,3 +90,79 @@ duree: 90
 banc: jeu {rom} --boundless {roms} --sauvages 445_15_Gourgeist/3 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
 joue: boot; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; forme 3
 attend: FORME 917 3 N\.15 5\d PV
+
+# Attaques ajoutées par PokeCoop. Cresselia ne fait que Trempette (150). « crans » : attaque, défense, att. spé, déf. spé, vitesse, précision, esquive.
+# Pomme Acidulée 787, Coup Fulgurant 823, Toxifil 672 : fiche seule. Explocervelle 720 reprend la règle de Métalaser ; Furie Dimension 621, celle de Ruse.
+[attaques ajoutées : stats, statuts et dégâts]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:150 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 787 823 672 0; strong; hunt 5000; wait 700; voit; coup 1; coup 2; coup 3; voit; fuite; apprend 0 720 621 0 0; strong; hunt 5000; wait 700; voit; coup 2; coup 1; voit
+attend: FACE talent 50 PV (\d+)/\1 crans 0 0 0 0 0 0 0 états \[\]
+attend: COUP 1 : [1-9]
+attend: COUP 2 : [1-9]
+attend: FACE .* crans 0 -1 0 -1 -1 0 0 états \[5\]
+attend: COUP 2 : [1-9]
+attend: COUP 1 : [1-9]
+attend: MOI .* PV 150/300 crans 0 -1 0 0 0 0 0
+
+# Bouclier du Roi 588 et Pico-Défense 596 punissent Charge (33). Big Splash (776) frappe avec la défense, doublée par Mur de Fer (334).
+[attaques récentes à règle nouvelle]
+duree: 150
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:33 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 588 596 668 0; strong; hunt 5000; wait 700; coup 1; voit; coup 3; voit; fuite; apprend 0 596 0 0 0; strong; hunt 5000; wait 700; voit; coup 1; voit; fuite;
+  apprend 0 776 334 0 0; strong; hunt 5000; wait 700; coup 1; coup 2; coup 1
+attend: FACE .* crans -1 0 0 0 0 0 0
+attend: FACE .* crans -2 0 0 0 0 0 0
+attend: FACE talent 50 PV (\d+)/\1 crans
+attend: MOI talent \d+ PV 300/300
+attend: FACE talent 50 PV (?!(\d+)/\1 )
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 1 : [1-9]\d* PV, (1[5-9]|2\d)\d %
+
+[Freeze-Dry : très efficace contre l'Eau]
+duree: 60
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Wailord --fiches 321:50:150 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 58 573 0 0; strong; hunt 5000; wait 700; coup 1; coup 2
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 2 : [1-9]\d* PV, (2[5-9]|[3-5]\d)\d %
+
+# Météores (129), puissance 60, sert de mesure à Vapeur Féérique (790), puissance 90 : une fois et demie, puis deux fois contre un Dragon.
+[attaque Fée ajoutée : la table des 18 types compte]
+duree: 60
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Axew --fiches 610:50:150 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 129 790 0 0; strong; hunt 5000; wait 700; coup 1; coup 2
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 2 : [1-9]\d* PV, (2[3-9]|3\d)\d %
+
+# Talents, sur notre Pokémon. L'adversaire donne un coup par tour : Charge, Rugissement, Flammèche, Tir de Boue, Pistolet à O.
+[talents récents : quand on reçoit une attaque]
+duree: 150
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:33 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 150 0 0 0; talent 0 192; strong; hunt 5000; wait 700; coup 1; voit; fuite; talent 0 183; strong; hunt 5000; wait 700; coup 1; voit; fuite; talent 0 234; strong; hunt 5000; wait 700; voit
+attend: MOI talent 192 .* crans 0 1 0 0 0 0 0
+attend: MOI talent 183
+attend: FACE .* crans 0 0 0 0 -1 0 0
+attend: MOI talent 234 .* crans 1 0 0 0 0 0 0
+
+[talents récents : Battant et Corps en Or contre Rugissement]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:45 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 150 0 0 0; talent 0 172; strong; hunt 5000; wait 700; coup 1; voit; fuite; talent 0 283; strong; hunt 5000; wait 700; coup 1; voit
+attend: MOI talent 172 .* crans -1 0 2 0 0 0 0
+attend: MOI talent 283 .* crans 0 0 0 0 0 0 0
+
+[talents récents : Thermodynamique et Bien Cuit contre Flammèche]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:52 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 150 0 0 0; talent 0 270; strong; hunt 5000; wait 700; coup 1; voit; fuite; talent 0 273; strong; hunt 5000; wait 700; coup 1; voit
+attend: MOI talent 270 .* crans 1 0 0 0 0 0 0
+attend: MOI talent 273 PV 300/300 crans 0 2 0 0 0 0 0
+
+# Charge 33, Tranche 163, Morsure 44, Pistolet à O 55, face à un premier coup sans talent.
+[talents récents : puissance des attaques]
+duree: 150
+banc: jeu {rom} --boundless {roms} --sauvages 445_70_Cresselia --fiches 488:50:150 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 163 0 0 0; strong; hunt 5000; wait 700; coup 1 2; fuite; talent 0 292; strong; hunt 5000; wait 700; coup 1 2; fuite; talent 0 168; strong; hunt 5000; wait 700; coup 1 2
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 1 : [1-9]\d* PV, 1[2-9]\d %
+attend: COUP 1 : [1-9]\d* PV, 1[2-9]\d %

@@ -32,13 +32,14 @@ internal static class JeuLab
         System.Diagnostics.Process.GetCurrentProcess().Kill(); // un moteur planté peut bloquer la sortie normale
     }
 
-    /// <summary>--boundless dossier : joue la copie de Noir 2 agrandie, faite dans le dossier de travail avec la ROM Boundless trouvée là. --sauvages "lieu niveau Nom,Nom" y met ces espèces.</summary>
+    /// <summary>--boundless dossier : joue la copie de Noir 2 agrandie, faite dans le dossier de travail avec la ROM Boundless trouvée là. --sauvages "lieu niveau Nom,Nom" y met ces espèces. --fiches "66:173:150+33,25:182" impose au n° 66 le talent 173 et les attaques 150 et 33, au n° 25 le talent 182 (jusqu'à trois, séparés par « + »).</summary>
     internal static string Expanded(string rom, string folder, Dictionary<string, string> o)
     {
         var from = Directory.EnumerateFiles(folder, "*.nds").FirstOrDefault(p => { using var f = File.OpenRead(p); var h = new byte[16]; return f.Read(h) == 16 && Encoding.ASCII.GetString(h, 12, 4) == "IMWE"; }) ?? throw new FileNotFoundException("ERREUR : pas de ROM Boundless Black 2 dans " + folder);
         var work = Path.GetFullPath(o["work"]); Directory.CreateDirectory(work); var made = Path.Combine(work, "etendu.nds");
         var wild = o.TryGetValue("sauvages", out var w) && w.Replace('_', ' ').Split(' ', 3) is [var zone, var level, var names] ? new Noir2Etendu.WildSwap(int.Parse(zone), int.Parse(level), names.Split(',')) : null;
-        Noir2Etendu.Build(rom, from, made, wild == null ? null : [wild]); return made;
+        var trials = o.GetValueOrDefault("fiches")?.Split(',').Select(x => x.Split(':')).Select(x => new Noir2Etendu.Trial(int.Parse(x[0]), [.. x[1].Split('+').Select(int.Parse)], x.Length > 2 ? [.. x[2].Split('+').Select(int.Parse)] : [])).ToArray();
+        Noir2Etendu.Build(rom, from, made, wild == null ? null : [wild], trials); return made;
     }
 
     static void Run(string[] args)
@@ -215,11 +216,16 @@ internal static class JeuLab
                 case "sram": File.WriteAllBytes(Out(".sav"), Saved()); break;
                 case "partie": { var (made, note) = Partie.Make(Saved(), path, string.Join(' ', w[3..]), N(2)); File.WriteAllBytes(Out(".sav"), made); Say($"PARTIE : {note}"); break; }
                 case "verser": foreach (var (at, data) in Partie.Pour(File.ReadAllBytes(o["verser"]), (at, n) => c.Bytes(at, n))) if (!c.Write(at, data)) throw new InvalidOperationException("ERREUR écriture refusée"); party = 0; Step(); break;
-                case "apprend": // « apprend place attaque… » : les attaques d'un Pokémon DS de l'équipe
+                case "apprend": // « apprend place attaque… » : les attaques d'un Pokémon DS de l'équipe, trois au plus pour « coup », dont le deuxième appui tombe sur la quatrième
                 {
                     Points(); uint at = party + (uint)(N(1) * size); var m = c.Bytes(at, size)!; if (!ds || !MonCodec.TryDecodeDs(m)) throw new InvalidOperationException("ERREUR apprend : Pokémon illisible");
                     for (int k = 0; k < 4; k++) { BitConverter.TryWriteBytes(m.AsSpan(0x28 + k * 2), (ushort)N(2 + k)); m[0x30 + k] = (byte)(N(2 + k) > 0 ? 10 : 0); }
                     c.Write(at, MonCodec.EncodeDs(m)); Step(); break;
+                }
+                case "talent": // « talent place n » : d'un Pokémon DS de l'équipe ; Noir 2 agrandi range le neuvième bit plus loin, derrière une marque
+                {
+                    Points(); uint at = party + (uint)(N(1) * size); var m = c.Bytes(at, size)!; if (!ds || !MonCodec.TryDecodeDs(m)) throw new InvalidOperationException("ERREUR talent : Pokémon illisible");
+                    m[0x15] = (byte)N(2); bool more = N(2) > 255; m[0x43] = (byte)(N(2) >> 8); (m[0x44], m[0x45], m[0x46], m[0x47]) = more ? ((byte)0x42, (byte)0x32, (byte)0x41, (byte)1) : default; c.Write(at, MonCodec.EncodeDs(m)); Step(); break;
                 }
                 case "forme": // « forme place » : numéro interne et forme d'un Pokémon DS de l'équipe
                 {
@@ -245,6 +251,16 @@ internal static class JeuLab
                     }
                     if (blow == 0) blow = least; Say($"COUP {n + 1} : {least} PV, {(blow == 0 ? 0 : least * 100 / blow)} % du premier"); break;
                 }
+                case "fuite": // quitter un combat sauvage de la génération 5 par le bouton du bas, autant de fois qu'il faut (le jeu ignore un appui pendant ses messages)
+                    for (int k = 0; k < 30 && InBattle(); k++) for (int i = 0; i < 180; i++) Step(i < 6 ? new(PadButtons.None, true, 128, 170) : i is >= 90 and < 96 ? new(PadButtons.B) : default);
+                    if (InBattle()) throw new InvalidOperationException("ERREUR fuite : toujours en combat"); Free(); break;
+                case "voit": // les deux fiches de combat (génération 5) : talent, PV, crans d'attaque, défense, att. spé, déf. spé, vitesse, précision, esquive (0 : rien), puis les états actifs (1 paralysie, 2 sommeil, 3 gel, 4 brûlure, 5 poison, 6 confusion, 8 piégé, 15 anti-soin…)
+                    foreach (var (who, m) in new[] { ("MOI", s.Party.Select(p => (p.Species, p.Level)).FirstOrDefault()), ("FACE", (s.Battle?.Foes ?? []).Select(p => (p.Species, p.Level)).FirstOrDefault()) })
+                    {
+                        var ram = c.Bytes(0x02000000, 0x400000)!; int at = -1; for (int i = 0; i + 0x144 <= ram.Length && at < 0; i += 4) if (BitConverter.ToUInt32(ram, i) is >= 0x02000000 and < 0x02400000 && BitConverter.ToUInt16(ram, i + 0xC) == m.Species && ram[i + 0x18] == m.Level && BitConverter.ToUInt16(ram, i + 0x10) <= BitConverter.ToUInt16(ram, i + 0xE) && ram.AsSpan(i + 0xFC, 7).IndexOfAnyExceptInRange((byte)0, (byte)12) < 0 && ram[i + 0xFC] + ram[i + 0x101] > 0) at = i; // le numéro interne d'une espèce récente n'est pas celui que donne le suivi : ces essais prennent des espèces d'avant la 650e
+                        Say(at < 0 ? $"{who} introuvable" : $"{who} talent {BitConverter.ToUInt16(ram, at + 0x13C)} PV {BitConverter.ToUInt16(ram, at + 0x10)}/{BitConverter.ToUInt16(ram, at + 0xE)} crans {string.Join(' ', ram.AsSpan(at + 0xFC, 7).ToArray().Select(x => x - 6))} états [{string.Join(' ', Enumerable.Range(1, 35).Where(k => (ram[at + 0x1C + k * 4] & 7) != 0))}]");
+                    }
+                    break;
                 case "relance": // éteindre et rallumer : seul ce que le jeu a sauvegardé reste
                     c.Reset(); tracker = GameTrackers.Create(c, id); s = tracker.Update(f); party = 0; for (int i = 0; i < 60; i++) Step(); if (s.SaveLoaded) throw new InvalidOperationException("ERREUR relance : la partie est encore en mémoire"); break;
                 case "peek": Say($"{w[1]} {Convert.ToHexString(c.Bytes(Convert.ToUInt32(w[1], 16), N(2, 4)) ?? [])}"); break;

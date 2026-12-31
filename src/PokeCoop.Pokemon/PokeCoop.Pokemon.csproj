@@ -6,6 +6,7 @@
     <InternalsVisibleTo Include="PokeCoop.Pokemon.Tests" />
     <InternalsVisibleTo Include="PokeCoop.Lab" />
     <InternalsVisibleTo Include="PokeCoop.UiLab" />
+    <EmbeddedResource Include="TousPokemon\Noir2Attaques.txt" LogicalName="tous.attaques.txt" />
     <EmbeddedResource Include="Duo\*.bin" LogicalName="duo.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Experience\bpe?.bin" LogicalName="experience.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Experience\anglais.bin" LogicalName="experience.anglais.bin" />

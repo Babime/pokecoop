@@ -55,6 +55,22 @@ internal static class EspecesLab
         }
         foreach (int i in species) { var e = eggs[i].AsSpan(); int n = e.Length < 2 ? 0 : U16(e, 0); if (2 + n * 2 > e.Length && n > 0) Fault($"{names[i]} : attaques d'œuf illisibles"); else for (int k = 0; k < n; k++) if (!Move(U16(e, 2 + k * 2))) Fault($"{names[i]} : attaque d'œuf {U16(e, 2 + k * 2)} inconnue"); }
 
+        // ---- Attaques récentes ---------------------------------------------------------------------
+        var records = Files(Noir2Attaques.Records); var about = Lines(402); var shout = Lines(16); var added = Noir2Attaques.All.ToDictionary(x => x.Id); int recent = 0, learners = 0; var animated = Noir2Attaques.Animated(Files(Noir2Attaques.Animations)[844].ToArray());
+        for (int m = Noir2Attaques.FirstNew; m < Moves; m++)
+        {
+            if (!Move(m)) { if (added.ContainsKey(m)) Fault($"attaque {m} sans nom"); continue; } recent++; var r = records[m].AsSpan(); string who = $"attaque {m} {moves[m]}"; sbyte stage(ReadOnlySpan<byte> b, int k) => (sbyte)b[24 + k];
+            if (r.Length != 36) { Fault($"{who} : fiche illisible"); continue; } if (r[0] != MoveInfo.GetType((ushort)m, EntityContext.Gen9)) Fault($"{who} : type {r[0]}"); if (r[5] != MoveInfo.GetPP(EntityContext.Gen9, (ushort)m)) Fault($"{who} : {r[5]} PP");
+            if (r[2] > 2 || (r[2] == 0) != (r[3] == 0) || r[4] is 0 or > 101 || (sbyte)r[6] is < -7 or > 5 || r[1] > 13 || r[20] > 13 || r[10] > 100 || r[15] > 100 || r[14] > 6) Fault($"{who} : catégorie, puissance, précision, priorité, effet ou cible impossibles");
+            for (int k = 0; k < 3; k++) if (r[21 + k] > 8 || (r[21 + k] == 0) != (stage(r, k) == 0) || Math.Abs((int)stage(r, k)) > 3 || r[27 + k] > 100) Fault($"{who} : changement de stats impossible");
+            if (r[1] is 6 or 7 && r[21] == 0 || r[1] is 1 or 4 or 5 && U16(r, 8) == 0 && m != 566 || r[1] == 0 && r[2] > 0 && r[21] != 0) Fault($"{who} : son effet n'a pas de contenu");
+            if (string.IsNullOrWhiteSpace(about[m]) || about[m].Split(Gen5Text.NewLine) is var l && (l.Length > 3 || l.Any(x => x.Length > 42))) Fault($"{who} : description absente ou trop longue"); for (int k = 0; k < 3; k++) if (!shout[m * 3 + k].Contains(moves[m]) && added.ContainsKey(m)) Fault($"{who} : message de combat"); if (!animated.TryGetValue(m, out int film) || film is 0 or >= 560) Fault($"{who} : pas d'animation");
+        }
+        foreach (var m in mons) if (Noir2Attaques.Official(dex[m.Id], m.Form) is { } o9) { var missing = o9.Moves.Select(x => x.Move).Distinct().Where(x => x >= Noir2Attaques.FirstNew && Move(x) && !known[m.File].Contains(x)).ToList(); if (missing.Count > 0) Gap("attaque récente non apprise", $"{Name(m)} : {string.Join(", ", missing.Select(x => moves[x]))}"); learners += known[m.File].Count(added.ContainsKey); if (U16s(learn[m.File]) > Noir2Attaques.MaxLearned) Fault($"{Name(m)} : trop d'attaques"); }
+        static int U16s(ReadOnlySpan<byte> b) { int n = 0; while (n * 4 + 4 <= b.Length && U16(b, n * 4) != 0xFFFF) n++; return n; }
+        var taught = known.Values.SelectMany(x => x).Concat(species.SelectMany(i => { var e = eggs[i]; int n = e.Count < 2 ? 0 : U16(e, 0); return Enumerable.Range(0, n).Select(k => U16(e, 2 + k * 2)); })).ToHashSet(); foreach (int m in Enumerable.Range(Noir2Attaques.FirstNew, Moves - Noir2Attaques.FirstNew)) if (Move(m) && !taught.Contains(m)) Gap("attaque récente que personne n'apprend seul", moves[m]);
+        for (int m = Noir2Attaques.FirstNew; m < Moves; m++) if (!Move(m) && mons.Where(x => x.Form == 0 && Noir2Attaques.Official(dex[x.Id], 0) is { } y && (y.Moves.Any(z => z.Move == m) || y.Eggs.Contains(m))).Select(Name).ToList() is { Count: > 0 } needs) Gap("attaque absente", $"{m} {GameData.Strings("en").movelist[m]} : {string.Join(", ", needs)}");
+
         // ---- Évolutions ----------------------------------------------------------------------------
         int[] walkers = [731, 881, 886]; (int, int)[] giants = [(25, 15), (52, 3), (133, 1)]; /* formes Gigamax, jamais données par le jeu */ var made = new Dictionary<int, HashSet<int>>(); // les seules espèces dont le jeu compte les pas
         foreach (var m in mons)
@@ -112,7 +128,7 @@ internal static class EspecesLab
         }
         foreach (var (kind, l) in gaps) Console.WriteLine($"ÉCART {kind} : {l.Count}{(o.ContainsKey("detail") ? "\n   " + string.Join("\n   ", l) : "")}");
         foreach (var f in faults.Take(60)) Console.WriteLine("DÉFAUT " + f);
-        Console.WriteLine($"CONTRÔLE : {species.Length} espèces, {mons.Count - species.Length} formes avec leur fiche, {made.Sum(x => x.Value.Count)} évolutions, {faults.Count} défauts"); return faults.Count > 0 ? 1 : 0;
+        Console.WriteLine($"CONTRÔLE : {species.Length} espèces, {mons.Count - species.Length} formes avec leur fiche, {made.Sum(x => x.Value.Count)} évolutions, {recent} attaques récentes, {learners} fois apprises parmi les ajoutées, {faults.Count} défauts"); return faults.Count > 0 ? 1 : 0;
     }
 
     /// <summary>Fichier d'image, compressé (LZ77 des DS, types 0x10 et 0x11) ou non.</summary>

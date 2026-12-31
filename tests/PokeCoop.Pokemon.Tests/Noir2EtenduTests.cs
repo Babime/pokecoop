@@ -20,6 +20,25 @@ public class Noir2EtenduTests
     }
 
     [Fact]
+    public void Les_attaques_ajoutées_ont_une_fiche_un_nom_une_animation_et_les_données_officielles()
+    {
+        var all = Noir2Attaques.All; Assert.Equal(128, all.Count); Assert.Equal(all.Count, all.Select(a => a.Id).Distinct().Count());
+        Assert.All(all, a =>
+        {
+            Assert.InRange(a.Id, Noir2Attaques.FirstNew, 919); Assert.InRange(a.Name.Length, 1, 16); Assert.InRange(a.Animation, 1, 559); Assert.Equal(6, a.Head.Length); Assert.InRange(Noir2Attaques.Wrap(a.Text).Split(Gen5Text.NewLine).Length, 1, 3);
+            Assert.Equal((int)PKHeX.Core.MoveInfo.GetType((ushort)a.Id, PKHeX.Core.EntityContext.Gen9), a.Head[0]); Assert.Equal((int)PKHeX.Core.MoveInfo.GetPP(PKHeX.Core.EntityContext.Gen9, (ushort)a.Id), a.Head[4]);
+        });
+    }
+
+    [Fact]
+    public void Une_ligne_de_texte_remplacée_ne_change_pas_les_autres()
+    {
+        // Deux lignes vides, mises à « Un » et « Deux », puis la première seule changée.
+        byte[] empty = new byte[16 + 4 + 2 * 8]; empty[0] = 1; empty[2] = 2; empty[12] = 16; var two = Gen5Text.Replace(empty, new Dictionary<int, string> { [0] = "Un", [1] = "Deux" }); Assert.Equal(["Un", "Deux"], Gen5Text.Read(two));
+        var other = Gen5Text.Replace(two, new Dictionary<int, string> { [0] = "Autre" + Gen5Text.NewLine + "ligne" }); Assert.Equal(["Autre\uFFFEligne", "Deux"], Gen5Text.Read(other)); Assert.Equal(other.Length - 16, BitConverter.ToInt32(other, 16));
+    }
+
+    [Fact]
     public void Une_archive_refaite_rend_les_mêmes_fichiers()
     {
         byte[][] files = [[1, 2, 3], [], [4, 5, 6, 7], [8]]; var pack = Noir2Etendu.PackNarc(files); var read = RomImage.Narc(pack);
