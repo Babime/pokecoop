@@ -146,7 +146,7 @@ public sealed class PlaySession : IAsyncDisposable
     /// <summary>La copie du jeu avec les programmes de PokeCoop, et ce qui règle son expérience. La fiche du jeu pose la même question pour dire ce qui marche.</summary>
     internal static byte[]? PrepareRom(GameSupport? support, string code, byte[] rom, bool active, out IGameExperience? experience)
     {
-        if (support != null) { var copy = support.Prepare(rom, active); experience = support.Experience(copy != null); return copy; }
+        if (support != null) return support.Prepare(rom, active, out experience);
         var patched = EmeraldRom.Prepare(rom, active, out experience); experience ??= Gen5Experience.Create(code); return patched;
     }
 

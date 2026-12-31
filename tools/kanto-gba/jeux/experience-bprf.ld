@@ -1,0 +1,21 @@
+/* Rouge Feu (France, BPRF v0) : adresses des fonctions et variables du jeu. */
+gBattleTypeFlags = 0x02022B4C;
+gBattleBufferA = 0x02022BC4;
+gBattleControllerExecFlags = 0x02023BC8;
+gBattleMoveDamage = 0x02023D50;
+gExpShareExp = 0x02023F52;
+gBattleScripting = 0x02023FC4;
+gBattleStruct = 0x02023FE8;
+gPlayerParty = 0x02024284;
+gSpecialVar_ItemId = 0x0203AD30;
+gPartyMenu = 0x0203B0A0;
+settings = 0x0203FFEC;
+gSaveBlock1Ptr = 0x03004F58;
+Cmd_getexp = 0x080219D9;
+GetMonData3 = 0x0803FAC1;
+IsTradedMon = 0x08044135;
+ItemId_GetHoldEffect = 0x0809AAC9;
+ItemUseCB_RareCandy = 0x081263B9;
+gBattleScriptingCommandsTable = 0x0824A56C;
+gExperienceTables = 0x0824DF34;
+gSpeciesInfo = 0x0824EBD4;

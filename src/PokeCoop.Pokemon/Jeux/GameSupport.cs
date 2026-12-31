@@ -35,6 +35,12 @@ public abstract class GameSupport
     /// <summary>GBA : copie en mémoire avec les programmes de PokeCoop. Null : le jeu tourne tel quel. Le fichier du joueur n'est jamais touché.</summary>
     /// <param name="active">Faux en partie partagée : rien ne doit changer ce que le jeu exécute.</param>
     public virtual byte[]? Prepare(byte[] rom, bool active) => null;
+    public virtual byte[]? Prepare(byte[] rom, bool active, out IGameExperience? experience)
+    {
+        var copy = Prepare(rom, active);
+        experience = Experience(copy != null);
+        return copy;
+    }
     /// <summary>MultiXP et plafond. Appelé après <see cref="Prepare"/>.</summary>
     /// <param name="prepared">La copie de <see cref="Prepare"/> a pu être faite.</param>
     public virtual IGameExperience? Experience(bool prepared) => null;
@@ -48,6 +54,7 @@ public abstract class GameSupport
 
     /// <summary>Pourquoi le Repousse permanent n'existe pas ici ; null : il marche.</summary>
     public virtual string? RepelReason(CoreInfo core, bool hasCheats) => "Indisponible pour ce jeu.";
+    public virtual string? RepelReason(RomIdentity rom, CoreInfo core, bool hasCheats) => RepelReason(core, hasCheats);
     /// <summary>À chaque image : met le jeu dans l'état demandé.</summary>
     public virtual void SyncRepel(LibretroCore core, bool enabled) { }
     /// <summary>État rapide sans trace du Repousse permanent.</summary>

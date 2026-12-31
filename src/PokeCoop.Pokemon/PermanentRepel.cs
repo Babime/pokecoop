@@ -27,7 +27,7 @@ public sealed class PermanentRepel(Jeux.GameSupport? own = null)
     public static string? UnavailableReason(RomIdentity rom, CoreInfo core, bool sharedGame, bool hasCheats)
     {
         if (sharedGame) return "Indisponible en partie partagée.";
-        if (Jeux.GameSupports.For(rom) is { } own) return own.RepelReason(core, hasCheats);
+        if (Jeux.GameSupports.For(rom) is { } own) return own.RepelReason(rom, core, hasCheats);
         if (EmeraldRom.Is(rom)) return null;                                     // dans la copie de la cartouche : aucun code à remplacer en RAM
         if (hasCheats) return "Indisponible avec des codes de triche actifs.";
         if (!NativeFieldOverlay.IsBlack2(rom)) return $"Indisponible pour ce jeu ou cette version (pris en charge sur Noir 2 anglais et {EmeraldRom.Names}).";

@@ -81,12 +81,33 @@ public sealed class SaveSession
         ReadOnlyReason = Diagnose(sav);
 
         TrainerName = sav.OT;
-        Game = Mons.GameName(sav.Version);
+        Game = SaveGameName(sav);
         PlayTime = new TimeSpan(sav.PlayedHours, sav.PlayedMinutes, sav.PlayedSeconds);
         Party = ReadParty().Select(Mons.Describe).ToArray();
         Boxes = Enumerable.Range(0, sav.BoxCount)
             .Select(b => new BankBox(BoxName(b), ReadBox(b).Select(e => e is null ? null : Mons.Describe(e)).ToArray()))
             .ToArray();
+    }
+
+    string SaveGameName(SaveFile sav)
+    {
+        // Les deux jeux écrivent le même format de sauvegarde. La ROM associée précise l'édition.
+        if (sav is SAV3FRLG && _rom != null)
+        {
+            try
+            {
+                using var rom = File.OpenRead(_rom);
+                rom.Position = 0xAC;
+                Span<byte> code = stackalloc byte[4];
+                if (rom.ReadAtLeast(code, code.Length, false) == code.Length)
+                {
+                    if (code[..3].SequenceEqual("BPG"u8)) return Mons.GameName(GameVersion.LG);
+                    if (code[..3].SequenceEqual("BPR"u8)) return Mons.GameName(GameVersion.FR);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return Mons.GameName(sav.Version);
     }
 
     void LoadHack(byte[] bytes, RadicalRedRom rom)
