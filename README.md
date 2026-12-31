@@ -8,8 +8,8 @@ Jouer à ses jeux Pokémon GBA, Game Boy et Nintendo DS à plusieurs, à distanc
 ## Démarrer
 
 1. Télécharge `PokeCoopApp-win-Setup.exe` sur la [page des versions](https://github.com/Babime/pokecoop/releases/latest) et lance-le (Windows 10 ou 11, 64 bits). Windows peut afficher un avertissement, car le programme n'est pas signé : **Informations complémentaires → Exécuter quand même**. Sous Linux, voir [Installer sur Ubuntu](#installer-sur-ubuntu).
-2. Ajoute une ROM (`.gba`, `.gb`, `.gbc`, `.nds` ou `.zip`), ou glisse-la dans la fenêtre. Un patch (`.ips`, `.bps`, `.ups`, `.xdelta`) ou une sauvegarde (`.sav`, `.dsv`) se glisse pareil.
-3. **Mondes → Nouveau monde** pour commencer une aventure, ou **À plusieurs → Ouvrir le salon** : envoie le code à tes amis, ils le collent dans **Rejoindre un ami**.
+2. Choisis le dossier où sont tes ROM (`.gba`, `.gb`, `.gbc`, `.nds` ou `.zip`) : chaque jeu trouvé a sa carte. Tu peux aussi glisser une ROM dans la fenêtre. Un patch (`.ips`, `.bps`, `.ups`, `.xdelta`) ou une sauvegarde (`.sav`, `.dsv`) se glisse pareil.
+3. Clique sur un jeu, puis sur **Jouer**. Pour jouer ensemble, choisis **Monde partagé** ou **Partie partagée** sur la même fiche : envoie le code à tes amis, ils le collent dans **Rejoindre un ami**, sur le premier écran.
 
 Tout le monde doit avoir le même fichier de ROM. PokeCoop vérifie l'empreinte et n'envoie jamais la ROM.
 
@@ -25,7 +25,7 @@ Il faut Ubuntu 24.04 ou plus récent, sur un PC 64 bits (Intel ou AMD). C'est le
    Wine s'installe tout seul s'il manque. Prévois environ 130 Mo pour PokeCoop, 150 à 250 Mo de plus pour Wine et ses dépendances, et 2 Go de place.
 3. Ouvre **PokeCoop** depuis le menu des applications. Le premier lancement prend jusqu'à une demi-minute.
 
-- **Trouver une ROM** : dans la fenêtre « Ajouter des jeux », clique sur **My Computer**, puis sur **H:**. C'est ton dossier personnel.
+- **Trouver tes ROM** : dans la fenêtre qui s'ouvre, clique sur **My Computer**, puis sur **H:**. C'est ton dossier personnel.
 - **Mettre à jour** : sous Linux, PokeCoop n'annonce pas les nouvelles versions. Regarde la page des versions de temps en temps, ou si un ami a une « version différente ». Télécharge le nouveau `.deb`, supprime l'ancien fichier, puis refais l'étape 2.
 - **Tes parties** sont dans `~/.local/share/PokeCoop`.
 - **Désinstaller** : `sudo apt remove pokecoop`. Tes parties restent. Le dossier `~/.local/share/PokeCoop-wine` ne sert plus : tu peux l'effacer.
@@ -35,21 +35,35 @@ Essayé sur des Ubuntu 24.04 et 26.04 neufs, dans une machine virtuelle. Pas enc
 
 ## Mises à jour
 
-Sous Windows, PokeCoop cherche une nouvelle version à chaque lancement et l'annonce sur l'écran titre. **Installer et redémarrer** la télécharge, vérifie son empreinte, ferme PokeCoop et le rouvre. Rien ne s'installe sans ton accord, ni pendant une partie. Tes parties et tes réglages ne bougent pas.
+Sous Windows, PokeCoop cherche une nouvelle version à chaque lancement et l'annonce en haut de **Mes jeux**. **Installer et redémarrer** la télécharge, vérifie son empreinte, ferme PokeCoop et le rouvre. Rien ne s'installe sans ton accord, ni pendant une partie. Tes parties et tes réglages ne bougent pas.
 
 - **Chercher tout de suite** : **Réglages → À propos → Mise à jour**.
 - **Coupure en plein téléchargement** : ta version reste en place, il suffit de réessayer.
 - **Copie venant d'un ancien zip** : elle ne sait pas se mettre à jour. Installe une fois la dernière version, tes parties seront reprises. Si tu avais créé `portable.txt`, tes parties sont dans le dossier `Données` de l'ancienne copie : prends la version portable et déplace-les comme indiqué dans [Où sont mes parties ?](#où-sont-mes-parties-).
 - **Version différente de celle de l'hôte** : PokeCoop le dit avant d'entrer dans le salon.
 
+## Mes jeux
+
+PokeCoop s'ouvre sur ta bibliothèque : une carte par jeu, avec son affiche, sa console, sa langue, ta dernière partie, tes badges et ton temps de jeu. **Continuer**, en haut, relance la dernière partie. À côté, tu colles le code d'un ami.
+
+- **Dossier de ROM** : il se choisit au premier lancement, puis dans **Réglages → Bibliothèque**. Il est relu à l'ouverture et dès qu'il change : un jeu ajouté apparaît, un jeu retiré disparaît. PokeCoop lit ce dossier, il n'y change jamais rien.
+- **Un jeu retiré** garde ses mondes et ses sauvegardes : ils reviennent avec son fichier. Si le dossier est débranché ou introuvable, la bibliothèque reste affichée et PokeCoop le dit.
+- **Même fichier en double** : une seule carte. Les fichiers que PokeCoop ne lit pas (`.3ds`…) sont laissés de côté, avec la raison.
+- **Affiches** : PokeCoop les dessine, avec un Pokémon lu dans ta ROM quand il sait la lire. Aucune image officielle n'est fournie.
+- **Hacks** : Radical Red et Emerald Imperium portent leur nom. Un autre hack prend celui de son fichier ; **Plus d'options → Renommer** le change.
+
+**La fiche d'un jeu** réunit tout ce qu'on peut faire avec lui : le gros bouton **Jouer** ou **Continuer**, puis nouvelle partie, défi, jeu mélangé, monde partagé, partie partagée et rejoindre un ami. En dessous, tes parties et **Ce que PokeCoop ajoute** : chaque ligne dit si la fonction marche avec ce jeu, et pourquoi quand on clique dessus. À gauche : équipe, sauvegardes, banque, codes de triche et moteur.
+
+**À la manette** : la croix déplace la sélection, A valide, B revient en arrière, L et R changent d'onglet.
+
 ## Mondes
 
-Un **monde** est une aventure avec ses règles, son équipe et sa sauvegarde. Tu peux en avoir plusieurs sur le même jeu. **Continuer** ouvre l'accueil ; le bouton vert de l'accueil lance le dernier monde.
+Un **monde** est une aventure avec ses règles, son équipe et sa sauvegarde. Tu peux en avoir plusieurs sur le même jeu. Ils sont tous dans l'onglet **Mondes**, et ceux d'un jeu sur sa fiche.
 
-- **Nouveau monde** : quatre étapes (jeu et nom, genre de partie, réglages, récapitulatif). **Comme la dernière fois** ou un preset mène droit au récapitulatif.
+- **Nouveau monde** : quatre étapes (jeu et nom, genre de partie, réglages, récapitulatif). Depuis la fiche d'un jeu, celles qui sont déjà choisies sont sautées. **Comme la dernière fois** ou un preset mène droit au récapitulatif.
 - **Fiche d'un monde** : jouer, l'ouvrir à des amis, voir ses règles, le garder comme preset, refaire le même avec une nouvelle graine, gérer ses sauvegardes, le renommer.
 - **Supprimer** : le monde part avec sa sauvegarde, après confirmation. **Mondes supprimés** le remet en place. Rien n'est effacé tout seul : les fichiers restent dans `Mondes supprimés`, dans le dossier du jeu.
-- **Jeu mélangé** : il appartient à son monde et n'apparaît pas dans **Mes jeux**. Sa ROM est effacée quand elle ne sert plus, puis refabriquée à l'identique (même graine) quand tu rejoues. Il faut donc garder le jeu d'origine. Les sauvegardes ne sont jamais effacées avec elle. La ligne **Jeux mélangés de tes mondes**, dans **Mes jeux**, libère la place tout de suite.
+- **Jeu mélangé** : il appartient à son monde et n'apparaît pas dans **Mes jeux**. Sa ROM est effacée quand elle ne sert plus, puis refabriquée à l'identique (même graine) quand tu rejoues. Il faut donc garder le jeu d'origine. Les sauvegardes ne sont jamais effacées avec elle. **Réglages → Bibliothèque** permet de libérer la place tout de suite.
 - Tes parties d'avant apparaissent comme des mondes, sans rien changer à leurs fichiers. Un ancien salon joué sur la partie habituelle partage sa sauvegarde : supprimer la partie retire aussi ce monde, et PokeCoop le dit avant.
 
 ## Presets

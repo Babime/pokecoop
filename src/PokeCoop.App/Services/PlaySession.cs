@@ -143,6 +143,13 @@ public sealed class PlaySession : IAsyncDisposable
         if (!Game.Runs.Contains(Run)) Game.Runs.Add(Run); AppState.SaveLibrary();
     }
 
+    /// <summary>La copie du jeu avec les programmes de PokeCoop, et ce qui règle son expérience. La fiche du jeu pose la même question pour dire ce qui marche.</summary>
+    internal static byte[]? PrepareRom(GameSupport? support, string code, byte[] rom, bool active, out IGameExperience? experience)
+    {
+        if (support != null) { var copy = support.Prepare(rom, active); experience = support.Experience(copy != null); return copy; }
+        var patched = EmeraldRom.Prepare(rom, active, out experience); experience ??= Gen5Experience.Create(code); return patched;
+    }
+
     async Task Boot(bool online, RoomMode mode, bool resume, bool guestCopy)
     {
         if (Game.Missing) throw new FileNotFoundException(Game.Randomized ? $"Pour refaire « {Game.Title} », il faut la ROM d'origine. Ajoute-la de nouveau." : $"La ROM de « {Game.Title} » n'est plus à sa place. Ajoute-la de nouveau.");
@@ -156,10 +163,7 @@ public sealed class PlaySession : IAsyncDisposable
         _sharedExperienceOff = shared;
         byte[]? Prepare(byte[] rom)
         {
-            if (Support is { } own) { var copy = own.Prepare(rom, !shared); _experience = own.Experience(copy != null); return copy; }
-            var patched = EmeraldRom.Prepare(rom, !shared, out var experience);
-            _experience = experience ?? (IGameExperience?)Gen5Experience.Create(Game.GameCode);
-            return patched;
+            var copy = PrepareRom(Support, Game.GameCode, rom, !shared, out var experience); _experience = experience; return copy;
         }
         Host = await Task.Run(() => new EmulatorHost(new(core, path, Game.RomPath, Game.System, saves, dir,
             resume && !guestCopy, null, cheats, Prepare,
