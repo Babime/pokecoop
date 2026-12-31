@@ -31,4 +31,10 @@ public sealed partial class RadicalRed : GameSupport
         memory.U32(0x030030F0) == 0x08056535 && memory.U32(0x030030F4) == 0x080565B5
         && NativeFieldOverlay.EmeraldIsClear(memory, 0x03000F9C) // sLockFieldControls
         && memory.U8(0x03000EA8) != 0 && (memory.U8(0x02037ABF) & 0x80) == 0;
+
+    /// <summary>
+    /// Pas encore de combat à deux : CFRU remplace le moteur de combat de Rouge Feu, avec d'autres messages entre les deux jeux et des
+    /// numéros d'espèces, d'attaques et d'objets plus grands. Le programme d'Émeraude et ses contrôles ne conviennent pas ; il en faut un à ce jeu.
+    /// </summary>
+    public override IDuoGame? Duo(RomIdentity rom, bool prepared) => null;
 }
