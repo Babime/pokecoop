@@ -4,6 +4,7 @@
 |---|---|---|
 | Pokémon Émeraude, édition française (BPEF v0), randomisée ou non, et édition anglaise USA/Europe d'origine (BPEE v0), en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
 | Pokémon Noir 2, édition anglaise USA/Europe, IREO v0, randomisée ou non, en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
+| Pokémon Rouge Feu et Vert Feuille, éditions françaises (BPRF et BPGF v0), randomisés ou non, en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
 | Pokémon Radical Red, la version connue de PokeCoop (reconnue à son empreinte), en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
 | Émeraude anglaise mélangée ou modifiée, autres éditions d'Émeraude, jeux reconstruits à partir de son code et autres jeux | Indisponible | Indicatif si le suivi du jeu le permet |
 | Partie partagée synchrone | Indisponible | Indisponible |
