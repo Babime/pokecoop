@@ -58,6 +58,9 @@ public sealed class TrashedWorld
 /// <summary>Liste, création, suppression et récupération des mondes.</summary>
 public static class Worlds
 {
+    // La banque lit les noms des Pokémon d'un jeu modifié dans sa ROM.
+    static Worlds() => Bank.SaveSession.RomOf = sav => All().FirstOrDefault(w => w.HasOwnSave && string.Equals(Path.GetFullPath(w.Saves.SavPath), sav, StringComparison.OrdinalIgnoreCase))?.Game.RomPath;
+
     public static bool HasFiles(string dir) => Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any();
     /// <summary>La partie habituelle d'un jeu n'est un monde qu'une fois commencée.</summary>
     static bool HasMain(GameEntry g) => g.PlaySeconds > 0 || HasFiles(AppState.Saves(g).Directory);

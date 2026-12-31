@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using PokeCoop.Bank;
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Roms;
@@ -48,6 +49,7 @@ public static class RadicalRedLab
         var xp = game.Experience(c.Prepared);
         var travel = game.Travel(rom)!;
         byte[]? spot = null;
+        using var image = new RomImage(rom.Path);
         Console.WriteLine($"préparé={c.Prepared}");
         void Step(PadButtons k = PadButtons.None)
         {
@@ -116,6 +118,29 @@ public static class RadicalRedLab
                 case "wild":
                     foreach (var g in game.Wild(rom.Path, line[5..], "", false)?.Groups ?? [])
                         Console.WriteLine($"{g.Method} : {string.Join(" ; ", g.Mons.Select(m => $"{m.Species} {m.MinLevel}-{m.MaxLevel} {(m.UpTo ? "<=" : "")}{m.Rate}% {m.Seasons}"))}");
+                    break;
+                case "save": File.WriteAllBytes(FileName(".sav"), c.GetSaveRam()!); break;
+                case "insert": // une autre sauvegarde, puis redémarrage
+                    c.SetSaveRam(File.ReadAllBytes(FileName(".sav"))[..0x20000]); c.Reset(); break;
+                case "bank": // bank copie.sav -1.2>0.5 … : boîte.case, B devant pour la banque
+                {
+                    var file = FileName(".sav"); var dir = Path.Combine(work, "banque" + args[1]);
+                    var session = SaveSession.Open(file, null, rom.Path); var bank = new PokemonBank(dir); var tx = new BankTransaction(bank, session);
+                    Console.WriteLine($"{session.Game} {session.TrainerName} {session.PlayTime} lecture seule={session.ReadOnlyReason}");
+                    SlotRef At(string t) { bool b = t[0] == 'B'; var n = (b ? t[1..] : t).Split('.').Select(int.Parse).ToArray(); return b ? SlotRef.Bank(n[0], n[1]) : new(session.Id, n[0], n[1]); }
+                    foreach (var move in w[2..]) { var m = move.Split('>'); var res = tx.Swap(At(m[0]), At(m[1])); Console.WriteLine($"{move} {res.Success} {res.Error}"); }
+                    var done = tx.Commit(); Console.WriteLine($"écrit={done.Success} {done.Error}");
+                    foreach (var m in session.Party.Concat(session.Boxes.SelectMany(b => b.Slots)).Where(m => m != null))
+                        Console.WriteLine($"{m!.SpeciesName} « {m.Nickname} » N.{m.Level} {m.Gender} {m.Ability} {m.Nature} {string.Join('/', m.Types)} [{string.Join(", ", m.Moves)}] {m.HeldItemName} IV={string.Join('/', m.IVs)}");
+                    break;
+                }
+                case "boxes": // les boîtes que le jeu a en mémoire
+                    for (int b = 0; b < 25; b++)
+                        for (int k = 0; k < 30; k++)
+                        {
+                            uint at = image.U32(0x1148930 + 4 * b) + 58u * (uint)k;
+                            if (c.U16(at + 0x1C) != 0) Console.WriteLine($"boîte {b} case {k} {Convert.ToHexString(c.Bytes(at, 58)!)}");
+                        }
                     break;
                 case "xp": share = N(1); cap = N(2); break;
                 case "repel": repel = N(1) != 0; break;

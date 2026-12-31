@@ -5,6 +5,11 @@ namespace PokeCoop.Bank;
 /// <summary>Pokémon dans son format d'origine, tel qu'il est déplacé et stocké. Immuable.</summary>
 internal sealed record Entry(string Format, byte[] Raw, string? Origin)
 {
+    /// <summary>Description des Pokémon que PKHeX ne connaît pas (Radical Red).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MonCard? Card { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsHack => Format == RadicalRedMon.Format;
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsEgg => IsHack ? RadicalRedMon.IsEgg(Raw) : ToPkm().IsEgg;
     public static Entry From(PKM pk, string? origin) => new(pk.GetType().Name, Mons.Encode(pk), origin);
     public PKM ToPkm() => Mons.Decode(Format, Raw);
 }
@@ -14,7 +19,7 @@ public static class Mons
 {
     static readonly GameStrings Fr = Strings("fr");
     /// <summary>Même verrou que GameData, dans PokeCoop.Pokemon : PKHeX ne supporte pas deux premières demandes en même temps.</summary>
-    static GameStrings Strings(string lang) { lock (typeof(GameInfo)) return GameInfo.GetStrings(lang); }
+    internal static GameStrings Strings(string lang) { lock (typeof(GameInfo)) return GameInfo.GetStrings(lang); }
 
     // Gen 1/2 : le nom du dresseur et le surnom ne font pas partie des données, on les ajoute à la suite.
     internal static byte[] Encode(PKM pk) => pk is GBPKML g
@@ -63,6 +68,7 @@ public static class Mons
 
     internal static BankMon Describe(Entry e)
     {
+        if (e.IsHack) return RadicalRedMon.Describe(e);
         var pk = e.ToPkm();
         var pi = pk.PersonalInfo;
         var items = Fr.GetItemStrings(pk.Context, pk.Version);
@@ -85,7 +91,7 @@ public static class Mons
     }
 
     /// <summary>Texte au format Pokémon Showdown (en anglais, comme l'attend Showdown).</summary>
-    public static string ExportShowdown(BankMon mon) => ShowdownParsing.GetShowdownText(Decode(mon.Format, mon.RawData));
+    public static string ExportShowdown(BankMon mon) => mon.Format == RadicalRedMon.Format ? RadicalRedMon.Showdown(mon) : ShowdownParsing.GetShowdownText(Decode(mon.Format, mon.RawData));
 
     /// <summary>Cherche les « mauvais œufs » et données corrompues d'une sauvegarde (équipe et PC).</summary>
     public static IReadOnlyList<BadEgg> CheckBadEggs(SaveSession save) => save.FindBadEggs();
