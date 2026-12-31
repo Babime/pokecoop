@@ -20,7 +20,7 @@ public sealed partial class RadicalRed : GameSupport
         species is > 0 and < SpeciesCount && image.U16(0x18218F0 + (species - 1) * 2) is > 0 and <= 1025 and var dex ? dex : (ushort)0;
 
     public override IGameTracker? Tracker(IGameMemory memory, RomIdentity rom) => Known(rom)
-        ? new Gen3Tracker(memory, Gen3Tracker.FrLg, Name, rom.Path, rom.Sha1, false, rom.GameCode, National)
+        ? new Gen3Tracker(memory, Gen3Tracker.FrLg, Name, rom.Path, rom.Sha1, false, rom.GameCode, National, image => new Rules(image))
         : null;
 
     public override bool? FieldClear(IGameMemory memory) =>

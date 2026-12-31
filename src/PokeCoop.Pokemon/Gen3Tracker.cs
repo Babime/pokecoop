@@ -63,9 +63,9 @@ sealed class Gen3Tracker : IGameTracker
         return new(m, fam, name, rom.Path, rom.Sha1, false, rom.GameCode) { _fieldControls = NativeFieldOverlay.EmeraldLock(rom) };
     }
 
-    internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly, string code = "", Func<RomImage, ushort, ushort>? dex = null)
+    internal Gen3Tracker(IGameMemory m, Gen3Family fam, string name, string romPath, string sha, bool searchOnly, string code = "", Func<RomImage, ushort, ushort>? dex = null, Func<RomImage, IBattleRules>? rules = null)
     {
-        _m = m; _fam = fam; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers, dex == null ? null : s => dex(_rom, s)); _matchups = new(_rom, 3, code, false); _a = searchOnly ? new() : fam.Known; _ = GameData.Species(1);
+        _m = m; _fam = fam; _name = name; _world = fam.World; _sha = sha; _noKnown = searchOnly; _rom = new(romPath); _species = new(_rom, fam.Pointers, dex == null ? null : s => dex(_rom, s)); _matchups = new(_rom, 3, code, false, rules); _a = searchOnly ? new() : fam.Known; _ = GameData.Species(1);
     }
     internal Gen3Map Addresses => _a;
 

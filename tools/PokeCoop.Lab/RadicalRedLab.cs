@@ -82,6 +82,10 @@ public static class RadicalRedLab
                     }
                     break;
                 case "info":
+                    Console.WriteLine($"menu={game.Moves.Read(c.Frame, c.Width, c.Height, 4)}");
+                    if (s?.Matchup is { } matchup)
+                        foreach (var move in matchup.Mine.SelectMany(m => m.Moves))
+                            Console.WriteLine($"{move.Name} {move.Type} {string.Join('/', move.Against ?? [])}");
                     Console.WriteLine($"{c.FrameCount} {s} avatar={tracker.CaptureAvatar()?.Width}");
                     for (int j = 0; j < s!.Party.Count; j++)
                     {

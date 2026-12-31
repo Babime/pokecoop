@@ -52,4 +52,18 @@ public class RadicalRedTests
         m.Set(0x02037ABF, 128);
         Assert.False(Game.FieldClear(m));
     }
+
+    [Fact]
+    public void La_fee_et_les_immunites_suivent_la_table_de_la_cartouche()
+    {
+        var table = new byte[24 * 24];
+        table[16 * 24 + 23] = 1;
+        table[23 * 24 + 16] = 20;
+        table[23 * 24 + 8] = 5;
+        Assert.Equal(0, RadicalRed.Against(table, 15, [17]));
+        Assert.Equal(2, RadicalRed.Against(table, 17, [15]));
+        Assert.Equal(1, RadicalRed.Against(table, 17, [15, 8]));
+        Assert.Equal(0, Game.Moves.Read([], 240, 160, 4));
+        Assert.Equal(0, Game.Moves.Read(new int[240 * 160], 240, 160, 4));
+    }
 }
