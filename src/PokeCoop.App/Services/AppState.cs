@@ -12,6 +12,7 @@ namespace PokeCoop.App.Services;
 public enum DsLayout { Vertical, Horizontal, BigTop, BigBottom }
 public enum ScreenFilter { None, Scanlines, Crt, Lcd }
 public enum HostAccess { Internet, Local, Relay }
+public enum LibrarySort { Recent, Name, Console }
 
 public sealed class AppSettings
 {
@@ -57,6 +58,11 @@ public sealed class AppSettings
     public HostAccess Access { get; set; } = HostAccess.Internet;
     public string RelayUrl { get; set; } = "";
     public Dictionary<string, string> CoreFor { get; set; } = [];
+    /// <summary>Dossier où le joueur range ses ROM ; vide : pas encore choisi. PokeCoop le lit et n'y écrit jamais.</summary>
+    public string RomFolder { get; set; } = "";
+    /// <summary>Empreintes des jeux de ce dossier que le joueur ne veut pas voir.</summary>
+    public List<string> HiddenRoms { get; set; } = [];
+    public LibrarySort Sort { get; set; }
     public Dictionary<PadButtons, string> Keys { get; set; } = [];
     public Dictionary<PadButtons, PadButtons> Pad { get; set; } = [];
     /// <summary>Touches et boutons physiques qui, tenus, appuient en rafale sur A ou B. Aucun au départ.</summary>
@@ -107,6 +113,13 @@ public sealed class GameEntry
     public string Id { get; set; } = "";
     public string Title { get; set; } = "";
     public string RomPath { get; set; } = "";
+    /// <summary>Fichier du dossier de ROM d'où vient ce jeu (la ROM, ou l'archive .zip qui la contient) ; vide : ajouté à la main.</summary>
+    public string Source { get; set; } = "";
+    /// <summary>Son fichier n'est plus dans le dossier de ROM : la carte disparaît, les mondes et les sauvegardes restent.</summary>
+    public bool Away { get; set; }
+    public long Size { get; set; }
+    /// <summary>Titre écrit dans l'en-tête de la ROM. Le suivi des jeux Game Boy s'en sert.</summary>
+    public string Header { get; set; } = "";
     public GameSystem System { get; set; }
     public string GameCode { get; set; } = "";
     public int Revision { get; set; }
@@ -141,7 +154,19 @@ public sealed class GameEntry
     [JsonIgnore] public DateTime LastActivity => Runs.Select(r => r.LastPlayed).Append(LastPlayed).Max();
     [JsonIgnore] public string PlayTimeText => Time(PlaySeconds + Runs.Where(r => r.OwnSave).Sum(r => r.PlaySeconds));
     public static string Time(double s) => s < 60 ? "Jamais joué" : $"{(int)(s / 3600)} h {(int)(s / 60) % 60:00}";
-    public RomIdentity Identity() => new(RomPath, System, Title, GameCode, Revision, File.Exists(RomPath) ? new FileInfo(RomPath).Length : 0, Sha1);
+    /// <summary>La taille et le titre de l'en-tête sont gardés : le jeu reste reconnu même si son fichier est débranché.</summary>
+    public RomIdentity Identity() { Complete(); return new(RomPath, System, Header != "" ? Header : Title, GameCode, Revision, Size, Sha1); }
+    /// <summary>Remplit ce que les fiches des versions d'avant n'avaient pas.</summary>
+    internal bool Complete()
+    {
+        if (Size > 0 && Header != "") return false;
+        try
+        {
+            if (!File.Exists(RomPath)) return false; using var f = new FileStream(RomPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); Size = f.Length; var h = new byte[0x150]; f.ReadAtLeast(h, h.Length, false);
+            var (at, n) = System switch { GameSystem.GameBoyAdvance => (0xA0, 12), GameSystem.NintendoDS => (0, 12), _ => (0x134, 15) }; Header = new([.. h.Skip(at).Take(n).TakeWhile(c => c != 0).Where(c => c is >= 32 and < 127).Select(c => (char)c)]); if (Header.Trim() == "") Header = "?"; return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 }
 /// <summary>Un monde, créé seul ou dans un salon. Le même identifiant chez chaque participant : n'importe lequel peut rouvrir le salon.</summary>
 public sealed class RunEntry
@@ -230,6 +255,8 @@ public static class AppState
         LibretroCore.Log = Log;
         Settings = Read<AppSettings>("reglages.json") ?? new(); Library = Read<List<GameEntry>>("bibliotheque.json") ?? [];
         if (Settings.PlayerName == "") Settings.PlayerName = "Dresseur" + Random.Shared.Next(100, 999);
+        // Une bibliothèque d'avant : les titres que PokeCoop avait mal choisis (un hack nommé comme son jeu de départ) sont corrigés.
+        bool better = false; foreach (var g in Library) { better |= g.Complete(); better |= GameNames.Correct(g); } if (better) SaveLibrary();
         PokeCoop.Pokemon.Names.English = Settings.EnglishNames; SaveSettings(); LibretroCore.Username = Settings.PlayerId[..Math.Min(10, Settings.PlayerId.Length)];
     }
     static T? Read<T>(string name) where T : class
@@ -261,29 +288,26 @@ public static class AppState
         return CoreCatalog.Default(g.System, online && mode == RoomMode.SharedWorld);
     }
 
-    static readonly Dictionary<string, string> KnownTitles = new()
-    {
-        ["BPR"] = "Pokémon Rouge Feu", ["BPG"] = "Pokémon Vert Feuille", ["BPE"] = "Pokémon Émeraude", ["AXV"] = "Pokémon Rubis", ["AXP"] = "Pokémon Saphir",
-        ["ADA"] = "Pokémon Diamant", ["APA"] = "Pokémon Perle", ["CPU"] = "Pokémon Platine", ["IPK"] = "Pokémon HeartGold", ["IPG"] = "Pokémon SoulSilver",
-        ["IRB"] = "Pokémon Noir", ["IRA"] = "Pokémon Blanc", ["IRE"] = "Pokémon Noir 2", ["IRD"] = "Pokémon Blanc 2",
-    };
-    static string NiceTitle(RomIdentity r)
-    {
-        var file = Path.GetFileNameWithoutExtension(r.Path).Trim();
-        if (r.GameCode.Length == 4 && KnownTitles.TryGetValue(r.GameCode[..3], out var t))
-            return file.Contains("pok", StringComparison.OrdinalIgnoreCase) && (file.Contains("version", StringComparison.OrdinalIgnoreCase) || file.Contains('(')) || file.Length < 3 ? t : char.ToUpper(file[0]) + file[1..];
-        return file.Length > 0 ? char.ToUpper(file[0]) + file[1..] : r.Title;
-    }
-
+    static readonly object Gate = new();
+    /// <summary>Ajoute un jeu choisi par le joueur, où qu'il soit rangé.</summary>
     public static GameEntry AddRom(string path, string? title = null)
     {
-        path = RomFile.Unpack(path, RomsDir); var id = RomFile.Identify(path);
-        var known = Library.FirstOrDefault(g => g.Sha1 == id.Sha1);
-        if (known != null) { known.RomPath = path; SaveLibrary(); return known; }
-        if (Read<GameEntry>(Path.Combine("Parties", id.Sha1[..12], "fiche.json")) is { } back && back.Sha1 == id.Sha1) { back.RomPath = path; Library.Add(back); SaveLibrary(); return back; }
-        var e = new GameEntry { Id = id.Sha1[..12], Title = title ?? NiceTitle(id), RomPath = path, System = id.System, GameCode = id.GameCode, Revision = id.Revision, Sha1 = id.Sha1 };
-        Library.Add(e); SaveLibrary(); return e;
+        var source = path; path = RomFile.Unpack(path, RomsDir); var id = RomFile.Identify(path); if (Settings.HiddenRoms.Remove(id.Sha1)) SaveSettings();
+        var g = Enter(id, title ?? GameNames.For(id, source)); if (g.RomPath != path) { g.RomPath = path; if (g.Source != "" && !RomFolder.Holds(path)) g.Source = ""; } g.Away = false; SaveLibrary(); return g;
     }
+    /// <summary>La fiche de cette ROM : celle de la bibliothèque, celle laissée par un jeu retiré, ou une nouvelle.</summary>
+    internal static GameEntry Enter(RomIdentity id, string title)
+    {
+        lock (Gate)
+        {
+            if (Library.FirstOrDefault(g => g.Sha1 == id.Sha1) is { } known) return known;
+            var e = Read<GameEntry>(Path.Combine("Parties", id.Sha1[..12], "fiche.json")) is { } back && back.Sha1 == id.Sha1 ? back : new GameEntry { Id = id.Sha1[..12], Title = title, System = id.System, GameCode = id.GameCode, Revision = id.Revision, Sha1 = id.Sha1 };
+            (e.RomPath, e.Source, e.Away, e.Size, e.Header) = (id.Path, "", false, id.Size, id.Title == "" ? "?" : id.Title);
+            Library = [.. Library, e]; return e;   // une nouvelle liste : la page qui lit l'ancienne n'est pas dérangée
+        }
+    }
+    /// <summary>Les jeux à montrer, chacun une fois : ni les copies mélangées, qui appartiennent à leur monde, ni ceux dont le fichier est parti du dossier.</summary>
+    public static IEnumerable<GameEntry> Games => Library.Where(g => !g.Randomized && !g.Away && !Settings.HiddenRoms.Contains(g.Sha1)).DistinctBy(g => g.Sha1);
     /// <summary>Les sauvegardes restent sur le disque, et la fiche avec elles : ajouter la même ROM ramène les mondes.</summary>
-    public static void Remove(GameEntry g) { AtomicFile.WriteText(Path.Combine(GameDir(g), "fiche.json"), JsonSerializer.Serialize(g, Json)); Library.Remove(g); SaveLibrary(); }
+    public static void Remove(GameEntry g) { AtomicFile.WriteText(Path.Combine(GameDir(g), "fiche.json"), JsonSerializer.Serialize(g, Json)); lock (Gate) Library = [.. Library.Where(x => x != g)]; SaveLibrary(); }
 }

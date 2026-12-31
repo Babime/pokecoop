@@ -49,6 +49,13 @@ static class Program
             case "file": Dialogs.Open = (_, _) => v; Dialogs.Save = (_, _, _) => v; break;
             case "new": Worlds.Create(AppState.Library.First(), v, new() { Rules = new(PokeCoop.Core.Pokemon.ChallengeMode.Nuzlocke) }, RandomizerPlan.Off); break;
             case "home": W.Home(); break;
+            case "sprite": // sprite:nom de fichier|chemin|code|numéro|1 si chromatique
+                var sp = v.Split('|'); foreach (var (im, nm) in new[] { (RomSprites.Front(sp[1], sp[2], int.Parse(sp[3]), sp[4] == "1"), "face"), (RomSprites.DsIcon(sp[1]), "icone") }) if (im == null) Console.WriteLine($"SPRITE {sp[0]} {nm} : rien"); else File.WriteAllBytes(Path.Combine(dir, $"{sp[0]}-{nm}.png"), PokeCoop.Core.Emulation.Png.Encode(im.Pixels, im.Width, im.Height)); break;
+            case "folder": // choisit le dossier de ROM et attend la fin de la lecture
+                RomFolder.Choose(v); for (int z = 0; z < 3000 && RomFolder.State == FolderState.Reading; z++) await Task.Delay(50); Console.WriteLine($"DOSSIER {RomFolder.State} : {RomFolder.Last.Found.Count} jeux, {RomFolder.Last.Skipped.Count} laissés de côté, {AppState.Games.Count()} cartes"); break;
+            case "library": foreach (var gl in AppState.Library) Console.WriteLine($"JEU {gl.Title} | {GameNames.Kind(gl)} | {gl.Header} | parti {gl.Away} | {gl.Source}"); break;
+            case "covers": foreach (var gc in AppState.Games) { var tc = System.Diagnostics.Stopwatch.StartNew(); var im = await Task.Run(() => CoverArt.Draw(gc)); File.WriteAllBytes(Path.Combine(dir, "affiche-" + PlaySession.Safe(gc.Title) + ".png"), Png.Encode(im.Pixels, im.Width, im.Height)); Console.WriteLine($"AFFICHE {gc.Title} {tc.ElapsedMilliseconds} ms"); } break;
+            case "features": foreach (var gf in AppState.Games) { var tf2 = System.Diagnostics.Stopwatch.StartNew(); var fx = await GameFeatures.Of(gf); Console.WriteLine($"== {gf.Title} ({tf2.ElapsedMilliseconds} ms) mélange : {fx?.MixTrouble ?? "oui"}"); foreach (var x in fx!.All) Console.WriteLine($"   {(x.Works ? "+" : "-")} {x.Name} : {x.State} — {x.Why}"); } break;
             case "back": W.GoBack(); break;
             case "drop": await Library.AddFiles([v]); break;
             case "opts": await W.Play!.Session.Host.Do(core => { foreach (var o in core.OptionChoices.Where(o => o.Key.Contains(v))) Console.WriteLine($"OPT {o.Key} = {string.Join(" | ", o.Value)}"); return 0; }); break;

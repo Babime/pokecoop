@@ -11,6 +11,7 @@ static class Setup
     [ModuleInitializer] internal static void Isolate() => Environment.SetEnvironmentVariable("POKECOOP_DATA", Directory.CreateTempSubdirectory("pokecoop-essais").FullName);
 }
 
+[Collection("Bibliothèque")]
 public sealed class WorldTests : IDisposable
 {
     static int _n; readonly string _rom; readonly GameEntry _g;
