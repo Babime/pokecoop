@@ -22,4 +22,9 @@ public sealed partial class RadicalRed : GameSupport
     public override IGameTracker? Tracker(IGameMemory memory, RomIdentity rom) => Known(rom)
         ? new Gen3Tracker(memory, Gen3Tracker.FrLg, Name, rom.Path, rom.Sha1, false, rom.GameCode, National)
         : null;
+
+    public override bool? FieldClear(IGameMemory memory) =>
+        memory.U32(0x030030F0) == 0x08056535 && memory.U32(0x030030F4) == 0x080565B5
+        && NativeFieldOverlay.EmeraldIsClear(memory, 0x03000F9C) // sLockFieldControls
+        && memory.U8(0x03000EA8) != 0 && (memory.U8(0x02037ABF) & 0x80) == 0;
 }

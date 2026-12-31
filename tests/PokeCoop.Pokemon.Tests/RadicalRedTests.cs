@@ -35,4 +35,21 @@ public class RadicalRedTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void La_carte_doit_etre_libre_sans_menu_script_ni_fondu()
+    {
+        var m = FakeMemory.Gba();
+        Assert.False(Game.FieldClear(m));
+        m.Set32(0x030030F0, 0x08056535);
+        m.Set32(0x030030F4, 0x080565B5);
+        Assert.False(Game.FieldClear(m));
+        m.Set(0x03000EA8, 2);
+        Assert.True(Game.FieldClear(m));
+        m.Set(0x03000F9C, 1);
+        Assert.False(Game.FieldClear(m));
+        m.Set(0x03000F9C, 0);
+        m.Set(0x02037ABF, 128);
+        Assert.False(Game.FieldClear(m));
+    }
 }
