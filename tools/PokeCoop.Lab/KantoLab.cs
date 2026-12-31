@@ -13,10 +13,23 @@ internal static class KantoLab
     internal static void Hook()
     {
         var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
-        if (args is not ["kanto", _, ..]) return;
+        if (args is not [("kanto" or "kanto-sommes") and var command, _, ..]) return;
         Console.OutputEncoding = Encoding.UTF8;
+        if (command == "kanto-sommes") { Sums(args[1..]); Environment.Exit(0); }
         try { Run(args[1], args[2..]); Environment.Exit(0); }
         catch (Exception e) { Console.Error.WriteLine(e); Environment.Exit(1); }
+    }
+
+    /// <summary>Sommes à reporter dans KantoRom.cs après une compilation.</summary>
+    static void Sums(string[] roms)
+    {
+        foreach (var path in roms)
+        {
+            var rom = File.ReadAllBytes(path);
+            var code = KantoRom.CodeOf(rom)!;
+            foreach (var program in KantoRom.Programs)
+                Console.WriteLine($"{code} {program.Name} 0x{KantoRom.Fingerprint(rom, program.Load(code)):X8} attendu 0x{program.Expected(code):X8}");
+        }
     }
 
     static void Run(string path, string[] args)
@@ -29,7 +42,7 @@ internal static class KantoLab
         var rom = RomFile.Identify(path);
         var support = GameSupports.For(rom) as KantoGba ?? throw new InvalidDataException("Cartouche non reconnue.");
         using var core = new LibretroCore(info, Path.GetFullPath(Path.Combine(cores, info.FileName)), Path.Combine(work, "system"), Path.Combine(work, "saves"), null);
-        core.Load(path, GameSystem.GameBoyAdvance, bytes => support.Prepare(bytes, true));
+        core.Load(path, GameSystem.GameBoyAdvance, bytes => support.Prepare(bytes, !options.ContainsKey("--quiet")));
         if (options.TryGetValue("--sav", out var save) && !core.SetSaveRam(File.ReadAllBytes(save)))
             throw new InvalidDataException("Sauvegarde refusée.");
         if (options.TryGetValue("--state", out var state) && !core.LoadState(File.ReadAllBytes(state)))
@@ -39,6 +52,9 @@ internal static class KantoLab
         TrackerSnapshot snapshot = tracker.Update(core.FrameCount);
         string? battle = null;
         bool repel = false;
+        var travel = support.Travel(rom);
+        byte[]? spot = null;
+        void Leave(byte[]? to) => Console.WriteLine($"{core.FrameCount} départ valable={to == null || travel!.Valid(to)} libre={travel!.Ready(core)} bloqué={travel.Stuck(core) ?? "non"} centre={travel.HasHome(core)} demandé={travel.Go(core, to)}");
         void Step(PadButtons buttons)
         {
             support.SyncRepel(core, repel);
@@ -67,6 +83,28 @@ internal static class KantoLab
                     break;
                 case "poke":
                     if (!core.Write(Address(), Convert.FromHexString(words[2]))) throw new InvalidOperationException("Écriture refusée.");
+                    break;
+                case "go": // groupe carte x y [regard] [niveau]
+                    var asked = new byte[12];
+                    (asked[0], asked[1], asked[2], asked[3], asked[4]) = (1, (byte)Number(5, 1), (byte)Number(1), (byte)Number(2), (byte)Number(6));
+                    BitConverter.GetBytes((short)Number(3)).CopyTo(asked, 6);
+                    BitConverter.GetBytes((short)Number(4)).CopyTo(asked, 8);
+                    Leave(asked);
+                    break;
+                case "here":
+                    spot = travel!.Here(core, out var problem);
+                    Console.WriteLine($"{core.FrameCount} ici {(spot == null ? problem ?? "pas libre" : Convert.ToHexString(spot))}");
+                    break;
+                case "back": Leave(spot); break;
+                case "home": Leave(null); break;
+                case "arrive":
+                    int waited = 0;
+                    while (travel!.Phase(core) != TravelPhase.Arrived && waited++ < 1200) Step(PadButtons.None);
+                    Console.WriteLine($"{core.FrameCount} phase {travel.Phase(core)} après {waited} images");
+                    travel.Clear(core);
+                    goto case "info";
+                case "load":
+                    Console.WriteLine($"rechargé {core.LoadState(File.ReadAllBytes(Output(".state")))}");
                     break;
                 case "repel":
                     repel = Number(1) != 0;

@@ -7,7 +7,7 @@ namespace PokeCoop.Pokemon.Jeux;
 /// <summary>Fonctions communes à Rouge Feu et Vert Feuille en français, révision 0.</summary>
 public abstract class KantoGba : GameSupport
 {
-    const uint Main = 0x03003040;
+    internal const uint Main = 0x03003040, SaveBlock1 = 0x03004F58, SaveBlock2 = 0x03004F5C;
     const uint FieldLoop = 0x08056614;
     const uint FieldScreen = 0x08056695;
     const uint FieldLocked = 0x03000F9C;
@@ -15,7 +15,7 @@ public abstract class KantoGba : GameSupport
 
     static readonly Gen3Map Addresses = Gen3Tracker.FrLg.Known with
     {
-        Main = Main, Sb1Ptr = 0x03004F58, Sb2Ptr = 0x03004F5C, Camera = 0x03004FA0,
+        Main = Main, Sb1Ptr = SaveBlock1, Sb2Ptr = SaveBlock2, Camera = 0x03004FA0,
     };
 
     static bool HasFieldLoop(RomImage image) => image.Gba(FieldLoop, 12).SequenceEqual(
@@ -31,7 +31,10 @@ public abstract class KantoGba : GameSupport
             : null;
     }
 
-    public override bool? FieldClear(IGameMemory memory)
+    public override bool? FieldClear(IGameMemory memory) => OnField(memory);
+
+    /// <summary>Sur la carte, sans menu, dialogue ni aide L/R.</summary>
+    internal static bool OnField(IGameMemory memory)
     {
         if (memory.U32(Main) != (FieldLoop | 1) || memory.U32(Main + 4) != FieldScreen)
             return false;
@@ -43,13 +46,15 @@ public abstract class KantoGba : GameSupport
 
     public override IMoveMenu Moves { get; } = new KantoMoveMenu();
 
-    public override byte[]? Prepare(byte[] rom, bool active) => active ? KantoRepel.Prepare(rom) : null;
+    public override byte[]? Prepare(byte[] rom, bool active) => KantoRom.Prepare(rom, active, out _);
+
+    public override ITravelGame? Travel(RomIdentity rom) => KantoTravel.Create(rom);
 
     public override string? RepelReason(RomIdentity rom, CoreInfo core, bool hasCheats)
     {
         if (hasCheats) return "Indisponible avec des codes de triche actifs.";
         if (core.Id is not ("mgba" or "gpsp")) return "Indisponible avec ce moteur.";
-        return KantoRepel.Supports(rom) ? null : "Indisponible sur cette copie du jeu.";
+        return KantoRom.Supports(rom, KantoRom.Repel) ? null : "Indisponible sur cette copie du jeu.";
     }
 
     public override void SyncRepel(LibretroCore core, bool enabled) => KantoRepel.Sync(core, enabled);

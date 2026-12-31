@@ -1,22 +1,24 @@
+﻿# Compile les programmes GBA de Rouge Feu et Vert Feuille vers src/PokeCoop.Pokemon/Jeux/kanto-*.bin.
 # Demande GNU Arm Embedded. -Gcc désigne le dossier bin si les outils ne sont pas dans le PATH.
-param([string]$Gcc = "")
+# Après un changement, reporte les sommes affichées par « lab kanto-sommes » dans KantoRom.cs.
+param([string]$Gcc = "", [string[]]$Programs = @("repel", "travel"))
 $ErrorActionPreference = "Stop"
 $Prefix = if ($Gcc) { Join-Path $Gcc "arm-none-eabi-" } else { "arm-none-eabi-" }
 $Output = Join-Path $PSScriptRoot "../../src/PokeCoop.Pokemon/Jeux"
 $Work = Join-Path ([IO.Path]::GetTempPath()) ("pokecoop-kanto-" + [guid]::NewGuid())
 New-Item -ItemType Directory $Work | Out-Null
-$Flags = @("-mthumb", "-mcpu=arm7tdmi", "-mthumb-interwork", "-mlong-calls", "-Os", "-ffreestanding", "-Wall", "-Wextra")
+$Flags = "-mthumb -mcpu=arm7tdmi -mthumb-interwork -mlong-calls -Os -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra".Split(" ")
 try {
-    & "${Prefix}gcc" @Flags -c "$PSScriptRoot/repel.c" -o "$Work/repel.o"
-    if ($LASTEXITCODE) { throw "Échec de compilation du Repousse." }
-    foreach ($Game in @{bprf="0x08083131"; bpgf="0x08083105"}.GetEnumerator()) {
-        & "${Prefix}gcc" @Flags -nostdlib "-Wl,-e,0" "-Wl,--defsym,IsWildLevelAllowedByRepel=$($Game.Value)" -T "$PSScriptRoot/repel.ld" "$Work/repel.o" -o "$Work/repel.elf"
-        if ($LASTEXITCODE) { throw "Échec de l'édition de liens du Repousse." }
-        & "${Prefix}objcopy" -O binary "$Work/repel.elf" "$Output/kanto-repel-$($Game.Key).bin"
-        if ($LASTEXITCODE) { throw "Échec de l'extraction du programme." }
+    foreach ($Name in $Programs) {
+        & "${Prefix}gcc" @Flags -c "$PSScriptRoot/$Name.c" -o "$Work/$Name.o"
+        if ($LASTEXITCODE) { throw "Compilation de $Name." }
+        foreach ($Game in "bprf", "bpgf") {
+            & "${Prefix}gcc" @Flags -nostdlib "-Wl,--no-warn-rwx-segments" "-Wl,-e,0" -T "$PSScriptRoot/$Name.ld" "$PSScriptRoot/jeux/$Name-$Game.ld" "$Work/$Name.o" -lgcc -o "$Work/$Name.elf"
+            if ($LASTEXITCODE) { throw "Edition de liens de $Name pour $Game." }
+            & "${Prefix}objcopy" -O binary "$Work/$Name.elf" "$Output/kanto-$Name-$Game.bin"
+            if ($LASTEXITCODE) { throw "Extraction de $Name pour $Game." }
+            Write-Output "kanto-$Name-$Game.bin : $((Get-Item "$Output/kanto-$Name-$Game.bin").Length) octets"
+        }
     }
 }
-finally {
-    $ResolvedWork = (Resolve-Path -LiteralPath $Work).Path
-    if ($ResolvedWork -eq $Work) { Remove-Item -LiteralPath $ResolvedWork -Recurse -Force }
-}
+finally { Remove-Item -Recurse -Force -LiteralPath $Work }
