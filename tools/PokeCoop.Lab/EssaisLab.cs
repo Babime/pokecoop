@@ -14,6 +14,8 @@ using System.Text.RegularExpressions;
 /// Dans une [section] : « joue: script » (plusieurs lignes = plusieurs programmes en même temps), « attend: motif » (dans l'ordre), « refuse: motif »,
 /// « compte: 0 motif » ou « compte: >=3 motif », « moteurs: », « duree: secondes », « banc: ». [préparer] fabrique « depart.sav », qui devient la sauvegarde si elle manque.
 /// {rom} {roms} {moteur} {moteurs} (leur dossier) {work} {sav} {sauvegardes} sont remplacés. Une ligne qui commence par deux espaces continue la précédente.
+/// « commun: voyage xp … » ajoute les essais de _commun.txt qui portent ces noms ([voyage : …]) : ils marchent pour tous les jeux, sur le banc « jeu ».
+/// « herbes: octets » donne l'endroit où ils se jouent (affiché par « here ») si la sauvegarde n'est pas déjà dans les hautes herbes.
 /// </remarks>
 internal static class EssaisLab
 {
@@ -26,7 +28,7 @@ internal static class EssaisLab
     }
     sealed class Game
     {
-        public string Title = "", Code = "", Save = "", Bench = ""; public int Megabytes; public string[] Cores = [""];
+        public string Title = "", Code = "", Save = "", Bench = "", Grass = ""; public int Megabytes; public string[] Cores = [""];
         public Test? Prepare; public readonly List<Test> Tests = [];
     }
     sealed record Result(Game Game, Test Test, string Core, string State, string Detail, double Seconds);
@@ -49,7 +51,7 @@ internal static class EssaisLab
         var clock = Stopwatch.StartNew(); var roms = Path.GetFullPath(o["roms"]); var saves = Path.GetFullPath(o["saves"]); var cores = Path.GetFullPath(o["cores"]); Directory.CreateDirectory(saves);
         var root = o.TryGetValue("garder", out var kept) ? Path.GetFullPath(kept) : Path.Combine(Path.GetTempPath(), "pokecoop-essais-jeux-" + Environment.ProcessId); Directory.CreateDirectory(root);
         var known = Directory.EnumerateFiles(roms, "*", SearchOption.AllDirectories).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".gba" or ".nds").Select(f => (File: f, Id: Header(f))).ToList();
-        var games = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "essais"), "*.txt").Order(StringComparer.Ordinal).Select(Read).Where(g => Has(g.Title, o.GetValueOrDefault("jeu"))).ToList();
+        var games = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "essais"), "*.txt").Where(f => Path.GetFileName(f)[0] != '_').Order(StringComparer.Ordinal).Select(Read).Where(g => Has(g.Title, o.GetValueOrDefault("jeu"))).ToList();
         var results = new ConcurrentBag<Result>(); var jobs = new List<(Game G, Test T, string Core, string Rom, Lazy<string?> Ready)>(); int n = 0;
         foreach (var g in games)
         {
@@ -83,7 +85,7 @@ internal static class EssaisLab
         Result Play(Game g, Test t, string core, string rom, string id)
         {
             var time = Stopwatch.StartNew(); var work = Path.Combine(root, $"{id}-{Slug(g.Title)}-{Slug(t.Name)}-{core}"); Directory.CreateDirectory(work);
-            string Fill(string s) => s.Replace("{roms}", roms).Replace("{rom}", rom).Replace("{moteurs}", cores).Replace("{moteur}", core).Replace("{work}", work).Replace("{sauvegardes}", saves).Replace("{sav}", Path.Combine(saves, g.Save));
+            string Fill(string s) => s.Replace("{roms}", roms).Replace("{rom}", rom).Replace("{moteurs}", cores).Replace("{moteur}", core).Replace("{work}", work).Replace("{herbes}", g.Grass == "" ? "free" : "go " + g.Grass).Replace("{sauvegardes}", saves).Replace("{sav}", Path.Combine(saves, g.Save));
             var runs = t.Plays.Select((script, i) => Launch([.. (t.Bench ?? g.Bench).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Fill), Fill(script)], cores, Path.Combine(work, $"donnees{i}"))).ToList();
             bool late = false; foreach (var r in runs) { int left = Math.Max(1, t.Seconds * 1000 - (int)time.ElapsedMilliseconds); if (!r.Process.WaitForExit(left)) { late = true; r.Process.Kill(true); } r.Process.WaitForExit(); }
             var text = string.Join("\n", runs.Select(r => { lock (r.Text) return r.Text.ToString(); })); File.WriteAllText(Path.Combine(work, "sortie.txt"), text); foreach (var r in runs) r.Process.Dispose();
@@ -143,6 +145,13 @@ internal static class EssaisLab
                 case "titre" when t == null: g.Title = v; break;
                 case "rom" when t == null: { var p = v.Split(' '); (g.Code, g.Megabytes) = (p[0], int.Parse(p[1])); break; }
                 case "sauvegarde" when t == null: g.Save = v; break;
+                case "herbes" when t == null: g.Grass = v; break;
+                case "commun" when t == null:
+                {
+                    var all = Read(Path.Combine(Path.GetDirectoryName(file)!, "_commun.txt")); foreach (var x in all.Tests) x.Bench = all.Bench;
+                    foreach (var word in v.Split(' ', StringSplitOptions.RemoveEmptyEntries)) { var mine = all.Tests.Where(x => x.Name.StartsWith(word + " : ")).ToList(); if (mine.Count == 0) throw new InvalidDataException($"{Path.GetFileName(file)} : essai commun inconnu : {word}"); g.Tests.AddRange(mine); }
+                    break;
+                }
                 case "moteurs": if (t == null) g.Cores = v.Split(' '); else t.Cores = v.Split(' '); break;
                 case "banc": if (t == null) g.Bench = v; else t.Bench = v; break;
                 case "joue" when t != null: t.Plays.Add(v); break;

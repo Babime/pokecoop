@@ -4,35 +4,8 @@ titre: Noir 2
 rom: IREO 512
 moteurs: desmume
 sauvegarde: noir-2.dsv
-banc: voyage {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --xp 1 --max 55 --script
-
-[suivi et déplacements]
-joue: wait 900; A 6 60 12; mash 1500; info; here; go 439 19 11; until Arrived; wait 60; mash 1200; where; back; until Arrived; wait 60; mash 1200; where; home; until Arrived; wait 60; info
-attend: Pokémon Noir 2 Full True badges=0 lieu=Ranch d'Amaillide champ=True : .*N\.11 .*N\.13 .*N\.12
-attend: atteint : Arrived
-attend: atteint : Arrived
-attend: zone 445 case 19,11
-attend: atteint : Arrived
-
-[combat sauvage, MultiXP 50 %, efficacité]
-joue: wait 900; A 6 60 12; mash 1500; strong; gains; xp 50 0; go 445 31 13; until Arrived; wait 30; mash 600; hunt 4000; menu; fight; gains
-attend: combat=True
-attend: menu=[1-9]\d* .+ ×
-attend: combat fini=True
-attend: gains 1:[1-9]\d* 2:[1-9]\d* 3:[1-9]
-
-# Équipe aux niveaux 11, 13 et 12 : à la limite 12, seul le premier peut gagner.
-[combat sauvage, limite de niveau 12]
-joue: wait 900; A 6 60 12; mash 1500; strong; gains; xp 100 12; go 445 31 13; until Arrived; wait 30; mash 600; hunt 4000; fight; gains
-attend: combat=True
-attend: combat fini=True
-attend: gains 1:[1-9]\d* 2:0 3:0
-
-[avec Repousse, aucun plus faible n'arrive]
-joue: wait 900; A 6 60 12; mash 1500; go 445 31 13; until Arrived; wait 30; mash 600; repel; hunt 5000; info
-attend: repousse : 4280
-attend: combat=False après 500\d images
-attend: Ranch d'Amaillide champ=True
+commun: suivi voyage rencontres repousse attaques xp limite
+herbes: 0100000001000000BD01FFFF020000000000000000801F001F00020000800D00
 
 [lancement depuis PokeCoop]
 moteurs:

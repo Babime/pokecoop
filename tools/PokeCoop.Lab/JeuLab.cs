@@ -1,0 +1,180 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using PokeCoop.Core.Emulation;
+using PokeCoop.Core.Pokemon;
+using PokeCoop.Core.Roms;
+using PokeCoop.Core.Storage;
+using PokeCoop.Pokemon;
+using PokeCoop.Pokemon.Experience;
+using PokeCoop.Pokemon.Gba;
+using PokeCoop.Pokemon.Jeux;
+using PokeCoop.Pokemon.Voyage;
+
+/// <summary>
+/// Le banc commun à tous les jeux : il branche les mécaniques comme PlaySession et ne connaît aucune adresse. Un nouveau jeu n'a donc pas besoin du sien.
+/// usage : lab jeu rom [--core x] [--sav f] [--work d] --cores dossier --script "ordre arg …; ordre …"
+/// La sauvegarde doit être dans les hautes herbes : le banc n'a pas de coordonnées, il part de là et y revient.
+/// ordres : fiche (ce que PokeCoop sait faire ici) | boot (jusqu'à la carte) | info | here | home | back | go octets | place (même case que « here » ?) |
+///          repel 0/1 | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | menu | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe) |
+///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | peek adresse n | poke adresse octets
+/// </summary>
+internal static class JeuLab
+{
+    [ModuleInitializer]
+    internal static void Hook()
+    {
+        var a = Environment.GetCommandLineArgs().Skip(1).ToArray(); if (a.FirstOrDefault() != "jeu") return;
+        Console.OutputEncoding = Encoding.UTF8; Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
+        try { Run(a[1..]); } catch (Exception e) { Console.WriteLine(e); }
+        System.Diagnostics.Process.GetCurrentProcess().Kill(); // un moteur planté peut bloquer la sortie normale
+    }
+
+    static void Run(string[] args)
+    {
+        var o = new Dictionary<string, string>(); var pos = new List<string>(); for (int i = 0; i < args.Length; i++) if (args[i].StartsWith("--")) o[args[i][2..]] = args[++i]; else pos.Add(args[i]);
+        var path = Path.GetFullPath(pos[0]); var id = RomFile.Identify(path); bool ds = id.System == GameSystem.NintendoDS;
+        var work = Path.GetFullPath(o.GetValueOrDefault("work") ?? Path.Combine(Path.GetTempPath(), "pokecoop-jeu")); var saves = Path.Combine(work, "saves"); Directory.CreateDirectory(saves);
+        var info = CoreCatalog.Get(o.GetValueOrDefault("core") ?? (ds ? "desmume" : "mgba")); var name = Path.GetFileNameWithoutExtension(path);
+        byte[]? sav = null; if (o.TryGetValue("sav", out var file)) { sav = File.ReadAllBytes(file); if (SaveStore.IsDsv(sav)) sav = sav[..^122]; else if (!ds) sav = sav[..Math.Min(sav.Length, 0x20000)]; }
+        // DeSmuME lit la sauvegarde à côté du jeu ; les autres la reçoivent en mémoire.
+        if (sav != null && info.Id == "desmume") { File.Delete(Path.Combine(saves, name + ".dsv")); File.WriteAllBytes(Path.Combine(saves, name + ".sav"), sav); }
+
+        var support = GameSupports.For(id); IGameExperience? xp = null;
+        using var c = new LibretroCore(info, Path.GetFullPath(Path.Combine(o["cores"], info.FileName)), Path.Combine(work, "system"), saves, null);
+        c.Load(path, id.System, rom => support != null ? support.Prepare(rom, true, out xp) : EmeraldRom.Prepare(rom, true, out xp)); if (support == null) xp ??= Gen5Experience.Create(id.GameCode);
+        if (sav != null && info.Id != "desmume" && !c.SetSaveRam(sav)) throw new InvalidDataException("Sauvegarde refusée.");
+        var noTravel = TravelGames.UnavailableReason(id, false); var travel = noTravel == null ? TravelGames.Create(id) : null;
+        var noRepel = PermanentRepel.UnavailableReason(id, info, false, false); var repel = noRepel == null ? new PermanentRepel(support) : null;
+        var tracker = GameTrackers.Create(c, id); var s = tracker.Update(0);
+
+        long f = 0; int share = 0, cap = 0; string fight = "-"; TravelPhase phase = 0; byte[]? spot = null; MapPosition? from = null; (uint Key, uint Exp, int Level, bool Out)[] had = []; uint party = 0;
+        void Say(string text) => Console.WriteLine($"{f} {text}");
+        bool InBattle() => s.Battle is { Result: BattleResult.None };
+        bool Ready() => s is { SaveLoaded: true, InOverworld: true } && !InBattle() && (travel?.Ready(c) ?? s.FieldOverlayClear);
+        void Step(InputState k = default)
+        {
+            f++; repel?.Sync(c); xp?.Apply(c, share, cap); c.Run(k); s = tracker.Update(f);
+            if ((s.Battle is { } b ? $"{b.Kind} {b.Result} contre {string.Join(", ", b.Foes.Select(p => $"{p.SpeciesName} N.{p.Level}"))}" : "-") is var t && t != fight) { fight = t; Say("combat : " + t); }
+            if (travel != null && travel.Phase(c) is var p2 && p2 != phase) { phase = p2; Say($"phase {p2}"); }
+        }
+        int Until(Func<bool> done, int max, Func<int, PadButtons> keys) { int i = 0; for (; i < max && !done(); i++) Step(new(keys(i))); return i; }
+        static PadButtons Tap(int i, PadButtons k, int every = 24) => i % every < 5 ? k : PadButtons.None;
+        // Libre pendant une demi-seconde : les bandeaux et les portes laissent la main une image ou deux.
+        bool Free(int max = 3000) { int calm = 0; Until(() => (calm = Ready() ? calm + 1 : 0) > 30, max, i => calm > 0 ? PadButtons.None : Tap(i, PadButtons.B)); return calm > 30; }
+        int Buttons() { int n = s.Matchup?.Mine.FirstOrDefault()?.Moves.Count ?? 0; if (n == 0) return 0; if (support != null) return support.Moves?.Read(c.Frame, c.Width, c.Height, n) ?? 0; return ds ? c.Width == MoveMenu.Width && c.Height == MoveMenu.Height ? MoveMenu.Read(c.Frame, c.Width, c.Height) : 0 : MoveMenu.ReadGba(c.Frame, c.Width, c.Height) ? (1 << n) - 1 : 0; }
+        void Leave(byte[]? to)
+        {
+            if (travel == null) throw new InvalidOperationException("ERREUR déplacements : " + (noTravel ?? "cartes illisibles")); var stuck = travel.Stuck(c);
+            if (to != null && !travel.Valid(to) || stuck != null || to == null && !travel.HasHome(c) || !travel.Go(c, to)) { Say($"PAS PARTI : valable={to == null || travel.Valid(to)} bloqué={stuck ?? "non"} centre={travel.HasHome(c)}"); return; }
+            Until(() => travel.Phase(c) == TravelPhase.Arrived, 1500, _ => PadButtons.None); bool there = travel.Phase(c) == TravelPhase.Arrived; travel.Clear(c); Say(there && Free() ? $"ARRIVÉ : {s.Position?.ZoneName}" : $"PAS ARRIVÉ : phase {phase}");
+        }
+
+        // ---- L'équipe en mémoire, retrouvée par les identifiants que donne le suivi : aucune adresse à connaître ----
+        int size = ds ? s.Generation == 4 ? MonCodec.Gen4Size : MonCodec.Gen5Size : 100, unit = ds ? 0x8C : 0x54;
+        (uint Exp, int Level)? Mon(uint at, uint key)
+        {
+            if (c.Bytes(at, size) is not { } m || BitConverter.ToUInt32(m) != key) return null;
+            if (ds) return MonCodec.TryDecodeDs(m) ? (BitConverter.ToUInt32(m, 0x10), m[unit]) : null;
+            var d = new byte[48]; return MonCodec.TryDecodeGen3(m, d, out _) ? (BitConverter.ToUInt32(d, 4), m[unit]) : (BitConverter.ToUInt32(m, 0x24), m[unit]); // certaines ROM modifiées ne chiffrent plus rien
+        }
+        (uint Key, uint Exp, int Level, bool Out)[]? At(uint at)
+        {
+            var l = s.Party.Select((p, i) => (p, m: Mon(at + (uint)(i * size), p.Key))).ToList(); return l.All(x => x.m is { } m && m.Level == x.p.Level) ? [.. l.Select(x => (x.p.Key, x.m!.Value.Exp, x.p.Level, x.p.Hp == 0 || x.p.Egg))] : null;
+        }
+        (uint Key, uint Exp, int Level, bool Out)[] Points()
+        {
+            if (s.Party.Count == 0) throw new InvalidDataException("ERREUR équipe vide");
+            for (int again = 0; again < 60; again++, Step())
+            {
+                if (party != 0 && At(party) is { } same) return same;
+                foreach (var r in c.Regions.Where(r => r.Start is 0x02000000 or 0x03000000)) if (c.Bytes(r.Start, r.Length) is { } ram) for (int i = 0; i + size * s.Party.Count <= ram.Length; i += 4) if (BitConverter.ToUInt32(ram, i) == s.Party[0].Key && At(r.Start + (uint)i) is { } found) { party = r.Start + (uint)i; return found; }
+            }
+            throw new InvalidDataException("ERREUR équipe introuvable en mémoire");
+        }
+        void Judge()
+        {
+            var now = Points(); var wrong = new List<string>(); int top = had.Max(m => m.Level); long lead = 0;
+            for (int i = 0; i < now.Length; i++)
+            {
+                var old = had.FirstOrDefault(m => m.Key == now[i].Key); if (old.Key == 0) { wrong.Add($"{i + 1} : pas dans l'équipe avant"); continue; }
+                long won = now[i].Exp - (long)old.Exp; if (i == 0) lead = won; bool shut = old.Out || old.Level >= 100 || cap > 0 && old.Level >= cap;
+                Say($"  {i + 1} {s.Party[i].SpeciesName} N.{old.Level}→{now[i].Level} XP {old.Exp} +{won}{(old.Out ? " K.O. ou œuf" : shut ? " à la limite" : "")}");
+                if (shut ? won != 0 : i == 0 || share > 0 ? won <= 0 : won != 0) wrong.Add($"{i + 1} : {won} XP");
+                // Le niveau et l'origine changent un peu la part : on n'attend que l'ordre de grandeur.
+                else if (!shut && i > 0 && lead > 0 && share > 0 && (won < lead * share / 300.0 - 1 || won > lead * share / 100.0 * 2 + 1)) wrong.Add($"{i + 1} : {won} XP, loin de {share} % de {lead}");
+                if (cap > 0 && old.Level < cap && now[i].Level > cap) wrong.Add($"{i + 1} : au-dessus de {cap}");
+            }
+            if (now.All(m => had.Any(h => h.Key == m.Key && h.Exp == m.Exp))) wrong.Add("personne n'a rien gagné"); if (now.Length < 2) wrong.Add("il faut au moins deux Pokémon");
+            Say(wrong.Count == 0 ? $"XP JUSTE : part {share} %, limite {cap}" : $"XP FAUSSE : part {share} %, limite {cap} ; {string.Join(" ; ", wrong)}");
+        }
+
+        foreach (var line in o["script"].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var w = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); int N(int i, int d = 0) => i < w.Length ? int.Parse(w[i]) : d; string Out(string ext) => Path.Combine(work, Path.GetFileName(w[1]) + ext);
+            switch (w[0])
+            {
+                case "fiche": Console.WriteLine($"FICHE {s.GameName} suivi={s.Support} voyage={noTravel ?? (travel == null ? "cartes illisibles" : "oui")} repousse={noRepel ?? "oui"} xp={(xp == null ? "non" : "oui")} limites={(LevelCaps.Knows(xp?.GameName ?? s.GameName) ? "oui" : "non")} menu={(support?.Moves != null || support == null && MoveMenu.Known(id.GameCode) ? "oui" : "non")}"); break;
+                case "boot": // l'intro, le menu « Continuer », puis les résumés que certains jeux affichent
+                    Until(() => s is { SaveLoaded: true, InOverworld: true }, N(1, 6000), i => i < 120 ? PadButtons.None : Tap(i, i / 40 % 3 == 0 ? PadButtons.Start : PadButtons.A, 40)); bool ok = Free();
+                    Say(ok ? $"SUR LA CARTE : {s.Position?.ZoneName}" : $"PAS ATTEINT : la carte (partie={s.SaveLoaded} carte={s.InOverworld})"); break;
+                case "info": Say($"SUIVI {s.GameName} {s.Support} partie={s.SaveLoaded} dresseur={s.TrainerName} badges={s.Badges} argent={s.Money} lieu={s.Position?.ZoneName} case={s.Position?.X},{s.Position?.Y} champ={s.InOverworld} libre={Ready()} avatar={tracker.CaptureAvatar() != null} : {string.Join(", ", s.Party.Select(m => $"{m.SpeciesName} N.{m.Level} {m.Hp}/{m.MaxHp}"))}"); break;
+                case "here": Free(); from = s.Position; spot = travel?.Here(c, out var why) ?? throw new InvalidOperationException("ERREUR ici : " + noTravel); Say($"ICI {Convert.ToHexString(spot)} {from?.ZoneName} {from?.X},{from?.Y}"); break;
+                case "home": Leave(null); break;
+                case "back": Leave(spot ?? throw new InvalidOperationException("ERREUR « back » sans « here »")); break;
+                case "go": Leave(Convert.FromHexString(w[1])); break;
+                case "place": Say($"{(from is { } a && s.Position is { } b && (a.MapGroup, a.MapId, a.X, a.Y) == (b.MapGroup, b.MapId, b.X, b.Y) ? "MÊME CASE" : "AUTRE CASE")} {s.Position?.ZoneName} {s.Position?.X},{s.Position?.Y}"); break;
+                case "repel": (repel ?? throw new InvalidOperationException("ERREUR repousse : " + noRepel)).Enabled = N(1) != 0; break;
+                case "hunt": // une case de chaque côté du point de départ, pour ne jamais sortir des hautes herbes ; de haut en bas si un mur empêche de bouger
+                {
+                    if (!Free(1200) || s.Position is not { } home) { Say("PAS LIBRE pour chercher un combat"); break; }
+                    bool tall = false; int way = -1, still = 0, steps = 0; var last = home; float Off(MapPosition p) => tall ? p.Y - home.Y : p.X - home.X;
+                    int n = Until(InBattle, N(1, 3000), _ =>
+                    {
+                        var p = s.Position ?? last; bool moved = (p.X, p.Y) != (last.X, last.Y); if (moved && (MathF.Floor(p.X), MathF.Floor(p.Y)) != (MathF.Floor(last.X), MathF.Floor(last.Y))) steps++; still = moved ? 0 : still + 1; last = p;
+                        if (Off(p) * way >= 1) (way, still) = (-way, 0);                                                            // la case voisine est atteinte : demi-tour
+                        else if (still > 40) { if (Off(p) == 0 && way > 0) tall = !tall; (way, still) = (-way, 0); }                  // un mur
+                        return (way, tall) switch { (< 0, false) => PadButtons.Left, (_, false) => PadButtons.Right, (< 0, true) => PadButtons.Up, _ => PadButtons.Down };
+                    });
+                    Say(InBattle() ? $"RENCONTRE après {n} images" : steps * 60 < n ? $"PAS BOUGÉ : {steps} pas en {n} images" : $"PERSONNE après {n} images, {steps} pas"); break;
+                }
+                case "wild":
+                {
+                    if (s.Position is not { } p) throw new InvalidDataException("ERREUR lieu inconnu"); Until(() => s.Battle?.Foes.Count > 0, 600, _ => PadButtons.None);
+                    var zone = WildZones.Read(path, id.GameCode, p.ZoneName, o.ContainsKey("mixed"), $"route:{p.ZoneId}"); var all = zone?.Groups.SelectMany(g => g.Mons).ToList() ?? []; var foe = s.Battle?.Foes.FirstOrDefault();
+                    Say($"{(foe != null && all.Any(m => m.Species == foe.SpeciesName) ? "DANS LA LISTE" : "PAS DANS LA LISTE")} {p.ZoneName} : {foe?.SpeciesName} N.{foe?.Level} ; {string.Join(", ", all.Select(m => m.Species).Distinct())}"); break;
+                }
+                case "menu":
+                {
+                    int seen = 0; Until(() => (seen = Buttons()) != 0, 3000, i => i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None);
+                    Say($"{(seen != 0 ? "MENU VU" : "MENU PAS VU")} {seen} : {string.Join(", ", s.Matchup?.Mine.FirstOrDefault()?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break;
+                }
+                case "strong": // l'équipe frappe fort et tient bon, pour finir vite un combat
+                    Points(); for (int i = 0; i < s.Party.Count; i++)
+                    {
+                        if (s.Party[i].Hp == 0) continue; uint at = party + (uint)(i * size); var m = c.Bytes(at, size)!; if (ds && !MonCodec.TryDecodeDs(m)) continue;
+                        for (int k = unit + 2; k < unit + 16; k += 2) BitConverter.TryWriteBytes(m.AsSpan(k), (ushort)300); c.Write(at, ds ? MonCodec.EncodeDs(m) : m);
+                    }
+                    Step(); break;
+                case "xp": if (w.Length > 2 && w[2] == "haut" && s.Party.Select(p => p.Level).Distinct().Count() < 2) throw new InvalidDataException("ERREUR limite : il faut une équipe de niveaux différents"); share = N(1); cap = w.Length > 2 && w[2] == "haut" ? s.Party.Max(p => p.Level) : N(2); if (xp == null) throw new InvalidOperationException("ERREUR XP : ce jeu ne sait pas partager l'expérience"); break;
+                case "points": had = Points(); Say($"XP {string.Join(" | ", had.Select((m, i) => $"{s.Party[i].SpeciesName} N.{m.Level} {m.Exp}"))}"); break;
+                case "fight": // A d'abord ; B aussi si le combat traîne, pour sortir d'une question
+                { int n = Until(() => !InBattle() && Ready(), N(1, 12000), i => Tap(i, i < 3000 || i / 24 % 10 < 6 ? PadButtons.A : PadButtons.B)); Say($"{(Ready() ? "COMBAT FINI" : "COMBAT PAS FINI")} après {n} images"); break; }
+                case "gains": Judge(); break;
+                case "free": Say($"libre={Free(N(1, 3000))}"); break;
+                case "wait": for (int i = 0; i < N(1); i++) Step(); break;
+                case "shot": File.WriteAllBytes(Out(".png"), Png.Encode(c.Frame, c.Width, c.Height)); break;
+                case "state": File.WriteAllBytes(Out(".state"), (repel != null ? repel.CleanSaveState(c) : c.SaveState())!); break;
+                case "load": if (!c.LoadState(File.ReadAllBytes(Out(".state")))) throw new InvalidDataException("ERREUR état refusé"); tracker = GameTrackers.Create(c, id); s = tracker.Update(f); break; // le suivi croirait encore au combat d'avant
+                case "sram": File.WriteAllBytes(Out(".sav"), c.GetSaveRam() is { Length: > 0 } ram2 ? ram2 : File.ReadAllBytes(Path.Combine(saves, name + ".dsv"))); break;
+                case "peek": Say($"{w[1]} {Convert.ToHexString(c.Bytes(Convert.ToUInt32(w[1], 16), N(2, 4)) ?? [])}"); break;
+                case "poke": if (!c.Write(Convert.ToUInt32(w[1], 16), Convert.FromHexString(w[2]))) throw new InvalidOperationException("ERREUR écriture refusée"); break;
+                default:
+                {
+                    var k = w[0].StartsWith("T@") && w[0][2..].Split(',') is var xy ? new InputState(PadButtons.None, true, byte.Parse(xy[0]), byte.Parse(xy[1])) : new InputState(Enum.Parse<PadButtons>(w[0].Replace('+', ',')));
+                    for (int r = 0; r < N(3, 1); r++) { for (int i = 0; i < N(1, 6); i++) Step(k); for (int i = 0; i < N(2); i++) Step(); } break;
+                }
+            }
+        }
+        Say($"FIN {s.Position?.ZoneName}");
+    }
+}
