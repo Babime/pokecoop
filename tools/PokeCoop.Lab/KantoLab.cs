@@ -58,15 +58,18 @@ internal static class KantoLab
         var travel = support.Travel(rom);
         var kit = new KantoKit(core, File.ReadAllBytes(path));
         int share = 0, cap = 0;
+        ChallengeEngine? challenge = null;
         byte[]? spot = null;
         void Leave(byte[]? to) => Console.WriteLine($"{core.FrameCount} départ valable={to == null || travel!.Valid(to)} libre={travel!.Ready(core)} bloqué={travel.Stuck(core) ?? "non"} centre={travel.HasHome(core)} demandé={travel.Go(core, to)}");
         void Step(PadButtons buttons)
         {
             support.SyncRepel(core, repel);
-            if (active) experience?.Apply(core, share, cap);
+            if (active && experience != null)
+                experience.Apply(core, share, challenge?.LevelCapFor(support.Name, experience.ReadBadges(core)) ?? cap);
             else experience?.Silence(core);
             core.Run(new(buttons));
             snapshot = tracker.Update(core.FrameCount);
+            challenge?.Observe(snapshot, [], []);
             var next = snapshot.Battle is { } b ? $"{b.Kind} {b.Result} {string.Join(", ", b.Foes.Select(mon => mon.SpeciesName))}" : null;
             if (next != battle) Console.WriteLine($"{core.FrameCount} combat {next ?? "terminé"}");
             battle = next;
@@ -92,6 +95,15 @@ internal static class KantoLab
                     if (!core.Write(Address(), Convert.FromHexString(words[2]))) throw new InvalidOperationException("Écriture refusée.");
                     break;
                 case "xp": (share, cap) = (Number(1), Number(2)); break;
+                case "challenge":
+                    challenge = new();
+                    challenge.Start("test", new(Enum.Parse<ChallengeMode>(words[1]), StartAtFirstBalls: false, LevelCaps: LevelCaps.Auto));
+                    break;
+                case "challenge-info":
+                    if (challenge == null || experience == null) throw new InvalidOperationException("Défi indisponible.");
+                    Console.WriteLine($"{challenge.Rules.Mode} badges={experience.ReadBadges(core)} limite={challenge.LevelCapFor(support.Name, experience.ReadBadges(core))}");
+                    foreach (var entry in challenge.Entries) Console.WriteLine($"{entry.SlotName} {entry.Outcome}");
+                    break;
                 case "party": Console.WriteLine($"{core.FrameCount} {kit.Describe()}"); break;
                 case "mon": // place espèce niveau objet attaque…
                     kit.Give(Number(1), kit.Make(Number(2), Number(3), words[5..].Select(int.Parse).ToArray(), Number(4), (uint)(Number(1) + 1)));

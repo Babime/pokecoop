@@ -47,6 +47,8 @@ public abstract class KantoGba : GameSupport
 
     public override IMoveMenu Moves { get; } = new KantoMoveMenu();
 
+    public override int[] LevelCaps => [14, 21, 24, 29, 43, 43, 47, 50, 63];
+
     public override byte[]? Prepare(byte[] rom, bool active) => Prepare(rom, active, out _);
 
     public override byte[]? Prepare(byte[] rom, bool active, out IGameExperience? experience)
