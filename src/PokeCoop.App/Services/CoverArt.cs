@@ -6,7 +6,6 @@ using System.Windows.Media.Imaging;
 using PokeCoop.App.Controls;
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
-using PokeCoop.Pokemon.Jeux;
 namespace PokeCoop.App.Services;
 
 /// <summary>
@@ -41,7 +40,7 @@ public static class CoverArt
     public static Theme ThemeOf(GameEntry g)
     {
         var family = g.GameCode.Length == 4 ? g.GameCode[..3] : ""; uint h = Hash(g.Sha1 != "" ? g.Sha1 : g.Title);
-        if (GameSupports.All.FirstOrDefault(s => s.Name == GameNames.Support(g)) is { } own && Known.TryGetValue(own.Name, out var special)) return special;
+        if (GameNames.Known(g) is { } own && Known.TryGetValue(own, out var special)) return special;
         if (!GameNames.IsHack(g) && Known.TryGetValue(family != "" ? family : GameNames.Official(g) ?? "", out var t)) return t;
         double hue = h % 360; int C(double s, double v, double turn = 0) => Hsv((hue + turn) % 360, s, v);
         return new(family is "BPE" or "BPR" or "BPG" ? Guests[(h >> 9) % Guests.Length] : 0, (h >> 20 & 1) == 1, C(.75, .34), C(.55, .86, 24), C(.7, .24), C(.3, 1, 40), (Motif)((h >> 5) % 9));
