@@ -32,14 +32,15 @@ internal static class JeuLab
         System.Diagnostics.Process.GetCurrentProcess().Kill(); // un moteur planté peut bloquer la sortie normale
     }
 
-    /// <summary>--boundless dossier : joue la copie de Noir 2 agrandie, faite dans le dossier de travail avec la ROM Boundless trouvée là. --sauvages "lieu niveau Nom,Nom" y met ces espèces. --fiches "66:173:150+33,25:182" impose au n° 66 le talent 173 et les attaques 150 et 33, au n° 25 le talent 182 (jusqu'à trois, séparés par « + »).</summary>
+    /// <summary>--boundless dossier : joue la copie de Noir 2 agrandie, faite dans le dossier de travail avec la ROM Boundless trouvée là. --sauvages "lieu niveau Nom,Nom" y met ces espèces. --fiches "66:173:150+33,25:182" impose au n° 66 le talent 173 et les attaques 150 et 33, au n° 25 le talent 182 (jusqu'à trois, séparés par « + »). --graine 42 répartit toutes les espèces ; --melange fichier part d'une Noir 2 déjà mélangée.</summary>
     internal static string Expanded(string rom, string folder, Dictionary<string, string> o)
     {
         var from = Directory.EnumerateFiles(folder, "*.nds").FirstOrDefault(p => { using var f = File.OpenRead(p); var h = new byte[16]; return f.Read(h) == 16 && Encoding.ASCII.GetString(h, 12, 4) == "IMWE"; }) ?? throw new FileNotFoundException("ERREUR : pas de ROM Boundless Black 2 dans " + folder);
         var work = Path.GetFullPath(o["work"]); Directory.CreateDirectory(work); var made = Path.Combine(work, "etendu.nds");
         var wild = o.TryGetValue("sauvages", out var w) && w.Replace('_', ' ').Split(' ', 3) is [var zone, var level, var names] ? new Noir2Etendu.WildSwap(int.Parse(zone), int.Parse(level), names.Split(',')) : null;
         var trials = o.GetValueOrDefault("fiches")?.Split(',').Select(x => x.Split(':')).Select(x => new Noir2Etendu.Trial(int.Parse(x[0]), [.. x[1].Split('+').Select(int.Parse)], x.Length > 2 ? [.. x[2].Split('+').Select(int.Parse)] : [])).ToArray();
-        Noir2Etendu.Build(rom, from, made, wild == null ? null : [wild], trials); return made;
+        var missing = Noir2Etendu.Build(rom, from, made, wild == null ? null : [wild], trials, o.GetValueOrDefault("melange"), o.TryGetValue("graine", out var seed) ? new Repartition(long.Parse(seed)) : null);
+        if (seed != null) Console.WriteLine($"SANS PLACE {missing.Count} : {string.Join(", ", missing)}"); return made;
     }
 
     static void Run(string[] args)

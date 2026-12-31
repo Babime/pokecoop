@@ -166,3 +166,29 @@ joue: boot; apprend 0 163 0 0 0; strong; hunt 5000; wait 700; coup 1 2; fuite; t
 attend: COUP 1 : [1-9]\d* PV, 100 %
 attend: COUP 1 : [1-9]\d* PV, 1[2-9]\d %
 attend: COUP 1 : [1-9]\d* PV, 1[2-9]\d %
+
+# Sans émulateur : la copie relue. Avec une graine, les espèces vont chez les sauvages, les starters et les dresseurs.
+[répartition : toutes les espèces ont une place]
+duree: 60
+banc: especes {rom} --boundless {roms} --work {work} --graine 42
+joue: controle
+attend: ^STARTERS Litten, Squirtle, Turtwig
+attend: ^RÉPARTITION : 1025 espèces
+attend: CONTRÔLE : .* 0 défauts
+
+# noir-2-tous-debut.sav : partie neuve, sur l'escalier du belvédère de Pavonnay, avant le choix. Le Pokédex se figerait sans un Pokémon d'Unys déjà vu.
+[répartition : starters au choix, Pokédex qui s'ouvre, rival assorti]
+duree: 130
+banc: jeu {rom} --boundless {roms} --graine 42 --core {moteur} --work {work} --cores {moteurs} --sav {sauvegardes}/noir-2-tous-debut.sav --script
+joue: boot; Up 300 20; A 6 60 8; A 6 70 26; B 6 70 20; free; info; Down 260 20; B 6 70 40; free; X 6 90; T@200,45 6 300; T@128,96 6 300; B 6 200 3; free;
+  vers 36,712 100; vers 38,712 200; vers 38,715 200; Left 10 20; A 6 90 6; wait 900
+attend: SUIVI .* Carapuce N\.5
+attend: ARRIVÉ À PIED Pavonnay 38,715
+attend: combat : Trainer None contre Tortipouss N\.5
+
+[lancement depuis PokeCoop avec l'option]
+moteurs:
+duree: 90
+banc: ui {work}
+joue: name:Essai;folder:{roms};game:Pokémon Noir 2;click:Nouvelle partie;wait:300;click:Vérifier;wait:300;click:Pokémon de tous;wait:400;click:Commencer;ingame;image:32
+attend: ^IMAGE Pokémon Noir 2 · tous les Pokémon : \d+ couleurs

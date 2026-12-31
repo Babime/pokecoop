@@ -5,7 +5,7 @@ using GameData = PokeCoop.Pokemon.GameData;
 using PokeCoop.Pokemon.TousPokemon;
 
 /// <summary>
-/// Contrôle sans émulateur des tables de Noir 2 agrandi, sur toutes les espèces et leurs formes : « lab especes rom --boundless dossier --work dossier [--copie fichier] [--detail oui] ».
+/// Contrôle sans émulateur des tables de Noir 2 agrandi, sur toutes les espèces et leurs formes : « lab especes rom --boundless dossier --work dossier [--copie fichier] [--detail oui] [--graine n] ».
 /// Un « DÉFAUT » est une donnée que le jeu ne saurait pas lire, une image ou un cri absents, ou une évolution impossible. Les « ÉCART » avec les données officielles
 /// (tables de PKHeX) sont seulement comptés : Boundless sert de modèle, et ces différences sont voulues.
 /// </summary>
@@ -125,6 +125,30 @@ internal static class EspecesLab
         {
             if (Official(dex[i], 0) is { } p) { var s = stats[i].AsSpan(); if (!s[..6].SequenceEqual(Six(p))) Gap("stats", $"{names[i]} {string.Join('/', s[..6].ToArray())} au lieu de {string.Join('/', Six(p))}"); if (s[6] != p.Type1 || s[7] != p.Type2) Gap("types", $"{names[i]} {GameData.Type(s[6])}/{GameData.Type(s[7])} au lieu de {GameData.Type(p.Type1)}/{GameData.Type(p.Type2)}"); }
             for (int f = 1; f < 32; f++) if (Official(dex[i], f) is { } q && dex[i] != 493 /* types donnés par le code du jeu */ && !FormInfo.IsBattleOnlyForm((ushort)dex[i], (byte)f, 9) && !mons.Any(m => m.Id == i && stats[m.File].AsSpan(0, 6).SequenceEqual(Six(q)) && stats[m.File][6] == q.Type1 && stats[m.File][7] == q.Type2)) Gap("forme officielle absente ou changée", $"{names[i]} {f} {string.Join('/', Six(q))}");
+        }
+        // ---- Répartition : relue dans la copie, sans passer par ce qui l'a écrite ---------------------------
+        if (o.ContainsKey("graine"))
+        {
+            var wild = Files(Noir2Placement.Encounters); var where = new HashSet<(int, int)>(); int spots = 0; void Met(int id, int form, string at) { if (id >= End || dex[id] == 0 || form >= Forms(id)) Fault($"{at} : Pokémon {id} forme {form} impossible"); else where.Add((id, form)); }
+            for (int f = 0; f < wild.Count; f++) for (int at = 8; at + 4 <= wild[f].Count; at += at % 232 == 228 ? 12 : 4) if (U16(wild[f], at) is var w && w != 0) { spots++; Met(w & 0x7FF, w >> 11, $"rencontres {f}"); if (wild[f][at + 2] is 0 or > 100) Fault($"rencontres {f} : niveau {wild[f][at + 2]}"); }
+            int free = where.Count; var hollows = Files(Noir2Placement.Hollows); for (int f = 0; f < hollows.Count; f++) for (int k = 0; k < 3; k++) for (int i = 0; i < 4; i++) Met(U16(hollows[f], 78 + k * 26 + i * 2), hollows[f][78 + k * 26 + 20 + i], $"clairière {f}");
+            var who = Files(Noir2Placement.Trainers); var teams = Files(Noir2Placement.Teams); var classes = Lines(383); int fighters = 0;
+            for (int t = 0; t < who.Count; t++)
+            {
+                int flags = who[t][0], size = 8 + (flags & 2) + (flags & 1) * 8; var team = new List<string>();
+                for (int i = 0; i < who[t][3]; i++)
+                {
+                    int at = i * size, id = U16(teams[t], at + 4), form = U16(teams[t], at + 6); fighters++; Met(id, form, $"dresseur {t}"); team.Add($"{names[id]}{(form > 0 ? "/" + form : "")} N.{teams[t][at + 2]}");
+                    if ((flags & 1) != 0) { var four = Enumerable.Range(0, 4).Select(k => U16(teams[t], at + size - 8 + k * 2)).ToArray(); if (four[0] == 0 || four.Any(m => m != 0 && !Move(m))) Fault($"dresseur {t} : attaques {string.Join(' ', four)}"); team[^1] += $" ({string.Join(", ", four.Where(m => m != 0).Select(m => moves[m]))})"; }
+                }
+                if (o.ContainsKey("detail") && team.Count > 0) Console.WriteLine($"DRESSEUR {t} {classes[who[t][1]]} : {string.Join(", ", team)}");
+            }
+            var script = Files(Noir2Placement.Scripts)[854]; int[] starters = [U16(script, 0x58B), U16(script, 0x5C0), U16(script, 0x5E2)]; foreach (int i in starters) Met(i, 0, "starters"); var lost = species.Where(i => !where.Contains((i, 0))).ToList(); if (lost.Count > 0) Fault("sans place : " + string.Join(", ", lost.Select(i => names[i])));
+            Console.WriteLine($"STARTERS {string.Join(", ", starters.Select(i => names[i]))}"); Console.WriteLine($"RÉPARTITION : {where.Count(x => x.Item2 == 0)} espèces et {where.Count(x => x.Item2 > 0)} formes ; {free} dans {spots} places sauvages, {fighters} Pokémon de dresseurs");
+            if (o.ContainsKey("detail")) for (int f = 0; f < wild.Count; f++) for (int g = 0; g < 7; g++) { int[] first = [0, 12, 24, 36, 41, 46, 51, 56]; var l = Enumerable.Range(first[g], first[g + 1] - first[g]).Select(i => 8 + i * 4).Where(at => U16(wild[f], at) != 0).Select(at => $"{names[U16(wild[f], at) & 0x7FF]} {wild[f][at + 2]}").Distinct().ToList(); if (l.Count > 0) Console.WriteLine($"SAUVAGES {f}.{g} : {string.Join(", ", l)}"); }
+            // Les zones du Pokédex refaites avec les rencontres d'origine doivent redonner celles de Noir 2.
+            using var first2 = new RomImage(Path.GetFullPath(pos[0])); var seen = RomImage.Narc(first2.NdsFile(Noir2Placement.Areas, 1 << 28)!); var again = seen.Select(x => x.ToArray()).ToList(); Noir2Placement.WriteAreas([.. RomImage.Narc(first2.NdsFile(Noir2Placement.Encounters)!).Select(x => x.ToArray())], again);
+            int wrong = Enumerable.Range(0, seen.Count).Count(i => !seen[i].AsSpan().SequenceEqual(again[i])); if (wrong > 0) Fault($"zones du Pokédex : {wrong} fiches de Noir 2 ne se retrouvent pas, la première est {Enumerable.Range(0, seen.Count).First(i => !seen[i].AsSpan().SequenceEqual(again[i]))}");
         }
         foreach (var (kind, l) in gaps) Console.WriteLine($"ÉCART {kind} : {l.Count}{(o.ContainsKey("detail") ? "\n   " + string.Join("\n   ", l) : "")}");
         foreach (var f in faults.Take(60)) Console.WriteLine("DÉFAUT " + f);

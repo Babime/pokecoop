@@ -20,6 +20,8 @@ public sealed record GamePreset
     public string Text { get; init; } = "";
     /// <summary>Réglages du mélange ; null : jeu d'origine.</summary>
     public RandomizerSettings? Mix { get; init; }
+    /// <summary>Pokémon de tous les jeux et type Fée, dans Noir 2 seulement.</summary>
+    public bool AllMons { get; init; }
     public bool SameMixForAll { get; init; } = true;
     /// <summary>Graine imposée ; null : une nouvelle à chaque monde.</summary>
     public long? Seed { get; init; }
@@ -33,13 +35,15 @@ public sealed record GamePreset
     sealed record MixPart(bool SameForAll, long? Seed, SortedDictionary<string, string> Settings);
     /// <summary>« Same » n'est écrit que s'il sert : les autres presets restent lisibles par les versions plus anciennes.</summary>
     sealed record SpeedPart(SpeedRule Rule, int Top, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Same = false);
-    sealed record FilePart(string Format, int Version, string Name, string Description, ChallengeRules Challenge, MixPart? Randomizer, SpeedPart Speed);
+    /// <summary>Même principe pour « AllPokemon » ; un preset qui s'en sert est refusé par les versions plus anciennes, qui donneraient un autre jeu. AllSeed : la graine d'un monde sans autre mélange.</summary>
+    sealed record FilePart(string Format, int Version, string Name, string Description, ChallengeRules Challenge, MixPart? Randomizer, SpeedPart Speed, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] AllPart? AllPokemon = null);
+    sealed record AllPart(bool SameForAll, long? Seed);
 
     /// <summary>Le nom de ROM caché dans les réglages du randomizer vient parfois d'un fichier .rnqs : il ne sort jamais d'ici.</summary>
     static RandomizerSettings Anonymous(RandomizerSettings s) { var c = s.Clone(); c["romName"] = RandomizerSettings.Defaults["romName"]; return c; }
 
     public string ToJson() => JsonSerializer.Serialize(new FilePart(Format, Version, Clean(Name, MaxName, "Preset"), Clean(Text, MaxText, ""), Rules,
-        Mix == null ? null : new(SameMixForAll, Seed, new(Anonymous(Mix).Values.ToDictionary(), StringComparer.Ordinal)), new(Speed, TopSpeed, SameSpeed)), Strict);
+        Mix == null ? null : new(SameMixForAll, Seed, new(Anonymous(Mix).Values.ToDictionary(), StringComparer.Ordinal)), new(Speed, TopSpeed, SameSpeed), AllMons ? new(SameMixForAll, Seed) : null), Strict);
 
     /// <summary>Lit un preset et vérifie tout. Rien n'est deviné : une valeur inconnue fait refuser le fichier. Seuls les réglages absents prennent leur valeur de départ, et c'est signalé.</summary>
     public static GamePreset FromJson(string json, List<string>? notes = null)
@@ -65,7 +69,7 @@ public sealed record GamePreset
             foreach (var (k, value) in m.Settings) try { mix.Set(k, value ?? ""); } catch (ArgumentException e) { throw new PresetException($"Ce preset ne peut pas être utilisé. {e.Message}. Il vient peut-être d'une autre version de PokeCoop."); }
             mix = Anonymous(mix); int absent = RandomizerSettings.Defaults.Keys.Count(k => !m.Settings.ContainsKey(k)); if (absent > 0) notes?.Add($"{absent} réglage{(absent > 1 ? "s" : "")} du randomizer absent{(absent > 1 ? "s" : "")} du fichier : valeur de départ gardée.");
         }
-        return new() { Name = Clean(p.Name, MaxName, "Preset"), Text = Clean(p.Description, MaxText, ""), Rules = p.Challenge, Mix = mix, SameMixForAll = p.Randomizer?.SameForAll ?? true, Seed = p.Randomizer?.Seed, Speed = p.Speed.Rule, TopSpeed = p.Speed.Top, SameSpeed = p.Speed.Same };
+        return new() { Name = Clean(p.Name, MaxName, "Preset"), Text = Clean(p.Description, MaxText, ""), Rules = p.Challenge, Mix = mix, AllMons = p.AllPokemon != null, SameMixForAll = p.Randomizer?.SameForAll ?? p.AllPokemon?.SameForAll ?? true, Seed = p.Randomizer?.Seed ?? p.AllPokemon?.Seed, Speed = p.Speed.Rule, TopSpeed = p.Speed.Top, SameSpeed = p.Speed.Same };
     }
     static PresetException Bad(string what, object? value) => new($"Ce preset contient une valeur impossible ({what} : {value}).");
     static void Check(ChallengeRules r)

@@ -24,10 +24,12 @@ public static class Noir2Etendu
         "a/0/4/7", "a/0/4/8",                                  // personnages de la carte : sans eux, une attaque récente arrête le jeu
         "swan_sound_data.sdat",                                // cris
     ];
-    internal const string Evolutions = "a/0/1/9", Stats = "a/0/1/6", Learned = "a/0/1/8"; const string SystemText = "a/0/0/2", Encounters = "a/1/2/7", Zones = "a/0/1/2";
+    internal const string Evolutions = "a/0/1/9", Stats = "a/0/1/6", Learned = "a/0/1/8"; const string SystemText = "a/0/0/2", Encounters = Noir2Placement.Encounters, Zones = Noir2Placement.Zones;
+    /// <summary>À augmenter dès que la copie fabriquée change : un monde commencé avec une autre version garde la sienne, elle ne peut plus être refaite.</summary>
+    public const string Version = "1";
     /// <summary>Textes de Noir 2 à garder : introduction, lieux, dresseurs, plan, tournois, étoile Pokéwood… Boundless y ajoute les siens.</summary>
     static readonly int[] KeptTexts = [6, 15, 37, 54, 109, 368, 377, 381, 382, 383, 384, 393, 405, 407, 408, 409, 410, 411, 412, 485];
-    const int SpeciesNames = 90;
+    const int SpeciesNames = 90, TrainerNames = 382, TrainerClasses = 383;
 
     /// <summary>Morceaux de code remis comme dans Noir 2 : (overlay, ou -1 pour le programme principal, début, fin exclue).</summary>
     static readonly (int Overlay, uint From, uint To)[] Restored =
@@ -63,39 +65,71 @@ public static class Noir2Etendu
     /// <param name="Id">Numéro interne d'une espèce, à qui on impose un à trois talents et, si la liste n'est pas vide, ses seules attaques. Pour essayer.</param>
     public sealed record Trial(int Id, IReadOnlyList<int> Abilities, IReadOnlyList<int> Moves);
 
-    public static void Build(string noir2, string boundless, string output, IReadOnlyList<WildSwap>? wild = null, IReadOnlyList<Trial>? trials = null)
+    /// <param name="mixed">La même Noir 2 déjà passée au mélangeur : ses changements sont repris là où ils ont un sens.</param>
+    /// <param name="spread">Répartition de toutes les espèces ; null : les Pokémon croisés restent ceux de Noir 2.</param>
+    /// <returns>Noms des espèces que la répartition n'a placées nulle part.</returns>
+    public static IReadOnlyList<string> Build(string noir2, string boundless, string output, IReadOnlyList<WildSwap>? wild = null, IReadOnlyList<Trial>? trials = null, string? mixed = null, Repartition? spread = null)
     {
         if (Problem(noir2, boundless) is { } why) throw new InvalidDataException(why);
-        var a = new Cartridge(noir2); var b = new Cartridge(boundless); var changed = new Dictionary<int, byte[]>(); var overlays = new HashSet<int>();
+        var a = new Cartridge(noir2); var b = new Cartridge(boundless); var changed = new Dictionary<int, byte[]>(); var overlays = new HashSet<int>(); var archives = new Dictionary<string, List<byte[]>>(); var m = mixed == null ? null : new Cartridge(mixed);
+        // Une archive prise dans Boundless ou modifiée ici, rangée une seule fois à la fin.
+        List<byte[]> Archive(string name, Cartridge from) => archives.TryGetValue(name, out var l) ? l : archives[name] = Files(from, name);
         foreach (var name in Taken) changed[a.Id(name)] = b.File(b.Id(name)).ToArray();
 
-        var mine = Files(a, SystemText); var texts = Files(b, SystemText); foreach (int i in KeptTexts) texts[i] = mine[i]; Noir2Attaques.AddTexts(texts); changed[a.Id(SystemText)] = PackNarc(texts);
-        var records = Files(b, Noir2Attaques.Records); Noir2Attaques.AddRecords(records); changed[a.Id(Noir2Attaques.Records)] = PackNarc(records);
-        var battle = b.Overlay(Noir2Attaques.BattleOverlay); var animations = Files(b, Noir2Attaques.Animations); Noir2Attaques.AddRules(animations, battle.Code, battle.Address); changed[a.Id(Noir2Attaques.Animations)] = PackNarc(animations);
-        var main = b.Main();
-        var evolutions = Files(b, Evolutions); Noir2Evolutions.Simplify(evolutions);
-        var stats = Files(b, Stats); var learned = Files(b, Learned); Noir2Formes.AddSizes(SpeciesIds(texts[SpeciesNames]), stats, learned, evolutions);
-        var eggs = Files(b, Noir2Attaques.Eggs); Noir2Attaques.Teach(Mons(main, stats), records, learned, eggs); changed[a.Id(Noir2Attaques.Eggs)] = PackNarc(eggs);
+        var main = b.Main(); var texts = Archive(SystemText, b); var records = Archive(Noir2Attaques.Records, b); var stats = Archive(Stats, b); var learned = Archive(Learned, b); var eggs = Archive(Noir2Attaques.Eggs, b);
+        var mine = Files(a, SystemText); foreach (int i in KeptTexts) texts[i] = mine[i]; var evolutions = Archive(Evolutions, b); Noir2Evolutions.Simplify(evolutions);
+        if (m != null)
+        {
+            // Ce que le mélangeur a changé dans les fichiers agrandis, fiche par fiche ; les autres fichiers changés sont repris entiers.
+            void Merge(string name, Action<List<byte[]>, int, byte[], byte[]> how) { var into = Archive(name, b); var old = Files(a, name); var now = Files(m, name); for (int i = 0; i < old.Count && i < now.Count; i++) if (!old[i].AsSpan().SequenceEqual(now[i])) how(into, i, old[i], now[i]); }
+            void Whole(List<byte[]> into, int i, byte[] old, byte[] now) => into[i] = now;
+            Merge(SystemText, (into, i, old, now) => into[i] = Noir2Melange.Text(old, now, into[i])); Merge(Stats, (into, i, old, now) => Noir2Melange.Stats(old, now, into[i])); Merge(Evolutions, (into, i, old, now) => Noir2Melange.Rows(old, now, into[i], 6));
+            Merge(Noir2Attaques.Records, (into, i, old, now) => Noir2Melange.Bytes(old, now, into[i])); Merge(Learned, Whole); Merge(Noir2Attaques.Eggs, Whole); Merge(Noir2Placement.Pictures, Whole);
+            foreach (var (name, id) in a.Files) if (!archives.ContainsKey(name) && !changed.ContainsKey(id) && !m.File(m.Id(name)).SequenceEqual(a.File(id))) changed[id] = m.File(m.Id(name)).ToArray();
+        }
+        Noir2Attaques.AddTexts(texts); Noir2Attaques.AddRecords(records);
+        var battle = b.Overlay(Noir2Attaques.BattleOverlay); Noir2Attaques.AddRules(Archive(Noir2Attaques.Animations, b), battle.Code, battle.Address);
+        Noir2Formes.AddSizes(SpeciesIds(texts[SpeciesNames]), stats, learned, evolutions); var mons = Mons(main, stats); Noir2Attaques.Teach(mons, records, learned, eggs);
         foreach (var t in trials ?? [])
         {
             // Talent : octet bas en 24 à 26, neuvième bit en 53 à 55 derrière une marque.
             var s = stats[t.Id]; for (int k = 0; k < 3; k++) { int talent = t.Abilities[k % t.Abilities.Count]; s[24 + k] = (byte)talent; s[53 + k] = (byte)(talent >> 8); } (s[57], s[58], s[59]) = (0x42, 0x32, 1); if (t.Moves.Count == 0) continue;
             var l = learned[t.Id] = new byte[t.Moves.Count * 4 + 4]; for (int k = 0; k < t.Moves.Count; k++) { W16(l, k * 4, t.Moves[k]); W16(l, k * 4 + 2, 1); } W32(l, t.Moves.Count * 4, 0xFFFFFFFF);
         }
-        changed[a.Id(Stats)] = PackNarc(stats); changed[a.Id(Learned)] = PackNarc(learned);
-        changed[a.Id(Evolutions)] = PackNarc(evolutions);
-        if (wild is { Count: > 0 }) changed[a.Id(Encounters)] = PlaceWild(Files(a, Encounters), a.File(a.Id(Zones)).ToArray(), SpeciesIds(texts[SpeciesNames]), wild);
 
+        var code = new Dictionary<int, byte[]>();
         for (int i = 0; i < a.Overlays; i++)
         {
-            if (KeptOverlays.Contains(i)) continue; var (from, to) = (a.Overlay(i), b.Overlay(i)); if (from.Code.AsSpan().SequenceEqual(to.Code)) continue;
-            if (from.Address != to.Address || from.Code.Length != to.Code.Length) throw new InvalidDataException($"Overlay {i} inattendu.");
-            Restore(i, from.Address, from.Code, to.Code); changed[from.File] = to.Code; overlays.Add(i);
+            var (from, to) = (a.Overlay(i), KeptOverlays.Contains(i) ? a.Overlay(i) : b.Overlay(i)); if (from.Address != to.Address || from.Code.Length != to.Code.Length) throw new InvalidDataException($"Overlay {i} inattendu.");
+            Restore(i, from.Address, from.Code, to.Code); if (m != null && i != Noir2Melange.SkippedOverlay) Noir2Melange.Code(from.Code, m.Overlay(i).Code, to.Code);
+            if (!from.Code.AsSpan().SequenceEqual(to.Code)) code[i] = to.Code;
         }
-        Restore(-1, Cartridge.MainAddress, a.Main(), main); W32(main, Cartridge.CompressedEnd, 0);
-        W32(main, Added(main, LevelCap), 0x47702000); // « rend 0 » : pas de limite
-        a.Write(output, main, changed, overlays);
+        Restore(-1, Cartridge.MainAddress, a.Main(), main); int types = Added(main, TypeTable);
+        if (m != null)
+        {
+            var (old, now) = (a.Main(), m.Main()); Noir2Melange.Code(old.AsSpan(0, a.MainEnd(old)).ToArray(), now, main, Cartridge.CompressedEnd + 4);
+            // Table des types : dix-sept colonnes dans Noir 2, dix-huit dans la copie.
+            var (one, two) = (a.Overlay(Noir2Attaques.BattleOverlay).Code, m.Overlay(Noir2Attaques.BattleOverlay).Code); for (int x = 0; x < OldTypes; x++) for (int y = 0; y < OldTypes; y++) if (OldTypeTable + x * OldTypes + y is var o && one[o] != two[o]) main[types + x * (OldTypes + 1) + y] = two[o];
+        }
+
+        IReadOnlyList<string> missing = [];
+        if (spread != null)
+        {
+            var p = new Noir2Placement(spread, mons, stats, evolutions, Files(a, Stats), (x, y) => main[types + x * (OldTypes + 1) + y]); p.PickStarters(); var from = m ?? a;
+            p.WriteStarters(Archive(Noir2Placement.Scripts, from), Archive(Noir2Placement.Story, from), Archive(Noir2Placement.StarterPictures, a), [.. Archive(Noir2Placement.Pictures, b)], code.TryGetValue(Noir2Placement.CryOverlay, out var cries) ? cries : code[Noir2Placement.CryOverlay] = a.Overlay(Noir2Placement.CryOverlay).Code);
+            p.PlaceWild(Archive(Encounters, from), Archive(Noir2Placement.Hollows, from), Archive(Noir2Placement.Areas, b), RomImage.Narc(a.File(a.Id(Zones)).ToArray())[0].ToArray());
+            p.PlaceTeams(Archive(Noir2Placement.Trainers, from), Archive(Noir2Placement.Teams, from), Gen5Text.Read(mine[TrainerNames]), Gen5Text.Read(mine[TrainerClasses]), learned, records);
+            var names = Gen5Text.Read(texts[SpeciesNames]); missing = [.. p.Missing.Select(x => names[x.Id] + (x.Form > 0 ? "/" + x.Form : ""))];
+        }
+        if (wild is { Count: > 0 }) PlaceWild(Archive(Encounters, m ?? a), a.File(a.Id(Zones)).ToArray(), SpeciesIds(texts[SpeciesNames]), wild);
+
+        foreach (var (name, files) in archives) changed[a.Id(name)] = PackNarc(files);
+        foreach (var (i, x) in code) { changed[a.Overlay(i).File] = x; overlays.Add(i); }
+        W32(main, Cartridge.CompressedEnd, 0); W32(main, Added(main, LevelCap), 0x47702000); // « rend 0 » : pas de limite
+        a.Write(output, main, changed, overlays); return missing;
     }
+    /// <summary>Table des types : 18 sur 18 dans le code ajouté, 17 sur 17 dans l'overlay de combat de Noir 2.</summary>
+    const uint TypeTable = 0x022101E6; const int OldTypeTable = 0x3DC40, OldTypes = 17;
 
     /// <summary>Numéro national, forme, fiche et numéro interne de tous les Pokémon.</summary>
     static List<(int Dex, int Form, int File, int Id)> Mons(byte[] main, IReadOnlyList<byte[]> stats)
@@ -128,7 +162,7 @@ public static class Noir2Etendu
     {
         var r = new Dictionary<string, int>(); var list = Gen5Text.Read(names); for (int i = 1; i < list.Count; i++) if (list[i].Length > 0) r.TryAdd(list[i], i); return r;
     }
-    static byte[] PlaceWild(List<byte[]> files, byte[] zones, Dictionary<string, int> species, IReadOnlyList<WildSwap> wild)
+    static void PlaceWild(List<byte[]> files, byte[] zones, Dictionary<string, int> species, IReadOnlyList<WildSwap> wild)
     {
         var headers = RomImage.Narc(zones)[0];
         foreach (var swap in wild)
@@ -141,7 +175,6 @@ public static class Noir2Etendu
                 int at = season + 8 + i * 4; if (U16(t, at) == 0) continue; W16(t, at, ids[i % ids.Length]); t[at + 2] = t[at + 3] = (byte)swap.Level;
             }
         }
-        return PackNarc(files);
     }
 
     // ---- Archives ---------------------------------------------------------------------------------
@@ -172,6 +205,9 @@ public static class Noir2Etendu
 
         public int Id(string name) => _ids.TryGetValue(name, out var id) ? id : throw new InvalidDataException($"Fichier absent de la cartouche : {name}.");
         public ReadOnlySpan<byte> File(int id) { int e = (int)U32(_d, 0x48) + id * 8; int s = (int)U32(_d, e); return _d.AsSpan(s, (int)U32(_d, e + 4) - s); }
+        public IEnumerable<KeyValuePair<string, int>> Files => _ids;
+        /// <summary>Fin du programme principal lui-même, avant ses parties chargées ailleurs en mémoire.</summary>
+        public int MainEnd(byte[] main) => (int)(U32(main, CompressedEnd - 0x14 + 8) - MainAddress);
         public int Overlays => (int)U32(_d, 0x54) / 32;
         public (uint Address, byte[] Code, int File) Overlay(int i)
         {

@@ -91,4 +91,40 @@ public class Noir2EtenduTests
         Assert.Equal(4, stats[917][32]); Assert.Equal(1089, stats[917][28] | stats[917][29] << 8); Assert.Equal(new byte[] { 85, 100, 122, 54, 58, 75, 7 }, stats[1091][..7]); Assert.Equal(learned[917], learned[1091]);
         Assert.Throws<InvalidDataException>(() => Noir2Formes.AddSizes(new Dictionary<string, int> { ["Pumpkaboo"] = 916, ["Gourgeist"] = 917 }, stats, learned, evolutions));
     }
+
+    [Fact]
+    public void Les_changements_du_mélangeur_se_reportent_sans_effacer_ceux_de_la_copie()
+    {
+        byte[] original = [1, 2, 3, 4, 5, 6], mixed = [1, 9, 3, 4, 5, 6], into = [1, 2, 3, 4, 8, 6, 7]; Noir2Melange.Bytes(original, mixed, into); Assert.Equal([1, 9, 3, 4, 8, 6, 7], into);
+        into = [1, 2, 3, 0, 0, 0]; Noir2Melange.Rows(original, mixed, into, 3); Assert.Equal([1, 9, 3, 0, 0, 0], into);
+        // Le premier morceau est encore celui de Noir 2, le deuxième a été réécrit dans la copie : il reste comme il est.
+        original = new byte[20]; mixed = [.. original]; mixed[2] = 7; mixed[15] = 7; into = [.. original]; into[15] = 3; Assert.Equal(1, Noir2Melange.Code(original, mixed, into)); Assert.Equal((7, 3), (into[2], into[15]));
+    }
+
+    /// <summary>Les 151 premiers Pokémon, force inventée, dans 135 lieux qui n'avaient que deux sortes de Pokémon.</summary>
+    static (List<byte[]> Files, List<byte[]> Areas, Noir2Placement Made) Spread(Repartition r)
+    {
+        var stats = Enumerable.Range(0, 200).Select(i => { var s = new byte[76]; s[0] = (byte)(100 + i % 10); s[6] = s[7] = (byte)(i % 17); s[18] = 127; return s; }).ToList(); var none = Enumerable.Range(0, 200).Select(_ => new byte[42]).ToList();
+        var files = Enumerable.Range(0, 135).Select(f => { var t = new byte[232]; for (int i = 0; i < 56; i++) { t[8 + i * 4] = (byte)(1 + (i + f) % 12); t[8 + i * 4 + 2] = 20; } return t; }).ToList(); var areas = Enumerable.Range(0, 700).Select(_ => new byte[345]).ToList();
+        var made = new Noir2Placement(r, [.. Enumerable.Range(1, 151).Select(i => (i, 0, i, i))], stats, none, stats, (_, _) => 4); made.PlaceWild(files, [], areas, []); return (files, areas, made);
+    }
+
+    [Fact]
+    public void La_même_graine_donne_la_même_répartition_et_chaque_espèce_a_sa_place()
+    {
+        var a = Spread(new(5) { Legends = WildLegends.Anywhere }); var b = Spread(new(5) { Legends = WildLegends.Anywhere }); var c = Spread(new(6) { Legends = WildLegends.Anywhere });
+        Assert.Equal(a.Files.SelectMany(f => f), b.Files.SelectMany(f => f)); Assert.NotEqual(a.Files.SelectMany(f => f), c.Files.SelectMany(f => f)); Assert.Empty(a.Made.Missing);
+        // Le hasard ne dépend ni de Windows ni de .NET : ces nombres ne doivent jamais changer, sinon deux PC n'auraient plus le même jeu.
+        var d = new Draw(42, 1); Assert.Equal(DrawnOnce, Enumerable.Range(0, 6).Select(_ => d.Next(1000)));
+        // Niveaux gardés, et une zone du Pokédex pour chaque Pokémon placé dans un lieu du plan.
+        Assert.All(a.Files, f => Assert.Equal(20, f[10])); int first = a.Files[4][8]; Assert.Contains(Enumerable.Range(1, 344), i => a.Areas[first - 1][i] != 0);
+    }
+    static readonly int[] DrawnOnce = [306, 921, 877, 708, 650, 730];
+
+    [Fact]
+    public void Les_légendaires_et_les_générations_écartées_ne_sont_nulle_part()
+    {
+        HashSet<int> Found(Repartition r) => [.. Spread(r).Files.SelectMany(f => Enumerable.Range(0, 56).Select(i => BitConverter.ToUInt16(f, 8 + i * 4) & 0x7FF))]; int[] legends = [144, 145, 146, 150, 151];
+        Assert.Empty(Found(new(5) { Legends = WildLegends.None }).Intersect(legends)); Assert.NotEmpty(Found(new(5) { Legends = WildLegends.Anywhere }).Intersect(legends)); Assert.Throws<InvalidDataException>(() => Spread(new(5) { Without = [1] }));
+    }
 }

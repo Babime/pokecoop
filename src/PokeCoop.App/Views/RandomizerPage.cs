@@ -40,9 +40,9 @@ public sealed class RandomizerPage : Page
     {
         var w = MainWindow.Current;
         if (RomGeneration.Detect(g.RomPath) == null && await w.Ask("Jeu non reconnu", "Le randomizer ne reconnaît pas cette ROM : c'est souvent le cas des hacks. L'essai peut échouer ou donner un jeu instable.", "Essayer quand même", "Annuler") != 0) return null;
-        if (!PlaySession.Randomizer.IsInstalled && await w.Ask("Module à télécharger", "Le mélange utilise Universal Pokémon Randomizer FVX, un logiciel libre. PokeCoop va le télécharger depuis GitHub (41 Mo, une seule fois).", "Télécharger", "Annuler") != 0) return null;
-        try { var e = await w.Busy("Randomizer", (s, p, ct) => PlaySession.Randomized(g, plan, null, s, p, ct)); w.UpdateWho(); return e; }
-        catch (RandomizerException e) { AppState.Log("[randomizer] " + e.Message + "\n" + e.Details); await w.Ask("Le mélange a échoué", e.Message + (e.Details is { Length: > 0 } d ? "\n\n" + (d.Length > 500 ? d[..500] + "…" : d) : ""), "D'accord"); return null; }
+        if (plan.SettingsJson != "" && !PlaySession.Randomizer.IsInstalled && await w.Ask("Module à télécharger", "Le mélange utilise Universal Pokémon Randomizer FVX, un logiciel libre. PokeCoop va le télécharger depuis GitHub (41 Mo, une seule fois).", "Télécharger", "Annuler") != 0) return null;
+        try { var e = await w.Busy(plan.AllMons ? "Pokémon de tous les jeux" : "Randomizer", (s, p, ct) => PlaySession.Randomized(g, plan, null, s, p, ct)); w.UpdateWho(); return e; }
+        catch (RandomizerException e) { AppState.Log("[randomizer] " + e.Message + "\n" + e.Details); await w.Ask(plan.AllMons ? "La copie n'a pas pu être faite" : "Le mélange a échoué", e.Message + (plan.AllMons ? "" : e.Details is { Length: > 0 } d ? "\n\n" + (d.Length > 500 ? d[..500] + "…" : d) : ""), "D'accord"); return null; }
     }
 }
 

@@ -96,7 +96,7 @@ public sealed class GamePage(GameEntry g) : Page
     async Task Seed()
     {
         var w = MainWindow.Current; var original = AppState.Library.FirstOrDefault(x => x.Sha1 == g.BaseSha1);
-        var i = await w.Ask("Version randomisée", $"Graine : {g.Seed}\nJeu d'origine : {original?.Title ?? "plus dans ta bibliothèque"}\n\nTes amis obtiennent exactement la même version en rejoignant ton salon : rien à leur envoyer.", "Copier la graine", "Refaire un mélange", "Fermer"); if (i == 0) AppState.Copy(g.Seed.ToString()); else if (i == 1 && original != null) w.Go(new RandomizerPage(original, null, g.RandomizerJson));
+        var i = await w.Ask("Version randomisée", $"Graine : {g.Seed}\nJeu d'origine : {original?.Title ?? "plus dans ta bibliothèque"}\n\nTes amis obtiennent exactement la même version en rejoignant ton salon : rien à leur envoyer.", "Copier la graine", "Refaire un mélange", "Fermer"); if (i == 0) AppState.Copy(g.Seed.ToString()); else if (i == 1 && original != null) w.Go(g.AllMons ? new NewWorldPage(new() { AllMons = true, Mix = g.RandomizerJson is { Length: > 0 } json ? Randomizer.RandomizerSettings.FromJson(json) : null }, original) : new RandomizerPage(original, null, g.RandomizerJson));
     }
     async Task Remove()
     {
