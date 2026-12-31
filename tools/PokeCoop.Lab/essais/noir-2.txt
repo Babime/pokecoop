@@ -14,6 +14,19 @@ joue: boot; xp 0 20; X 6 60; T@64,100 6 150; Right 6 60 2; A 6 60 2; A 6 120; po
 attend: XP Pikachu N\.20 8000 \|
 attend: XP Pikachu N\.21 9261 \|
 
+# Le dresseur 182 du Ranch voit la place où la partie est sauvegardée ; il y est déjà battu, on efface donc son drapeau (0x5F0 + 182), chez « b » une fois en combat.
+[combat à deux : gagné, la suite est juste chez les deux joueurs]
+duree: 130
+banc: duo5 {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 0_- --max 125 --script
+joue: ab install 1; ab boot; ab track; ab allow; ab force 300 300; a flag 1702 0; a auto; ab state 3 1200; b flag 1702 0; finish 182 1 0 14000; ab exp; ab info
+attend: \[b\] suivi : Trainer à deux Won contre
+attend: \[a\] 3888 P : Pikachu .* gagné 240 P ; battu : True
+attend: \[b\] 3888 P : Pikachu .* gagné 240 P ; battu : True
+attend: \[b\] n°25 n\.20 80\d[1-9] XP 47 PV
+attend: \[a\] duo=True état=Free/None libre=True .* issue=1
+attend: \[b\] duo=True état=Free/None libre=True .* issue=1
+attend: ^RÉUSSI
+
 [lancement depuis PokeCoop]
 moteurs:
 banc: ui {work}

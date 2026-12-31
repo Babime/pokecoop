@@ -66,9 +66,13 @@ internal static class EssaisLab
             foreach (var t in g.Tests.Where(t => Has(t.Name, o.GetValueOrDefault("essai")))) foreach (var c in t.Cores ?? g.Cores) jobs.Add((g, t, c, rom!, ready));
         }
         if (jobs.Count == 0) { Console.WriteLine("Aucun essai ne correspond."); return 2; }
-        Parallel.ForEach(Partitioner.Create(jobs, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = int.Parse(o.GetValueOrDefault("deux", "2")) }, j =>
+        // Un essai prend autant de places qu'il ouvre de jeux : un combat à deux en ouvre deux dans le même banc.
+        int places = int.Parse(o.GetValueOrDefault("deux", "2")), free = places; var door = new object();
+        Parallel.ForEach(Partitioner.Create(jobs, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = places }, j =>
         {
-            var why = j.Ready.Value; results.Add(why != null ? new(j.G, j.T, j.Core, why.StartsWith("la ") ? "RATÉ" : "NON FAIT", why, 0) : Play(j.G, j.T, j.Core, j.Rom, $"{Interlocked.Increment(ref n):00}"));
+            int need = Math.Min(places, j.T.Plays.Count * ((j.T.Bench ?? j.G.Bench).StartsWith("duo") ? 2 : 1)); lock (door) { while (free < need) Monitor.Wait(door); free -= need; }
+            try { var why = j.Ready.Value; results.Add(why != null ? new(j.G, j.T, j.Core, why.StartsWith("la ") ? "RATÉ" : "NON FAIT", why, 0) : Play(j.G, j.T, j.Core, j.Rom, $"{Interlocked.Increment(ref n):00}")); }
+            finally { lock (door) { free += need; Monitor.PulseAll(door); } }
         });
 
         foreach (var g in games)

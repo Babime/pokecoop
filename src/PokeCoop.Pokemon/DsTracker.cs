@@ -228,7 +228,7 @@ sealed class DsTracker : IGameTracker
     /// <summary>Combat à deux : un combat de dresseur comme un autre. L'équipe suivie reste celle du joueur, et les Pokémon de l'ami ne sont jamais des adversaires.</summary>
     bool ReadDuo()
     {
-        if (_l.World != "unys-2" || !Duo.DuoRam.Fighting(_m, out var foes, out var more))
+        if (_l.Gen != 5 || !Duo.DuoRam.Fighting(_m, out var foes, out var more))
         {
             if (!_duo)
             {

@@ -1,4 +1,4 @@
-// Combat à deux de PokeCoop pour Pokémon Version Noire 2 (DS, Thumb).
+// Combat à deux de PokeCoop pour Pokémon Version Noire 2 et Version Noire (DS, Thumb). NOIR : défini pour Version Noire (compiler.ps1).
 //
 // Posé en mémoire par PokeCoop pendant que le jeu tourne (la cartouche n'est jamais modifiée). Il ne fait rien tant que
 // PokeCoop ne lève pas « allow ». Principe : le jeu sait déjà faire un combat à deux joueurs en liaison contre deux
@@ -19,8 +19,13 @@ typedef struct
 {
     u32 type, style; u8 place[16]; u16 music, winMusic; void *net;                    // 0
     u8 mode, seat, multi, replay; Party *party[4]; void *who[4]; u32 x44; Trainer *trainer[4];   // 0x20
-    u8 a[0x9C - 0x58]; u32 flags; u16 mask, x; u32 money, result;                      // 0x9C
-    u8 b[0xE1 - 0xAC], grew[6]; u8 c[0x140 - 0xE7];
+#ifdef NOIR                                                                           // même fiche, avec moins de pointeurs vers la partie et des drapeaux plus courts
+    u8 a[0x80 - 0x58], badges, y; u16 flags, mask, x; u32 money, result, z;            // 0x80
+    u8 b[0xC0 - 0x94], tail[2], grew[6], c[0xF0 - 0xC8];
+#else
+    u8 a[0x98 - 0x58], badges, y[3]; u32 flags; u16 mask, x; u32 money, result, z;     // 0x98
+    u8 b[0xDC - 0xB0], tail[5], grew[6], c[0x140 - 0xE7];
+#endif
 } Setup;
 typedef struct { void *gsys, *data; Setup *setup; u32 parked; void *duo; u32 scripted, quiet; u32 rest[4]; } Call;
 typedef struct Event Event; typedef u32 (*EventFn)(Event *, u32 *, void *);
@@ -45,7 +50,11 @@ extern u8 Feed[], QueueProc[], NetMe[], NetCount[], NetSendAll[], NetSend[], Net
 enum { P_EGG = 0x4C, P_LEVEL = 0x9E, P_HP = 0xA0 };
 enum { TRAINER = 1, SINGLE = 0, DOUBLE = 1 };
 enum { WON = 1, CUT = 6 };
+#ifdef NOIR
+enum { BATTLE_OVL = 0x5D, HEAP = 4 };
+#else
 enum { BATTLE_OVL = 0xA7, HEAP = 4 };
+#endif
 
 // ---- Boîte aux lettres (partagée avec PokeCoop : voir DuoRam.cs) -----------------------------------------
 
@@ -79,12 +88,24 @@ typedef struct
     u8 tmp[4096];
 } Duo;
 #define D (*(Duo *)0x023D2000)
-_Static_assert(sizeof(Party) == 0x534 && sizeof(Setup) == 0x140 && __builtin_offsetof(Setup, trainer) == 0x48 && __builtin_offsetof(Setup, result) == 0xA8 && __builtin_offsetof(Setup, grew) == 0xE1, "structures du jeu");
+#define AT(field, n) (__builtin_offsetof(Setup, field) == (n))
+#ifdef NOIR
+_Static_assert(sizeof(Setup) == 0xF0 && AT(badges, 0x80) && AT(mask, 0x84) && AT(money, 0x88) && AT(result, 0x8C) && AT(tail, 0xC0) && AT(grew, 0xC2), "fiche du combat");
+#else
+_Static_assert(sizeof(Setup) == 0x140 && AT(badges, 0x98) && AT(mask, 0xA0) && AT(money, 0xA4) && AT(result, 0xA8) && AT(tail, 0xDC) && AT(grew, 0xE1), "fiche du combat");
+#endif
+_Static_assert(sizeof(Party) == 0x534 && AT(trainer, 0x48), "structures du jeu");
 _Static_assert(sizeof(Head) == 8 && sizeof(Ask) == 12 && __builtin_offsetof(Duo, setup) == 88 && __builtin_offsetof(Duo, tx) == 100 && sizeof(Duo) <= 0x6000, "à reporter dans DuoRam.cs");
 
 // ---- Accroches --------------------------------------------------------------------------------------------
 
 // Lue par PokeCoop. Genre 1 : remplacement en 8 octets (r3 libre) ; 2 : en 12 octets ; 0 : 12 octets, avec retour possible.
+// Fonction du jeu compilée en ARM : 3, remplacement en 8 octets ; 4, avec retour possible. La liaison sans fil de Version Noire l'est toute.
+#ifdef NOIR
+enum { SHORT = 3, LONG = 3, BACK = 4 };
+#else
+enum { SHORT = 1, LONG = 2, BACK = 0 };
+#endif
 typedef struct { u32 kind; const void *at; const void *to; void *back; } Hook;
 #define SLOT(n) __attribute__((section(".slots"), aligned(4), used)) static const u32 slot_##n[8] = { 0 }
 #define ORIG(n, t) ((t)((u32)slot_##n | 1))
@@ -178,8 +199,14 @@ static void Split(Party *a, Party *b)
 typedef struct { u32 ovl; void *proc; Setup *solo, *duo; } Wait;
 
 /// Champions d’arène, Conseil 4 et Maître.
-enum { CHAMPION = 193 };
-static u32 Leader(u32 class) { return class - 112 < 8 || class - 78 < 4 || class == CHAMPION; }
+#ifdef NOIR
+// Goyah, et aussi N et Ghetis au Palais : leur défaite est la fin de l'histoire. Le partenaire aide, rien n'est noté chez lui.
+static u32 Final(u32 class) { return class == 89 || class == 101 || class == 82; }
+static u32 Leader(u32 class) { return class - 10 < 3 || class - 19 < 5 || class - 54 < 3 || class - 78 < 4 || Final(class); }
+#else
+static u32 Final(u32 class) { return class == 193; }
+static u32 Leader(u32 class) { return class - 112 < 8 || class - 78 < 4 || Final(class); }
+#endif
 
 /// Script du personnage à l'origine de cet évènement, ou 0.
 static u32 ScriptOf(Event *e) { for (; e; e = e->parent) if (((u32)e->run | 1) == ((u32)ScriptRun | 1)) return *(u16 *)(*(u8 **)e->data + 4); return 0; }
@@ -209,7 +236,7 @@ static void Merge(void *data, Setup *duo, Setup *solo)
 {
     u32 i, j; Party *all = solo->party[0], *few = duo->party[0];
     PartyCopy(GetParty(data), all);
-    Copy((u8 *)solo + 0xA4, (u8 *)duo + 0xA4, 0xB0 - 0xA4); Copy((u8 *)solo + 0xDC, (u8 *)duo + 0xDC, 0x140 - 0xDC); Zero(solo->grew, 6);
+    Copy(&solo->money, &duo->money, sizeof(u32) * 3); Copy(solo->tail, duo->tail, sizeof(Setup) - __builtin_offsetof(Setup, tail)); Zero(solo->grew, 6);
     for (i = 0; i < few->count; i++) for (j = 0; j < D.count; j++)
         if (*(u32 *)PartyGet(few, i) == *(u32 *)PartyGet(all, D.slots[j])) { Copy(PartyGet(all, D.slots[j]), PartyGet(few, i), sizeof(Mon)); solo->grew[D.slots[j]] = duo->grew[i]; break; }
 }
@@ -218,7 +245,7 @@ static void Merge(void *data, Setup *duo, Setup *solo)
 static s32 Fee(void *data, Setup *s)
 {
     static const u8 rate[9] = { 2, 4, 6, 9, 12, 16, 20, 25, 30 };
-    u32 i, top = 1, cash = GetCash(GetCard(data)), badges = ((u8 *)s)[0x98];
+    u32 i, top = 1, cash = GetCash(GetCard(data)), badges = s->badges;
     for (i = 0; i < s->party[0]->count; i++) { u32 n = MonParam(PartyGet(s->party[0], i), P_LEVEL, NULL); if (n > top) top = n; }
     top *= 4 * rate[badges > 8 ? 8 : badges]; return top < cash ? top : cash;
 }
@@ -277,7 +304,7 @@ void Duo_QueueProc(Event *e, u32 ovl, void *proc, Setup *s)
     else if (D.state == FREE && !Gone() && (D.allow & PARTNER_NEAR) && Eligible(s))
     {
         Zero(&D.ask, sizeof D.ask); D.ask.a = s->trainer[1]->id; D.ask.b = s->multi == 4 && s->trainer[3] ? s->trainer[3]->id : 0; D.ask.style = s->style;
-        D.ask.leader = Leader(s->trainer[1]->class) ? s->trainer[1]->class == CHAMPION ? 2 : 1 : 0; D.ask.zone = *PlayerState(e->gsys); D.ask.script = ScriptOf(e);
+        D.ask.leader = Leader(s->trainer[1]->class) ? Final(s->trainer[1]->class) ? 2 : 1 : 0; D.ask.zone = *PlayerState(e->gsys); D.ask.script = ScriptOf(e);
         Zero(D.syncMine, 32); D.battle = D.battle + 1 ? D.battle + 1 : 1; D.answer = 0; D.rx.tail = D.rx.head;
         if (!Send(M_ASK, 0, &D.ask, sizeof D.ask)) goto solo;
         D.state = ASKING; D.role = LEAD; D.timer = D.wait; first = 0;
@@ -370,14 +397,14 @@ __attribute__((section(".table"), used)) static const struct { u32 magic, versio
     MAGIC, 1, 10, 0,
     {
         { 0, QueueProc, Duo_QueueProc, (void *)slot_queue },
-        { 0, NetSendAll, Duo_NetSendAll, (void *)slot_sendall },
-        { 0, NetSend, Duo_NetSend, (void *)slot_send },
-        { 2, NetSyncSend, Duo_NetSyncSend, NULL },
+        { BACK, NetSendAll, Duo_NetSendAll, (void *)slot_sendall },
+        { BACK, NetSend, Duo_NetSend, (void *)slot_send },
+        { LONG, NetSyncSend, Duo_NetSyncSend, NULL },
         { 1, Feed, Duo_Feed, NULL },
-        { 1, NetMe, Duo_NetMe, NULL },
-        { 1, NetCount, Duo_NetCount, NULL },
-        { 1, NetSyncDone, Duo_NetSyncDone, NULL },
+        { SHORT, NetMe, Duo_NetMe, NULL },
+        { SHORT, NetCount, Duo_NetCount, NULL },
+        { SHORT, NetSyncDone, Duo_NetSyncDone, NULL },
         { 1, NetError, Duo_NetError, NULL },
-        { 1, NetIcon, Duo_NetIcon, NULL },
+        { SHORT, NetIcon, Duo_NetIcon, NULL },
     }
 };

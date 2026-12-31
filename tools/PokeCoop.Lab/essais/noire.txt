@@ -128,6 +128,49 @@ joue: boot; xp 0 20; X 6 60; T@64,60 6 150; Right 6 60; A 6 60 2; A 6 120; point
 attend: XP Pikachu N\.20 8000 \|
 attend: XP Pikachu N\.21 9261 \|
 
+# Combat de dresseur à deux : deux jeux côte à côte, « a » mène, « b » le rejoint depuis la Route 1. « go » pose « a » à côté du dresseur (Forêt d'Empoigne, dresseur 144), qui l'aborde lui-même s'il le voit.
+# L'équipe est rendue plus forte ou plus faible pour choisir l'issue ; « finish » joue au hasard à l'écran tactile et refuse une équipe changée.
+[combat à deux : gagné, la suite est juste chez les deux joueurs]
+duree: 130
+banc: duo5 {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --max 125 --script
+joue: ab install 1; ab boot; ab track; ab allow; ab force 300 300; a go 01000000010000009A00FFFF030000000000000000805D020000000000807402; a auto; ab state 3 1200; finish 144 1 0 14000; ab exp; ab info
+attend: \[a\] suivi : Trainer à deux None contre Venipatte\+Ponchiot
+attend: \[b\] suivi : Trainer à deux None contre Venipatte\+Ponchiot
+attend: \[b\] suivi : Trainer à deux Won contre
+attend: \[a\] 3224 P : Pikachu .* gagné 224 P ; battu : True
+attend: \[b\] 3224 P : Pikachu .* gagné 224 P ; battu : True
+attend: \[a\] n°25 n\.20 8[01]\d[1-9] XP 47 PV
+attend: \[b\] n°25 n\.20 8[01]\d[1-9] XP 47 PV
+attend: \[a\] duo=True état=Free/None libre=True .* issue=1
+attend: \[b\] duo=True état=Free/None libre=True .* issue=1
+attend: ^RÉUSSI
+
+# Pêcheur de la Route 14 (dresseur 431, niveau 62) ; un seul Pokémon valide chacun, à 1 PV. Le Centre soigne : 47 PV ensuite. Deux badges et un niveau 20 : le jeu prend 480 P.
+[combat à deux : perdu, les deux joueurs reviennent au Centre soignés]
+duree: 130
+banc: duo5 {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --max 125 --script
+joue: ab install 1; ab boot; ab track; ab allow; ab force 0 1; ab force 1 1 1; a go 01000000010000007601FFFF03000000000000000080ED020000000000805401; a A 6 40 2; a auto; ab state 3 1200; finish 431 1 0 14000; ab exp; ab info
+attend: \[a\] suivi : Trainer à deux Lost contre Barloche
+attend: \[b\] suivi : Trainer à deux Lost contre Barloche
+attend: \[a\] 2520 P : Pikachu n\.20 47/47, .* gagné -480 P ; battu : False
+attend: \[b\] 2520 P : Pikachu n\.20 47/47, .* gagné -480 P ; battu : False
+attend: \[b\] n°25 n\.20 8000 XP 47 PV
+attend: \[b\] duo=True état=Free/None libre=True .* issue=0
+attend: ^RÉUSSI
+
+[combat à deux : la liaison coupe, le meneur recommence seul et l'autre retrouve sa carte]
+duree: 130
+banc: duo5 {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --max 125 --script
+joue: ab install 1; ab boot; ab track; ab allow; ab force 300 300; a go 01000000010000009A00FFFF030000000000000000805D020000000000807402; a auto; ab state 3 1200; cutat 900; finish 144 1 0 14000; ab exp; ab info
+attend: \[a\] Free issue=6
+attend: \[b\] suivi : - ; carte=True
+attend: \[a\] suivi : Trainer None contre Venipatte\+Ponchiot
+attend: \[a\] suivi : Trainer Won contre
+attend: \[a\] 3224 P : .* gagné 224 P ; battu : True
+attend: \[b\] 3000 P : Pikachu n\.20 300/300, Rattata n\.24 300/300, Roucool n\.15 300/300 ; gagné 0 P ; battu : False
+attend: \[b\] n°25 n\.20 8000 XP 300 PV
+attend: ^RÉUSSI
+
 [lancement depuis PokeCoop]
 moteurs:
 banc: ui {work}

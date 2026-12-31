@@ -51,7 +51,7 @@ Un jeu a son fichier dans `src/PokeCoop.Pokemon/Jeux`, une classe `GameSupport` 
 | 5 | Rassemblement et Unstuck | `Travel` | `voyage` | `KantoTravel.cs`, `tools/kanto-gba/travel.c` | `VoyageGen5.cs`, `tools/voyage-nds` |
 | 6 | MultiXP et limite de niveau | `Prepare`, `Experience`, `LevelCaps` | `xp limite` | `KantoExperience.cs`, `tools/kanto-gba/experience.c` | `Gen5Experience.cs`, `tools/experience-nds` |
 
-Émeraude et Noir 2 sont antérieurs à ce registre et restent branchés directement. Un jeu de la même famille (Noir avec Noir 2) reprend leur code en le paramétrant par édition, sans le recopier. Un hack au moteur changé suit plutôt `RadicalRed*.cs`. Le combat de dresseur à deux est un chantier à part.
+Émeraude et Noir 2 sont antérieurs à ce registre et restent branchés directement. Un jeu de la même famille (Noir avec Noir 2) reprend leur code en le paramétrant par édition, sans le recopier. Un hack au moteur changé suit plutôt `RadicalRed*.cs`. Le combat de dresseur à deux est un chantier à part ; en génération 5, `tools/duo-nds` sert à plusieurs jeux : un `.ld` d'adresses par jeu, une ligne dans `DuoRam.Editions`, et le banc `duo5` joue les deux parties côte à côte.
 
 ## Trouver les adresses
 
@@ -95,6 +95,10 @@ Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le P
 - **Le dernier Centre Pokémon change dès qu'on entre dans un Centre** : Unstuck ne ramène pas forcément là où l'on croit.
 - **Une partie fabriquée ailleurs dans Noir 2 ne se croit plus sur la carte** (vu sur la Route 20 et au Ranch, cause non cherchée). `--partie "0 -"` change l'équipe et laisse le joueur où il est.
 - **La limite de niveau se vérifie avec un gros gain.** Contre un sauvage faible, personne n'approche de la limite, et un réserviste déjà au-dessus ne reçoit rien de toute façon : l'essai commun passe même si le gain n'est pas coupé. Voir « un gros gain s'arrête au point près » dans `noire.txt`.
+
+- **Une fonction introuvable par ses octets est peut-être compilée en ARM.** Dans Noir, toute la liaison sans fil l'est, alors que Noir 2 l'a en Thumb. Pars des appels du combat (`BLX` au lieu de `BL`), puis pose l'accroche ARM (genres 3 et 4 de `duo.c`).
+- **Aborder un dresseur précis sans marcher jusqu'à lui :** l'ordre `go` de `duo5` pose le joueur à côté. Le script d'un dresseur de la carte porte le numéro 3000 + dresseur. Choisis-le faible pour gagner, fort pour perdre : contre un faible, une défaite n'en finit pas.
+- **Une casse exprès qui ne compile pas laisse l'essai au vert.** Vérifie que le programme a vraiment changé avant de lancer l'essai.
 
 ## Terminer une mécanique
 

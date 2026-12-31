@@ -119,12 +119,12 @@ Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0), **Poké
 
 En Monde partagé, l'icône aux épées sur la ligne d'un joueur propose de faire équipe ; il répond par oui ou non. Tant que le duo tient, un combat de dresseur lancé par l'un se joue à deux, chacun dans son jeu avec ses trois premiers Pokémon valides. La victoire compte dans les deux parties.
 
-- **Jeux pris en charge** : Pokémon Émeraude en français et Pokémon Noir 2 en anglais, randomisés ou non. Ailleurs, l'icône n'apparaît pas.
+- **Jeux pris en charge** : Pokémon Émeraude et Pokémon Noir en français, Pokémon Noir 2 en anglais, randomisés ou non. Les deux joueurs ont le même jeu. Ailleurs, l'icône n'apparaît pas.
 - **Menu → Partenaire** : distance (écran, zone, partout), dresseurs, champions, rejoindre (auto ou demander). Les réglages sont communs aux deux.
 - **Restent en solo** : partenaire trop loin ou occupé, adversaire avec un seul Pokémon, combat avec un allié du jeu, installations de combat, Pokémon sauvages.
 - **Champions** : l'histoire avance chez le partenaire s'il est dans la même arène et ne l'a pas déjà battu. Pour le Maître de la Ligue, le partenaire aide seulement.
-- Pendant le combat : pas de fuite, vitesse ×1, états rapides bloqués. Le sac marche ; sur Émeraude, chacun soigne ses propres Pokémon. Si la liaison coupe, le meneur finit avec l'ordinateur (Émeraude) ou recommence seul (Noir 2), et l'autre retrouve sa carte, équipe intacte.
-- La ROM n'est jamais modifiée : PokeCoop ajoute son programme à une copie temporaire (Émeraude) ou en mémoire (Noir 2). Une copie de secours de la sauvegarde est faite avant le premier combat à deux de la séance.
+- Pendant le combat : pas de fuite, vitesse ×1, états rapides bloqués. Le sac marche ; sur Émeraude, chacun soigne ses propres Pokémon. Si la liaison coupe, le meneur finit avec l'ordinateur (Émeraude) ou recommence seul (Noir et Noir 2), et l'autre retrouve sa carte, équipe intacte.
+- La ROM n'est jamais modifiée : PokeCoop ajoute son programme à une copie temporaire (Émeraude) ou en mémoire (Noir et Noir 2). Une copie de secours de la sauvegarde est faite avant le premier combat à deux de la séance.
 
 ## MultiXP et limite de niveau
 
@@ -185,7 +185,7 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 - Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune, le MultiXP choisi par l'hôte et les déplacements du Rassemblement, et compte autrement les pertes et les ratés.
 - Unstuck ne peut pas interrompre une scène bloquée : si le jeu ne rend plus la main, recharge un état ou ta dernière sauvegarde.
 - Émeraude en anglais : seulement MultiXP et limite de niveau, et sur la version d'origine. Les programmes anglais du reste sont écrits mais n'ont pas été essayés sur une vraie cartouche : ils ne sont pas proposés (`EmeraldRom.Offered`).
-- Combats à deux : Pokémon Émeraude en français et Pokémon Noir 2 en anglais seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
+- Combats à deux : Pokémon Émeraude et Pokémon Noir en français, Pokémon Noir 2 en anglais seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
 - Les hacks qui déplacent beaucoup de données peuvent n'être reconnus qu'en partie. Le jeu et la partie partagée marchent quand même.
 - Le randomizer (Universal Pokémon Randomizer FVX) lit surtout les ROM d'origine ; beaucoup de hacks, dont Radical Red, sont refusés.
 - Radical Red : les échanges par câble marchent. Un combat entre joueurs se joue jusqu'au dernier K.O., mais se bloque ensuite : il faut redémarrer le jeu (la sauvegarde d'avant le combat reste bonne). Son « Minimal Grinding Mode » cache les hôtesses du club, donc empêche échanges et combats.
@@ -199,7 +199,7 @@ Pour donner les fonctions de PokeCoop à un nouveau jeu : [docs/ajouter-un-jeu.m
 
 .NET 8 SDK. `dotnet test` lance les tests ; `tools\publier.ps1` fabrique `dist\PokeCoop`. GitHub relance les tests à chaque pull request et à chaque changement de `master` (`.github/workflows/tests.yml`).
 
-`tools\essayer-jeux.ps1` essaie PokeCoop dans les vrais jeux, sur ton PC : il lance chaque jeu, rejoue des parties de test et vérifie seul le suivi, les déplacements, la Repousse, le MultiXP, la limite de niveau et un salon à deux. Il répond « OK » ou montre ce qui a raté. Il lui faut tes ROM (dossier `ROMs` du Bureau, `-Roms` ou `POKECOOP_TEST_ROMS`), les moteurs dans `moteurs` et, pour Noir 2, Platine et Radical Red, une sauvegarde dans `sauvegardes-essais`. Ce dossier reste sur ton PC. `-Jeu "Noir 2"` n'essaie qu'un jeu. Les essais sont décrits dans `tools/PokeCoop.Lab/essais`, un fichier par jeu.
+`tools\essayer-jeux.ps1` essaie PokeCoop dans les vrais jeux, sur ton PC : il lance chaque jeu, rejoue des parties de test et vérifie seul le suivi, les déplacements, la Repousse, le MultiXP, la limite de niveau, un salon à deux et, sur Noir et Noir 2, les combats de dresseur à deux. Il répond « OK » ou montre ce qui a raté. Il lui faut tes ROM (dossier `ROMs` du Bureau, `-Roms` ou `POKECOOP_TEST_ROMS`), les moteurs dans `moteurs` et, pour Noir 2, Platine et Radical Red, une sauvegarde dans `sauvegardes-essais`. Ce dossier reste sur ton PC. `-Jeu "Noir 2"` n'essaie qu'un jeu. Les essais sont décrits dans `tools/PokeCoop.Lab/essais`, un fichier par jeu.
 
 Pour sortir une version : change `<Version>` dans `Directory.Build.props`, écris les nouveautés dans `docs/versions/<version>.md`, puis lance `tools\livrer.ps1`. Il teste et fabrique l'installeur dans `dist\Livraison`. Avec `-Publier`, depuis `master`, il le met en ligne : tous les joueurs reçoivent la proposition. La variable `POKECOOP_MAJ` fait chercher les mises à jour dans un dossier ou à une adresse d'essai.
 
