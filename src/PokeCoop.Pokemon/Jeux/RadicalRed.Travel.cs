@@ -9,7 +9,7 @@ public sealed partial class RadicalRed
 {
     const int Groups = 0x3526A8;
     // Groupes de Rouge Feu reconnus dans cette révision. Les autres cartes du hack restent fermées.
-    static readonly byte[] MapCounts = [5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1];
+    static readonly byte[] MapCounts = [5, 128, 65, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1, 1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1];
 
     static uint Header(RomImage image, byte group, byte map) => group < MapCounts.Length && map < MapCounts[group]
         ? image.Gba32(image.U32(Groups + group * 4) + map * 4u) : 0;
@@ -19,6 +19,8 @@ public sealed partial class RadicalRed
     internal static bool Closed(byte group, byte map) => (group, map) switch
     {
         (0, _) or (1, >= 4 and <= 29 or 46 or 58 or >= 63 and <= 71 or >= 75 and <= 80) => true, // câble, bateau, ascenseurs, parc, Ligue
+        // Étages ajoutés par le hack : seuls ceux qui ont des Pokémon sauvages sont connus.
+        (1, 124) or (2, 60 or 61 or 64) => true,
         (2, <= 11) or (3, >= 50 and <= 53) or (10, 6) or (11, 0) => true, // Tour, cartes inutilisées, ascenseur, entrée du parc
         (18, 1) or (27 or 29, 0) or (31, 5) => true,
         (5, 5) or (6, 6) or (7, 4) or (8, 1) or (9, 2) or (10, 13) or (11 or 12, 6) or (13, 1)

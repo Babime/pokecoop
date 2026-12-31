@@ -25,12 +25,13 @@ public static class RadicalRedLab
         var options = new Dictionary<string, string>();
         for (int i = 3; i < args.Length; i += 2) options.Add(args[i], args[i + 1]);
         var work = Path.GetFullPath(options["--work"]);
-        Directory.CreateDirectory(Path.Combine(work, "saves"));
+        // Un dossier par essai : deux moteurs peuvent tourner en même temps.
+        var saves = Directory.CreateDirectory(Path.Combine(work, "saves", args[1] + options.GetValueOrDefault("--id"))).FullName;
         var info = CoreCatalog.Get(args[1]);
         var rom = RomFile.Identify(Path.GetFullPath(args[2]));
         var game = GameSupports.For(rom) as RadicalRed ?? throw new InvalidDataException();
         using var c = new LibretroCore(info, Path.Combine(Environment.GetEnvironmentVariable("POKECOOP_CORES")!, info.FileName),
-            Path.Combine(work, "system"), Path.Combine(work, "saves"), null);
+            Path.Combine(work, "system"), saves, null);
         c.Load(rom.Path, rom.System, r => game.Prepare(r, true));
         var sav = File.ReadAllBytes(options["--sav"]);
         if (options.ContainsKey("--route"))
@@ -112,6 +113,10 @@ public static class RadicalRedLab
                 case "home": Console.WriteLine(travel.Go(c, null)); break;
                 case "back": Console.WriteLine(spot != null && travel.Go(c, spot)); break;
                 case "clear": Console.WriteLine(travel.Phase(c)); travel.Clear(c); break;
+                case "wild":
+                    foreach (var g in game.Wild(rom.Path, line[5..], "", false)?.Groups ?? [])
+                        Console.WriteLine($"{g.Method} : {string.Join(" ; ", g.Mons.Select(m => $"{m.Species} {m.MinLevel}-{m.MaxLevel} {(m.UpTo ? "<=" : "")}{m.Rate}% {m.Seasons}"))}");
+                    break;
                 case "xp": share = N(1); cap = N(2); break;
                 case "repel": repel = N(1) != 0; break;
                 case "wait": Keys(PadButtons.None, N(1)); break;
