@@ -93,7 +93,7 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 - **Vies** : chaque Pokémon perdu en coûte une, par joueur ou pour toute l'équipe. En Soul Link, une perte ne compte qu'une fois, chez celui dont le Pokémon est tombé ; ses Pokémon liés tombent aussi, sans coûter de vie aux autres. À zéro, le joueur est éliminé ; le défi finit quand tout le monde l'est. Sans vies, un joueur est éliminé quand tous ses Pokémon sont tombés, et un Pokémon reçu d'un ami le ramène.
 - **Tableau des liens** : une ligne par zone, avec l'icône et le vrai nom de chaque Pokémon. L'hôte est à gauche, puis chacun dans l'ordre de sa première arrivée ; cet ordre ne change plus. Clique sur un nom pour ouvrir sa page Poképédia, sur une icône pour corriger la ligne. Un lien brisé nomme le joueur par qui c'est arrivé. **Cacher les liens non actifs** retire les liens tombés, ratés ou bloqués.
 - **Rencontre ratée** : seul le joueur qui rate est noté « Raté ». Les autres peuvent encore faire leur rencontre dans cette zone, mais le Pokémon obtenu ne peut pas être joué.
-- **Voir les Pokémon** : une fois ta rencontre faite ou ratée, ce lien à côté de la zone montre tous ses Pokémon sauvages. Sur Noir, Blanc, Noir 2, Blanc 2 et Émeraude française, la liste est lue dans ta ROM, mélangée ou non, avec niveaux et chances. Sur les autres jeux, elle vient du journal du mélange ou de la version d'origine, sans les chances.
+- **Voir les Pokémon** : une fois ta rencontre faite ou ratée, ce lien à côté de la zone montre tous ses Pokémon sauvages. Sur Noir, Blanc, Noir 2, Blanc 2, Émeraude, Rouge Feu et Vert Feuille en français, et Radical Red, la liste est lue dans ta ROM, mélangée ou non, avec niveaux et chances. Sur les autres jeux, elle vient du journal du mélange ou de la version d'origine, sans les chances.
 - **Limite de niveau** : le niveau de l'as du prochain champion, ou ta propre liste. En salon, elle suit le joueur qui a le moins de badges.
 
 ## Décider ensemble
@@ -105,7 +105,7 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 
 ### Rassemblement et Unstuck
 
-Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0) et **Pokémon Émeraude en français** (BPEF v0), randomisés ou non, seul ou en monde partagé. Ailleurs, le Rassemblement reste un simple vote et le menu explique pourquoi Unstuck est indisponible.
+Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0), **Pokémon Émeraude, Rouge Feu et Vert Feuille en français** (BPEF, BPRF et BPGF v0), randomisés ou non, et **Pokémon Radical Red** (la version connue de PokeCoop), seul ou en monde partagé. Ailleurs, le Rassemblement reste un simple vote et le menu explique pourquoi Unstuck est indisponible.
 
 - **Départ** : ta position est prise au moment du départ, quand tu ne bouges plus. Chacun part dès qu'il est libre : un combat, un dialogue ou un menu en cours se termine d'abord. Après cinq minutes d'attente, le départ est abandonné et PokeCoop le dit.
 - **Accord** : seuls les joueurs qui ont répondu « prêt » sont déplacés.
@@ -130,7 +130,7 @@ En Monde partagé, l'icône aux épées sur la ligne d'un joueur propose de fair
 
 Dans le menu de jeu (**Échap**), **MultiXP** propose **Off** ou une part de 50 à 100 %. Le réglage est personnel et enregistré pour ce jeu. En monde partagé, l'hôte peut aussi le fixer pour tout le salon, à la création (**À plusieurs → MultiXP**) ou en cours de partie. Les Pokémon ayant participé au K.O. gardent leur gain normal. Les équipiers valides en réserve reçoivent la part choisie, avec un seul gain par adversaire K.O.
 
-Sur **Pokémon Émeraude (français, BPEF v0)** et **Pokémon Noir 2 (USA/Europe, IREO v0)**, randomisé ou non, et sur **Pokémon Émeraude d'origine en anglais (BPEE v0)**, la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
+Sur **Pokémon Émeraude, Rouge Feu et Vert Feuille en français (BPEF, BPRF et BPGF v0)** et **Pokémon Noir 2 (USA/Europe, IREO v0)**, randomisés ou non, sur **Pokémon Émeraude d'origine en anglais (BPEE v0)** et sur **Pokémon Radical Red** (la version connue de PokeCoop), la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
 
 ## Banque et échanges
 
@@ -164,7 +164,7 @@ Clique sur une commande, puis appuie sur la touche ou le bouton voulu.
 
 **Auto-clic** : au même endroit, choisis une touche ou un bouton pour **A en rafale** ou **B en rafale**. Tant que tu le tiens, PokeCoop appuie environ sept fois par seconde (plus vite en accéléré). En jeu, cette touche ne sert plus qu'à cela. L2 et R2 perdent leur raccourci si tu leur donnes un rôle.
 
-**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Dans Noir 2 en anglais et dans Émeraude en français, il est écrit dans le menu des attaques du jeu ; ailleurs, dans un panneau à côté. Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
+**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Dans Noir 2 en anglais, dans Émeraude, Rouge Feu et Vert Feuille en français et dans Radical Red, il est écrit dans le menu des attaques du jeu ; ailleurs, dans un panneau à côté. Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
 
 **Fiche de l'adversaire** : types, faiblesses et résistances, stats de base, évolutions. Chaque information s'active à part dans **Réglages → Jeu**. PokeCoop ne montre que ce qui est public pour l'espèce, jamais l'objet, le talent, les attaques ou les stats exactes de ce Pokémon. Une information changée par le mélange est cachée.
 
@@ -191,7 +191,7 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 - Radical Red : les échanges par câble marchent. Un combat entre joueurs se joue jusqu'au dernier K.O., mais se bloque ensuite : il faut redémarrer le jeu (la sauvegarde d'avant le combat reste bonne). Son « Minimal Grinding Mode » cache les hôtesses du club, donc empêche échanges et combats.
 - Câble GBA : une coupure réseau de 3 secondes fait échouer l'échange en cours. Avec un ping de 250 ms, l'échange passe mais les joueurs peuvent rester bloqués dans la salle.
 - Sans fil DS (combats et salle Union) : expérimental. Il faut choisir le moteur melonDS DS dans la fiche du jeu. Les deux consoles se trouvent, mais la liaison est très lente (5 à 15 images/s mesurées sur un même PC) et ne convient pas à distance.
-- Hors de Noir 2 en anglais, d'Émeraude en français et d'Émeraude d'origine en anglais, les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
+- Hors de Noir 2 en anglais, d'Émeraude, Rouge Feu et Vert Feuille en français, de Radical Red et d'Émeraude d'origine en anglais, les personnages des amis sont dessinés par-dessus le jeu, donc aussi par-dessus les bulles de texte.
 
 ## Pour les développeurs
 

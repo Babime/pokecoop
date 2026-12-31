@@ -35,9 +35,11 @@ public static partial class GameNames
     /// <summary>Une cartouche GBA de Pokémon fait 16 Mo. Plus grande, c'est un jeu modifié.</summary>
     static bool Enlarged(GameSystem s, string code, long size) => s == GameSystem.GameBoyAdvance && size > 0x1000000 && code.Length == 4 && ByCode.ContainsKey(code[..3]);
 
+    /// <summary>Hacks qui ont leur nom et leur affiche. Beaucoup de hacks ont la même taille et le même code : seul le nom du fichier les distingue.</summary>
+    static readonly string[] Hacks = ["Pokémon Radical Red", "Pokémon Emerald Imperium"];
     /// <summary>Un hack que PokeCoop connaît, reconnu au nom de son fichier : une autre version garde son nom et son affiche, sans les fonctions réglées pour la version connue.</summary>
     static string? KnownHack(GameSystem s, string code, long size, string file) => !Enlarged(s, code, size) ? null
-        : GameSupports.All.Select(x => x.Name).FirstOrDefault(n => !ByCode.ContainsValue(n) && Fold(Clean(file)).Contains(Fold(Short(n))));
+        : Hacks.FirstOrDefault(n => Fold(Clean(file)).Contains(Fold(Short(n))));
     /// <summary>Nom du jeu que PokeCoop connaît sous cette ROM, même dans une version qu'il ne prend pas entièrement en charge ; ou null.</summary>
     public static string? Known(GameEntry g) => Support(g) ?? KnownHack(g.System, g.GameCode, g.Size, Path.GetFileNameWithoutExtension(g.Source != "" ? g.Source : g.RomPath));
 

@@ -45,6 +45,11 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal(["Pokemon Super Fan Game", "Pokémon Emerald Imperium", "Pokémon Radical Red"], AppState.Games.Where(GameNames.IsHack).Select(g => g.Title).Order(StringComparer.Ordinal));
         Assert.Equal(4, AppState.Games.Select(CoverArt.ThemeOf).Distinct().Count());
     }
+    [Fact] public void Un_gros_hack_inconnu_garde_le_nom_de_son_fichier()
+    {
+        Put("Pokemon Super Fan Game.gba", Gba("BPEE", "POKEMON EMER", 0x2000000)); Scan(); var g = Assert.Single(AppState.Games);
+        Assert.Equal("Pokemon Super Fan Game", g.Title); Assert.True(GameNames.IsHack(g)); Assert.Null(GameNames.Known(g));
+    }
     [Fact] public void Un_fichier_retire_puis_remis_retrouve_ses_mondes()
     {
         var a = Put("a.gba", Gba("BPRF")); Put("b.gba", Gba("BPGF")); Scan(); var g = AppState.Games.First(x => x.GameCode == "BPRF"); var w = Worlds.Create(g, "Course", new(), RandomizerPlan.Off); w.Saves.Save([1, 2, 3, 4]);
