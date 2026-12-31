@@ -10,6 +10,7 @@ Ne change pas `<Version>`, ne lance pas `tools\livrer.ps1 -Publier` et ne crée 
 
 - `dotnet test PokeCoop.sln` : les tests sans jeu. GitHub les relance sur chaque pull request ; ne fusionne pas s'ils sont rouges.
 - `powershell -ExecutionPolicy Bypass -File tools\essayer-jeux.ps1` : les essais dans les vrais jeux (environ 2 minutes, `-Jeu` ou `-Essai` pour n'en faire qu'une partie). Lance-le quand un changement touche au jeu en marche, et lis seulement son résumé : ne refais pas ces essais à la main avec des captures.
+- Pas de doublon : ce que le script vérifie déjà ne se reteste pas à la main. Pendant le travail, lance seulement `-Jeu` ou `-Essai` ; le script entier une fois, à la fin. Les essais à la main servent à découvrir ce qui n'a pas encore d'essai (adresses, valeurs attendues d'un nouveau jeu) ; dès qu'une fonction marche, écris son essai et passe par le script.
 - Une fonction ou un jeu en plus : ajoute ses essais dans `tools/PokeCoop.Lab/essais` (un fichier par jeu, format expliqué en tête de `EssaisLab.cs`). Vérifie une première fois à la main que les valeurs attendues sont justes, puis que l'essai échoue quand la fonction est cassée. Le hasard des jeux DS et de Radical Red suit l'horloge : n'attends pas une espèce ou une XP précise.
 - Les ROM, les sauvegardes et `sauvegardes-essais` ne vont jamais sur GitHub.
 
