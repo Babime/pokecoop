@@ -13,7 +13,7 @@ public sealed class CoopPage : Page
     public override string Menu => "coop";
     public override string Hint => "Crée un salon et envoie le code, ou colle celui d'un ami. Jusqu'à 8 joueurs.";
     GameEntry? _game; string _name; RoomMode _mode = RoomMode.SharedWorld; HostAccess _access; RoomAccess _listing = RoomAccess.Invite; ChallengeRules _rules = new(); string _code = "";
-    bool _mix, _same = true, _own, _sameSpeed; RunEntry? _run; SpeedRule _speed = SpeedRule.Vote; int _top = 3, _multiXp = PlaySession.OwnShare; RandomizerEditor _ed = new(AppState.Settings.LastRandomizer); string _seed = Seeds.New().ToString();
+    bool _mix, _same = true, _own, _sameSpeed; bool? _split; RunEntry? _run; SpeedRule _speed = SpeedRule.Vote; int _top = 3, _multiXp = PlaySession.OwnShare; RandomizerEditor _ed = new(AppState.Settings.LastRandomizer); string _seed = Seeds.New().ToString();
 
     public CoopPage(GameEntry? g = null, RunEntry? run = null, RoomMode mode = RoomMode.SharedWorld)
     {
@@ -21,7 +21,9 @@ public sealed class CoopPage : Page
         try { if (Invite.TryParse(AppState.Paste(), out var i)) _code = i.ToString(); } catch (System.Runtime.InteropServices.COMException) { }
     }
     /// <summary>Reprend une course : ses règles et sa sauvegarde ne changent plus.</summary>
-    void Take(RunEntry? r) { _run = r; if (r == null) return; _mode = RoomMode.SharedWorld; _name = r.Name; _rules = r.Rules; _own = r.OwnSave; _speed = r.Speed; _top = r.TopSpeed; _sameSpeed = r.SameSpeed; _multiXp = r.MultiXp; }
+    void Take(RunEntry? r) { _run = r; if (r == null) return; _mode = RoomMode.SharedWorld; _name = r.Name; _rules = r.Rules; _own = r.OwnSave; _speed = r.Speed; _top = r.TopSpeed; _sameSpeed = r.SameSpeed; _multiXp = r.MultiXp; _split = r.MoveSplit; }
+    /// <summary>Catégories modernes : le choix fait ici, sinon celui du jeu.</summary>
+    bool Split => _split ?? _game?.MoveSplit ?? false;
     async Task PickRun()
     {
         var l = Family().OrderByDescending(x => x.Run.LastPlayed).ToList(); var k = await MainWindow.Current.Pick("Quel monde ?", ["Nouveau", .. l.Select(x => $"{x.Run.Name} — {ChallengeEditor.Describe(x.Run.Rules)}{(x.Game.Randomized ? ", mélangé" : "")}{(x.Run.LastPlayed == default ? "" : $", {x.Run.LastPlayed:d MMMM}")}")], _run == null ? 0 : l.FindIndex(x => x.Run == _run) + 1, "Un monde repris garde son tableau, ses règles et sa sauvegarde.");
@@ -63,6 +65,7 @@ public sealed class CoopPage : Page
             else o.Children.Add(Ui.Row("Sauvegarde", () => _own ? "Partie à part" : "Ma partie habituelle", Locked));
             o.Children.Add(Ui.Row("Défi", () => ChallengeEditor.Describe(_rules), async () => { if (_run != null) { await Locked(); return; } if (await ChallengeEditor.Edit(_rules, true) is { } r) _rules = r; }, "Nuzlocke, Soul Link, vies, limite de niveau… avec un tableau partagé par tout le salon."));
             o.Children.Add(Ui.Row("MultiXP", () => MultiXpSheet.Describe(_multiXp), async () => { if (await MultiXpSheet.Edit("MultiXP du salon", "Les Pokémon restés en réserve reçoivent une part de l'expérience. Le réglage vaut pour tous les joueurs.", _multiXp, true) is { } share) _multiXp = share; }, "Choisis la part pour tout le monde, ou laisse chacun la régler. Marche sur Noir 2 en anglais, Émeraude en français et Émeraude d'origine en anglais. Modifiable en jeu."));
+            if (_game != null && PokeCoop.Pokemon.Categories.MoveSplits.Offered(_game.Identity())) o.Children.Add(Ui.Toggle(GameFeatures.SplitName, () => Split, v => _split = v, GameFeatures.SplitText + " La règle vaut pour tout le salon. Modifiable en jeu."));
         }
         o.Children.Add(Ui.Choice("Accéléré", Speeds, () => _speed, v => { _speed = v; Dispatcher.BeginInvoke(Refresh); }, _speed switch { SpeedRule.Vote => "Accélérer demande l'accord de tous. Revenir à la normale, jamais.", SpeedRule.Direct => "N'importe qui change la vitesse de tout le monde.", SpeedRule.Off => "Toujours à vitesse normale.", _ => _mode == RoomMode.SharedGame ? "L'hôte règle la vitesse." : "Chacun règle la sienne." }));
         if (_speed is SpeedRule.Vote or SpeedRule.Direct) o.Children.Add(Ui.Choice("Vitesse la plus haute", [(2, "×2"), (3, "×3"), (4, "×4")], () => _top, v => _top = v));
@@ -126,8 +129,9 @@ public sealed class CoopPage : Page
         if (!await NeedTools(_access == HostAccess.Internet, plan.Enabled && (ready == null || Mixes.Absent(ready)))) return;
         var rules = _mode == RoomMode.SharedWorld ? _rules : new(); var run = _mode != RoomMode.SharedWorld ? null : _run ?? (_own || rules.Mode != ChallengeMode.None ? new RunEntry { Id = Guid.NewGuid().ToString("N"), Name = _name, Rules = rules, OwnSave = _own, Plan = plan } : null);
         int multiXp = _mode == RoomMode.SharedWorld ? _multiXp : PlaySession.OwnShare;
-        if (run != null) { run.Speed = _speed; run.TopSpeed = _top; run.SameSpeed = _sameSpeed; run.MultiXp = multiXp; }
-        var req = new HostRequest(_name, _mode, _access == HostAccess.Relay ? _listing : RoomAccess.Invite, _access, plan, rules, run, _speed, _top, multiXp, _sameSpeed);
+        bool split = _mode == RoomMode.SharedWorld && Split && PokeCoop.Pokemon.Categories.MoveSplits.Offered(_game.Identity());
+        if (run != null) { run.Speed = _speed; run.TopSpeed = _top; run.SameSpeed = _sameSpeed; run.MultiXp = multiXp; run.MoveSplit = split; }
+        var req = new HostRequest(_name, _mode, _access == HostAccess.Relay ? _listing : RoomAccess.Invite, _access, plan, rules, run, _speed, _top, multiXp, _sameSpeed, split);
         try
         {
             var ses = await w.Busy("Ouverture du salon", async (s, p, ct) => await PlaySession.Hosted(ready ?? (plan.Enabled ? await PlaySession.Randomized(original, Mine(plan), null, s, p, ct) : original), original, req, s, p, ct));

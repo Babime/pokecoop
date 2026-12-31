@@ -37,7 +37,7 @@ Sans les outils de T3 Code, fais les étapes l'une après l'autre dans la même 
 | 1 | Partie de test fabriquée, suivi des combats et de la carte, amis dessinés dans le jeu, Pokémon sauvages du lieu | `suivi amis rencontres` |
 | 2 | Efficacité dans le menu d'attaque, Repousse permanente | `attaques repousse` |
 | 3 | Rassemblement et Unstuck | `voyage` |
-| 4 | MultiXP et limite de niveau | `xp limite` |
+| 4 | MultiXP et limite de niveau ; catégories modernes pour un jeu GBA d'origine | `xp limite categories` |
 | 5 | Combats de dresseur à deux | à écrire pour le jeu, sur le modèle de `noire.txt` |
 | 6 | Vérification complète et pull request | tous |
 

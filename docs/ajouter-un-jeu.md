@@ -51,6 +51,9 @@ Un jeu a son fichier dans `src/PokeCoop.Pokemon/Jeux`, une classe `GameSupport` 
 | 5 | Rassemblement et Unstuck | `Travel` | `voyage` | `KantoTravel.cs`, `tools/kanto-gba/travel.c` | `VoyageGen5.cs`, `tools/voyage-nds` |
 | 6 | MultiXP et limite de niveau | `Prepare`, `Experience`, `LevelCaps` | `xp limite` | `KantoExperience.cs`, `tools/kanto-gba/experience.c` | `Gen5Experience.cs`, `tools/experience-nds` |
 | 7 | Combats de dresseur à deux | `Duo` | aucun : à écrire dans le fichier du jeu | `tools/duo-gba` (Émeraude) | `DuoGen5.cs`, `DuoRam.cs`, `tools/duo-nds` ; essais dans `noire.txt` |
+| 8 | Catégories modernes (physique ou spéciale selon l'attaque) : jeux GBA d'origine seulement, la DS les a déjà | `Prepare`, `Split` | `categories` | `Categories/MoveSplit.cs`, `tools/categories-gba` | – |
+
+Pour les catégories, l'essai commun vérifie seulement que l'option prend. Reprends aussi dans le fichier du jeu les essais de dégâts d'`emeraude.txt` (Poing-Feu, Bombe Beurk, Riposte, Voile Miroir, dégel).
 
 Émeraude et Noir 2 sont antérieurs à ce registre et restent branchés directement. Un jeu de la même famille (Noir avec Noir 2) reprend leur code en le paramétrant par édition, sans le recopier. Un hack au moteur changé suit plutôt `RadicalRed*.cs`. Le combat de dresseur à deux est le plus long ; en génération 5, `tools/duo-nds` sert à plusieurs jeux : un `.ld` d'adresses par jeu, une ligne dans `DuoRam.Editions`, et le banc `duo5` joue les deux parties côte à côte.
 
@@ -82,6 +85,8 @@ Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le P
 - **Après `load`, le suivi doit repartir de zéro**, sinon il croit encore au combat d'avant. Le banc le fait.
 - **XP de la génération 5 :** elle dépend du niveau de chaque Pokémon. La moitié de la part n'est pas la moitié du nombre affiché.
 - **Un combat qui n'en finit pas : le Pokémon désobéit.** Un Pokémon reçu d'un autre dresseur, ou fabriqué, n'obéit pas au-dessus du niveau permis par les badges (Pikachu niveau 20 sans badge dans Radical Red).
+- **Une fonction GBA à quatre paramètres ou plus se sert de r3**, que le détour ordinaire écrase. Prends la sorte 4 de la table des détours (`GbaProgram.cs`), qui le garde dans r12.
+- **Medhyèna est immunisé contre Voile Miroir** (Ténèbres contre Psy) : un essai de dégâts doit choisir le type de l'adversaire.
 - **Radical Red :** les Pokémon ne sont pas chiffrés comme dans Rouge Feu, et les numéros d'espèces sont différents.
 - **Certains jeux affichent un résumé après « Continuer »** (Rouge Feu, Platine) : on n'est sur la carte qu'une fois ce résumé fermé avec B. `boot` s'en charge.
 - **Combats de dresseur :** la question « changer de Pokémon ? » bloque un combat joué au bouton A. Passe le jeu en style « Défini ».

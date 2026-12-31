@@ -50,13 +50,14 @@ static class Synth
     public static byte[] EmeraldRom(string code)
     {
         var r = new byte[0x1000000]; r.AsSpan(0xE3CF64).Fill(0xFF); System.Text.Encoding.ASCII.GetBytes(code).CopyTo(r, 0xAC); Gba_.LockCode.CopyTo(r, Gba_.ByCode(code)!.LockControls); var file = code.ToLowerInvariant() + ".bin";
-        foreach (var name in new[] { "duo.", "experience.", "voyage." })
+        foreach (var name in new[] { "duo.", "experience.", "voyage.", "categories." })
         {
+            if (name == "categories." && code != "BPEF") continue;
             var p = PokeCoop.Pokemon.Gba.GbaProgram.Load(name + file);
             for (int i = 0; i < BitConverter.ToInt32(p, 8); i++)
             {
                 var h = p.AsSpan(16 + i * 16); int kind = BitConverter.ToInt32(h), at = (int)(BitConverter.ToUInt32(h[4..]) & 0xFFFFFE);
-                if (kind == 2) h.Slice(12, 4).CopyTo(r.AsSpan(at)); else if (kind < 2) { Put16(r, at, 0xB5F0); for (int k = 2; k < 8; k += 2) Put16(r, at + k, 0x46C0); }
+                if (kind == 2) h.Slice(12, 4).CopyTo(r.AsSpan(at)); else if (kind is < 2 or 4) { Put16(r, at, 0xB5F0); for (int k = 2; k < (kind == 4 ? 12 : 8); k += 2) Put16(r, at + k, 0x46C0); }
             }
         }
         return r;

@@ -14,6 +14,7 @@
     <EmbeddedResource Include="Voyage\bpe?.bin" LogicalName="voyage.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Voyage\ireo.bin" LogicalName="voyage.ireo.bin" />
     <EmbeddedResource Include="Voyage\irbf.bin" LogicalName="voyage.irbf.bin" />
+    <EmbeddedResource Include="Categories\*.bin" LogicalName="categories.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Jeux\*.bin" LogicalName="jeux.%(Filename)%(Extension)" />
   </ItemGroup>
 

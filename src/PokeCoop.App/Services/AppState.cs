@@ -134,6 +134,8 @@ public sealed class GameEntry
     public ChallengeRules? Challenge { get; set; }
     /// <summary>Part d'XP des équipiers en réserve. Zéro désactive le MultiXP.</summary>
     public int MultiXp { get; set; }
+    /// <summary>Catégories modernes : chaque attaque est physique ou spéciale, quel que soit son type.</summary>
+    public bool MoveSplit { get; set; }
     /// <summary>Nom donné par le joueur à la partie habituelle ; vide : le titre du jeu.</summary>
     public string WorldName { get; set; } = "";
     public string LastPlace { get; set; } = "";
@@ -184,6 +186,8 @@ public sealed class RunEntry
     public bool SameSpeed { get; set; }
     /// <summary>Part d'XP fixée par l'hôte pour tous ; -1 : chacun règle la sienne.</summary>
     public int MultiXp { get; set; } = -1;
+    /// <summary>Catégories modernes, fixées par l'hôte pour tous ; null : le réglage du jeu.</summary>
+    public bool? MoveSplit { get; set; }
     /// <summary>Ordre des joueurs dans le tableau des liens.</summary>
     public string[] Seats { get; set; } = [];
     public DateTime Created { get; set; } = DateTime.Now;

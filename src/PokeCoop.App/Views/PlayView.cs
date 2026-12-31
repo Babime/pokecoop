@@ -621,6 +621,18 @@ public sealed class PlayView : Grid
             FillMenu();
     }
 
+    async Task SplitMenu()
+    {
+        var w = MainWindow.Current; bool on = Session.MoveSplit; var team = Session.Coop.Team; bool host = Session.Room is { IsHost: true } && team != null;
+        if (Session.CommonSplit != null && !host)
+        {
+            await w.Ask(GameFeatures.SplitName, $"{(Session.Online ? "L'hôte a choisi pour tout le salon" : "C'est réglé pour ce monde")} : {(on ? "activées" : "règle d'origine")}. {(Session.Online ? "Seul l'hôte peut le changer." : "L'hôte peut le changer quand le salon est ouvert.")}\n\n{GameFeatures.SplitText}", "Fermer"); return;
+        }
+        if (await w.Ask(GameFeatures.SplitName, GameFeatures.SplitText + (host ? "\n\nLe réglage vaut pour tous les joueurs." : ""), on ? "Garder" : "Activer", on ? "Revenir à la règle d'origine" : "Annuler") != (on ? 1 : 0)) return;
+        if (host) { team!.SetMoveSplit(!on); await Task.Delay(250); } else Session.SetMoveSplit(!on);
+        if (!_closed && WantsPad) FillMenu();
+    }
+
     void FillMenu()
     {
         var o = new StackPanel { Width = 330 }; var w = MainWindow.Current; var help = Ui.T(Session.Online ? "La partie continue pendant ce menu." : "Partie en pause.", 18, Ui.Muted, true); var host = Session.Host;
@@ -653,6 +665,7 @@ public sealed class PlayView : Grid
         Item("coeur", "ÉQUIPE", () => Now(() => { _side.Visibility = Visibility.Visible; _tab = "equipe"; _partyOf = -1; ToggleMenu(); RefreshSide(); }), "Montre ton équipe dans le panneau de droite.");
         var xpLabel = !Session.ExperienceSupported ? "INDISPONIBLE" : Session.MultiXp == 0 ? "OFF" : $"{Session.MultiXp} %";
         Item("etoile", $"MULTIXP · {xpLabel}", ExperienceMenu, Session.LevelCapNotice ?? "Règle la part d'expérience des équipiers en réserve.");
+        if (Session.SplitSupported) Item("etoile", Session.MoveSplit ? "CATÉGORIES : MODERNES" : "CATÉGORIES : D'ORIGINE", SplitMenu, "Physique ou spéciale : selon l'attaque, comme dans les jeux récents, ou selon son type, comme à l'origine.");
         if (Session.Repel is { } repel)
             Item("etoile", repel.Enabled ? "REPOUSSE : OUI" : "REPOUSSE : NON",
                 () => Now(() => { repel.Enabled = !repel.Enabled; FillMenu(); }),

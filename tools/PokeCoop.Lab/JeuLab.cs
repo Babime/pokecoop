@@ -5,6 +5,7 @@ using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Roms;
 using PokeCoop.Core.Storage;
 using PokeCoop.Pokemon;
+using PokeCoop.Pokemon.Categories;
 using PokeCoop.Pokemon.Experience;
 using PokeCoop.Pokemon.Gba;
 using PokeCoop.Pokemon.Jeux;
@@ -16,7 +17,7 @@ using PokeCoop.Pokemon.Voyage;
 /// --partie "badges lieu [x,y]" : refait d'abord la sauvegarde avec l'équipe de test, à cet endroit (voir Partie.cs) ; « _ » vaut un espace. Pour un dialogue ou un dresseur précis. « badges - » laisse le joueur où il est.
 /// La sauvegarde doit être dans les hautes herbes : le banc n'a pas de coordonnées, il part de là et y revient.
 /// ordres : fiche (ce que PokeCoop sait faire ici) | boot (jusqu'à la carte) | info | here | home | back | go octets | place (même case que « here » ?) |
-///          repel 0/1 | vers x,y (à pied : de côté d'abord, puis de haut en bas) | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | icones [nom] (celles des Pokémon du lieu) | effets (efficacité connue, sans toucher à rien) | menu | ami [dx,dy] (où se dessine un ami à tant de cases du joueur : le milieu de ses pieds ; caché sous une interface du jeu) | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe ; « défi » : celui du jeu pour les badges de la partie, comme en défi) |
+///          repel 0/1 | categories 0/1 (physique ou spéciale selon l'attaque) | vers x,y (à pied : de côté d'abord, puis de haut en bas) | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | icones [nom] (celles des Pokémon du lieu) | effets (efficacité connue, sans toucher à rien) | menu | ami [dx,dy] (où se dessine un ami à tant de cases du joueur : le milieu de ses pieds ; caché sous une interface du jeu) | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe ; « défi » : celui du jeu pour les badges de la partie, comme en défi) |
 ///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | partie nom badges lieu [x,y] (fabrique une partie de test depuis la sauvegarde du jeu, voir Partie.cs) | peek adresse n | poke adresse octets
 /// </summary>
 internal static class JeuLab
@@ -41,9 +42,9 @@ internal static class JeuLab
         // DeSmuME lit la sauvegarde à côté du jeu ; les autres la reçoivent en mémoire.
         if (sav != null && info.Id == "desmume") { File.Delete(Path.Combine(saves, name + ".dsv")); File.WriteAllBytes(Path.Combine(saves, name + ".sav"), sav); }
 
-        var support = GameSupports.For(id); IGameExperience? xp = null;
+        var support = GameSupports.For(id); IGameExperience? xp = null; IMoveSplit? split = null; bool modern = false;
         using var c = new LibretroCore(info, Path.GetFullPath(Path.Combine(o["cores"], info.FileName)), Path.Combine(work, "system"), saves, null);
-        c.Load(path, id.System, rom => support != null ? support.Prepare(rom, true, out xp) : EmeraldRom.Prepare(rom, true, out xp)); if (support == null) xp ??= Gen5Experience.Create(id.GameCode);
+        c.Load(path, id.System, rom => { var copy = support != null ? support.Prepare(rom, true, out xp) : EmeraldRom.Prepare(rom, true, out xp); split = MoveSplits.For(support, copy); return copy; }); if (support == null) xp ??= Gen5Experience.Create(id.GameCode);
         if (sav != null && info.Id != "desmume" && !c.SetSaveRam(sav)) throw new InvalidDataException("Sauvegarde refusée.");
         var noTravel = TravelGames.UnavailableReason(id, false); var travel = noTravel == null ? TravelGames.Create(id) : null;
         var noRepel = PermanentRepel.UnavailableReason(id, info, false, false); var repel = noRepel == null ? new PermanentRepel(support) : null;
@@ -55,7 +56,7 @@ internal static class JeuLab
         bool Ready() => s is { SaveLoaded: true, InOverworld: true } && !InBattle() && (travel?.Ready(c) ?? s.FieldOverlayClear);
         void Step(InputState k = default)
         {
-            f++; repel?.Sync(c); xpReady = xp?.Apply(c, share, cap) ?? true; c.Run(k); s = tracker.Update(f); clear = s.FieldOverlayClear ? clear + 1 : 0;
+            f++; repel?.Sync(c); xpReady = xp?.Apply(c, share, cap) ?? true; split?.Apply(c, modern); c.Run(k); s = tracker.Update(f); clear = s.FieldOverlayClear ? clear + 1 : 0;
             if ((s.Battle is { } b ? $"{b.Kind} {b.Result} contre {string.Join(", ", b.Foes.Select(p => $"{p.SpeciesName} N.{p.Level}"))}" : "-") is var t && t != fight) { fight = t; Say("combat : " + t); }
             if (travel != null && travel.Phase(c) is var p2 && p2 != phase) { phase = p2; Say($"phase {p2}"); }
         }
@@ -121,7 +122,8 @@ internal static class JeuLab
             var w = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); int N(int i, int d = 0) => i < w.Length ? int.Parse(w[i]) : d; string Out(string ext) => Path.Combine(work, Path.GetFileName(w[1]) + ext);
             switch (w[0])
             {
-                case "fiche": Console.WriteLine($"FICHE {s.GameName} suivi={s.Support} voyage={noTravel ?? (travel == null ? "cartes illisibles" : "oui")} repousse={noRepel ?? "oui"} duo={(PokeCoop.Pokemon.Duo.DuoGame.Create(id, true) == null ? "non" : "oui")} xp={(xp == null ? "non" : "oui")} limites={(LevelCaps.Knows(xp?.GameName ?? s.GameName) ? "oui" : "non")} menu={(support?.Moves != null || support == null && MoveMenu.Known(id.GameCode) ? "oui" : "non")}"); break;
+                case "fiche": Console.WriteLine($"FICHE {s.GameName} suivi={s.Support} voyage={noTravel ?? (travel == null ? "cartes illisibles" : "oui")} repousse={noRepel ?? "oui"} duo={(PokeCoop.Pokemon.Duo.DuoGame.Create(id, true) == null ? "non" : "oui")} xp={(xp == null ? "non" : "oui")} limites={(LevelCaps.Knows(xp?.GameName ?? s.GameName) ? "oui" : "non")} menu={(support?.Moves != null || support == null && MoveMenu.Known(id.GameCode) ? "oui" : "non")} catégories={(split == null ? "non" : "oui")}"); break;
+                case "categories": modern = N(1) != 0; if (split == null) throw new InvalidOperationException("ERREUR catégories : ce jeu ne les a pas"); break;
                 case "boot": // l'intro, le menu « Continuer », puis les résumés que certains jeux affichent
                     Until(() => s is { SaveLoaded: true, InOverworld: true }, N(1, 6000), i => i < 120 ? PadButtons.None : Tap(i, i / 40 % 3 == 0 ? PadButtons.Start : PadButtons.A, 40)); bool ok = Free();
                     Say(ok ? $"SUR LA CARTE : {s.Position?.ZoneName}" : $"PAS ATTEINT : la carte (partie={s.SaveLoaded} carte={s.InOverworld})"); break;
@@ -173,7 +175,7 @@ internal static class JeuLab
                 case "menu":
                 {
                     int seen = 0; Until(() => (seen = Buttons()) != 0, 3000, i => i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None);
-                    Say($"{(seen != 0 ? "MENU VU" : "MENU PAS VU")} {seen} : {string.Join(", ", s.Matchup?.Mine.FirstOrDefault()?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break;
+                    Say($"{(seen != 0 ? "MENU VU" : "MENU PAS VU")} {seen} : {string.Join(", ", s.Matchup?.Mine.FirstOrDefault()?.Moves.Select(m => $"{m.Name}{m.Physical switch { true => " PHYSIQUE", false => " SPÉCIALE", _ => "" }} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break;
                 }
                 case "ami": // comme CoopSession : trois images de carte libre, puis la place que donne le suivi
                 {

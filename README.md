@@ -133,6 +133,15 @@ Dans le menu de jeu (**Échap**), **MultiXP** propose **Off** ou une part de 50 
 
 Sur **Pokémon Émeraude, Rouge Feu et Vert Feuille en français (BPEF, BPRF et BPGF v0)**, **Pokémon Noir en français (IRBF v0)** et **Pokémon Noir 2 (USA/Europe, IREO v0)**, randomisés ou non, sur **Pokémon Émeraude d'origine en anglais (BPEE v0)** et sur **Pokémon Radical Red** (la version connue de PokeCoop), la limite de niveau du défi borne l'XP native et le MultiXP en solo et en monde partagé. Le plus petit nombre de badges détermine le plafond en salon. Les Super Bonbons sont refusés à partir du plafond et restent dans le sac. Le réglage et le détail des restrictions figurent dans [la documentation d'expérience](docs/experience.md).
 
+## Catégories modernes
+
+Sur **Pokémon Émeraude en français (BPEF v0)**, randomisé ou non, chaque attaque peut être physique ou spéciale comme depuis Diamant et Perle, au lieu de suivre son type. 54 attaques changent de camp : Morsure, Cascade et Poing-Feu deviennent physiques, Ball'Ombre et Bombe Beurk spéciales. Coupé au départ, le réglage se trouve sur la fiche du jeu (**Ce que PokeCoop ajoute → Catégories modernes**) et dans le menu de jeu (**Échap**).
+
+- Riposte, Voile Miroir, Protection, Mur Lumière, la brûlure, les objets et l'ordinateur suivent la nouvelle catégorie. Les puissances, les statistiques et les talents restent ceux d'Émeraude.
+- En combat, **PHY** ou **SPÉ** s'écrit à côté de l'efficacité de chaque attaque.
+- En monde partagé, l'hôte choisit pour tout le salon, à la création ou en cours de partie. En partie partagée, le jeu garde sa règle d'origine.
+- Radical Red et les jeux DS fonctionnent déjà ainsi. Rouge Feu et Vert Feuille n'ont pas encore ce réglage.
+
 ## Banque et échanges
 
 **Banque** déplace tes Pokémon entre tes parties et une réserve commune. Rien n'est écrit avant « Enregistrer », et **Historique** permet de revenir en arrière.
@@ -183,7 +192,7 @@ Pour une version portable, télécharge `PokeCoopApp-win-Portable.zip`, extrais-
 - **Musique à vitesse normale** (**Réglages → Son**, activé au départ) : marche sur DS avec DeSmuME et sur les jeux GBA qui utilisent le lecteur de musique habituel de Pokémon. Avec melonDS, sur Game Boy et en partie partagée, le son suit la vitesse du jeu. Sur DS, un passage qui attend la fin d'un jingle est moins accéléré. Sur GBA, le son est un peu moins net et les bruitages restent rapides.
 - L'efficacité des attaques n'existe pas sur Game Boy et Game Boy Color.
 - Hors de la couverture décrite ci-dessus, la limite de niveau reste indicative. Les règles sur les objets en combat et les duels donnent des indications. Pour afficher une limite sur un hack, écris la liste des niveaux.
-- Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune, le MultiXP choisi par l'hôte et les déplacements du Rassemblement, et compte autrement les pertes et les ratés.
+- Tous les joueurs, et le relais dédié s'il y en a un, doivent avoir la même version de PokeCoop : une ancienne version ignore les mondes à plusieurs, la vitesse commune, le MultiXP et les catégories modernes choisis par l'hôte et les déplacements du Rassemblement, et compte autrement les pertes et les ratés.
 - Unstuck ne peut pas interrompre une scène bloquée : si le jeu ne rend plus la main, recharge un état ou ta dernière sauvegarde.
 - Émeraude en anglais : seulement MultiXP et limite de niveau, et sur la version d'origine. Les programmes anglais du reste sont écrits mais n'ont pas été essayés sur une vraie cartouche : ils ne sont pas proposés (`EmeraldRom.Offered`).
 - Combats à deux : Pokémon Émeraude et Pokémon Noir en français, Pokémon Noir 2 en anglais seulement. Chaque jeu demande un travail propre. Les Pokémon sauvages et les raids à deux n'existent pas.
@@ -215,6 +224,7 @@ Pour sortir une version : change `<Version>` dans `Directory.Build.props`, écri
 | `tools/duo-gba` | Programme GBA du combat à deux (`compiler.ps1`, avec arm-none-eabi-gcc) |
 | `tools/experience-gba` | Programme GBA du MultiXP et de la limite de niveau (`compiler.ps1`) |
 | `tools/terrain-gba` | Programme GBA des déplacements et de la Repousse (`compiler.ps1`) |
+| `tools/categories-gba` | Programme GBA des catégories modernes (`compiler.ps1`) |
 | `tools/voyage-nds` | Programme DS des déplacements : Rassemblement et Unstuck (`compiler.ps1`) |
 | `tools/experience-nds` | Programme DS du MultiXP et de la limite de niveau (`build.sh`) |
 | `tools/duo-nds` | Programme DS du combat à deux (`compiler.ps1`) |

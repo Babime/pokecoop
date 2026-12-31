@@ -5,6 +5,7 @@ using PokeCoop.Core.Net;
 using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Storage;
 using PokeCoop.Pokemon;
+using PokeCoop.Pokemon.Categories;
 using PokeCoop.Pokemon.Duo;
 using PokeCoop.Pokemon.Experience;
 using PokeCoop.Pokemon.Gba;
@@ -15,7 +16,7 @@ namespace PokeCoop.App.Services;
 
 public sealed record HostRequest(string Name, RoomMode Mode, RoomAccess Listing, HostAccess Access, RandomizerPlan Plan, ChallengeRules Challenge,
     /// <summary>Course nouvelle ou reprise ; null : rien à retrouver la prochaine fois.</summary>
-    RunEntry? Run = null, SpeedRule Speed = SpeedRule.Free, int TopSpeed = 4, int MultiXp = PlaySession.OwnShare, bool SameSpeed = false);
+    RunEntry? Run = null, SpeedRule Speed = SpeedRule.Free, int TopSpeed = 4, int MultiXp = PlaySession.OwnShare, bool SameSpeed = false, bool MoveSplit = false);
 
 /// <summary>Une partie en cours, seule ou en salon : le jeu, le réseau et le suivi, avec une seule fermeture pour tout.</summary>
 public sealed class PlaySession : IAsyncDisposable
@@ -34,7 +35,7 @@ public sealed class PlaySession : IAsyncDisposable
     public string? CableNote { get; private set; }
     public bool Online => Room != null;
     RelayServer? _relay; Tunnel? _tunnel; ChallengeEngine? _challenge; readonly DateTime _started = DateTime.Now; int[] _lastAuto = []; string _table = "";
-    IGameExperience? _experience;
+    IGameExperience? _experience; volatile IMoveSplit? _split;
     /// <summary>Ce que PokeCoop sait faire de propre à ce jeu ; null pour les jeux sans fichier à eux.</summary>
     public GameSupport? Support { get; }
     volatile int _multiXp;
@@ -53,6 +54,12 @@ public sealed class PlaySession : IAsyncDisposable
     public string ExperienceUnavailable => _sharedExperienceOff
         ? "Le MultiXP et le blocage de l'XP sont indisponibles en partie partagée synchrone."
         : $"Disponible en solo et en monde partagé sur {Gen3Experience.Revision} et {Gen5Experience.Revision}, avec un moteur qui expose la mémoire du jeu.";
+    /// <summary>Le jeu peut distinguer physique et spéciale attaque par attaque, dans cette partie.</summary>
+    public bool SplitSupported => _split != null && !_sharedExperienceOff;
+    /// <summary>Règle fixée par l'hôte pour ce salon ou, hors ligne, pour ce monde ; null : celle du jeu.</summary>
+    public bool? CommonSplit => Room?.Info.MoveSplit ?? Run?.MoveSplit;
+    public bool MoveSplit => SplitSupported && (CommonSplit ?? Game.MoveSplit);
+    public void SetMoveSplit(bool on) { if (!SplitSupported) return; Game.MoveSplit = on; AppState.SaveLibrary(); }
     public string? LevelCapNotice => _levelCapRequested && !ExperienceSupported
         ? "Limite indicative pour ce jeu ou ce mode." : null;
 
@@ -94,7 +101,7 @@ public sealed class PlaySession : IAsyncDisposable
             }
             await Mixes.Ready(g, status, progress, ct); status.Report("Démarrage du jeu…");
             await s.Boot(true, r.Mode, true, false);
-            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current, Seats: Seats.Open(set.PlayerId, r.Run?.Seats), SameSpeed: r.SameSpeed);
+            var info = new RoomInfo(r.Name, r.Mode, r.Listing, original.Title, original.GameCode, original.Sha1, original.System.ToString(), r.Plan, r.Challenge, RunId: r.Run?.Id ?? "", OwnSave: r.Run is { OwnSave: true }, Speed: r.Speed, TopSpeed: r.TopSpeed, MultiXp: r.MultiXp, AppVersion: Updates.Current, Seats: Seats.Open(set.PlayerId, r.Run?.Seats), SameSpeed: r.SameSpeed, MoveSplit: r.MoveSplit);
             status.Report("Ouverture du salon…");
             s.Room = await RoomClient.CreateAsync(local, info, set.PlayerId, set.PlayerName, ct, key);
             s.Invite = new Invite(shared, s.Room.Room).ToString(); s.Attach(s.Room, r.Challenge); s.KeepRun(); return s;
@@ -134,8 +141,8 @@ public sealed class PlaySession : IAsyncDisposable
     {
         if (info.Mode != RoomMode.SharedWorld || !RunEntry.ValidId(info.RunId)) return null;
         // Une course ne change pas de sauvegarde en route, même si l'hôte annonce autre chose.
-        if (g.Runs.FirstOrDefault(r => r.Id == info.RunId) is { } known) { known.Rules = info.Challenge; known.Speed = info.Speed; known.TopSpeed = info.TopSpeed; known.MultiXp = info.MultiXp; known.SameSpeed = info.SameSpeed; return known; }
-        return new() { Id = info.RunId, Name = Wire.CleanName(info.Name, 40, "Course"), Rules = info.Challenge, OwnSave = info.OwnSave, Plan = info.Randomizer, Speed = info.Speed, TopSpeed = info.TopSpeed, MultiXp = info.MultiXp, SameSpeed = info.SameSpeed };
+        if (g.Runs.FirstOrDefault(r => r.Id == info.RunId) is { } known) { known.Rules = info.Challenge; known.Speed = info.Speed; known.TopSpeed = info.TopSpeed; known.MultiXp = info.MultiXp; known.SameSpeed = info.SameSpeed; known.MoveSplit = info.MoveSplit; return known; }
+        return new() { Id = info.RunId, Name = Wire.CleanName(info.Name, 40, "Course"), Rules = info.Challenge, OwnSave = info.OwnSave, Plan = info.Randomizer, Speed = info.Speed, TopSpeed = info.TopSpeed, MultiXp = info.MultiXp, SameSpeed = info.SameSpeed, MoveSplit = info.MoveSplit };
     }
     void KeepRun()
     {
@@ -163,7 +170,7 @@ public sealed class PlaySession : IAsyncDisposable
         _sharedExperienceOff = shared;
         byte[]? Prepare(byte[] rom)
         {
-            var copy = PrepareRom(Support, Game.GameCode, rom, !shared, out var experience); _experience = experience; return copy;
+            var copy = PrepareRom(Support, Game.GameCode, rom, !shared, out var experience); _experience = experience; _split = MoveSplits.For(Support, copy); return copy;
         }
         Host = await Task.Run(() => new EmulatorHost(new(core, path, Game.RomPath, Game.System, saves, dir,
             resume && !guestCopy, null, cheats, Prepare,
@@ -210,6 +217,7 @@ public sealed class PlaySession : IAsyncDisposable
 
     void ApplyExperience(LibretroCore core)
     {
+        _split?.Apply(core, MoveSplit);
         if (_experience is not { } experience)
             return;
         if (_sharedExperienceOff)
@@ -251,7 +259,7 @@ public sealed class PlaySession : IAsyncDisposable
     {
         if (Run != null && Host != null)
         {
-            Run.LastPlayed = DateTime.Now; Run.PlaySeconds += (DateTime.Now - _started).TotalSeconds; if (Room is { } room) Run.MultiXp = room.Info.MultiXp; if (Room is { IsHost: true } h) { Run.Speed = h.Info.Speed; Run.TopSpeed = h.Info.TopSpeed; Run.SameSpeed = h.Info.SameSpeed; }
+            Run.LastPlayed = DateTime.Now; Run.PlaySeconds += (DateTime.Now - _started).TotalSeconds; if (Room is { } room) { Run.MultiXp = room.Info.MultiXp; Run.MoveSplit = room.Info.MoveSplit; } if (Room is { IsHost: true } h) { Run.Speed = h.Info.Speed; Run.TopSpeed = h.Info.TopSpeed; Run.SameSpeed = h.Info.SameSpeed; }
             if (Coop?.Snapshot is { SaveLoaded: true } rs) { Run.LastPlace = rs.Position?.ZoneName ?? Run.LastPlace; Run.Badges = rs.Badges; Run.Party = [.. rs.Party]; }
             try { if (_challenge?.Status(AppState.Settings.PlayerId) is { } st) { Run.Falls = st.Falls; Run.Over = st.Over; } } catch (InvalidOperationException e) { AppState.Log("[défi] " + e.Message); }
         }

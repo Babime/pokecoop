@@ -15,3 +15,12 @@ attend: ^SUIVI Pokémon Émeraude Full badges=2 lieu=Route 102 : Raichu
 attend: ^\[Lou\] .* joueurs 2 câble Câble branché
 attend: ^SUIVI Pokémon Émeraude Full badges=2 lieu=Route 102 : Raichu
 attend: ^\[Sacha\] .* joueurs 2 câble Câble branché
+
+# L'hôte active les catégories modernes : l'invité les a aussi dans son jeu, sans rien faire.
+[catégories modernes pour tout le salon]
+joue: serve:45872|15;name:Lou;relay:ws://127.0.0.1:45872/ws;folder:{roms};sav:Pokémon Émeraude|{sauvegardes}/emeraude.sav;host:Pokémon Émeraude;ingame;invite:{work}/code;start;categories:;waitfile:{work}/pret;categories:1;touch:{work}/change;waitfile:{work}/fini
+joue: name:Sacha;folder:{roms};sav:Pokémon Émeraude|{sauvegardes}/emeraude.sav;waitfile:{work}/code;wait:300;join:{work}/code;ingame;start;categories:;touch:{work}/pret;waitfile:{work}/change;wait:800;categories:;touch:{work}/fini
+attend: ^\[Lou\] CATÉGORIES origine, en mémoire False
+attend: ^\[Lou\] CATÉGORIES modernes, en mémoire True
+attend: ^\[Sacha\] CATÉGORIES origine, en mémoire False
+attend: ^\[Sacha\] CATÉGORIES modernes, en mémoire True

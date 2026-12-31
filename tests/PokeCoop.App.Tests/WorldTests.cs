@@ -38,6 +38,12 @@ public sealed class WorldTests : IDisposable
         var run = PlaySession.RunOf(_g, info)!; Assert.Equal(75, run.MultiXp); _g.Runs.Add(run); AppState.SaveLibrary(); AppState.Load(); var g = AppState.Library.Single(x => x.Sha1 == _g.Sha1); Assert.Equal(75, Assert.Single(g.Runs).MultiXp);
         Assert.Equal(-1, PlaySession.RunOf(g, info with { MultiXp = -1 })!.MultiXp); Assert.Equal(-1, new RunEntry().MultiXp); // un monde créé avant ce réglage
     }
+    [Fact] public void Un_monde_garde_les_categories_choisies_par_l_hote()
+    {
+        var info = new RoomInfo("Salon", RoomMode.SharedWorld, RoomAccess.Invite, "Jeu", "BPEF", _g.Sha1, "GameBoyAdvance", RandomizerPlan.Off, new(), RunId: Guid.NewGuid().ToString("N"), MoveSplit: true);
+        var run = PlaySession.RunOf(_g, info)!; Assert.True(run.MoveSplit); _g.Runs.Add(run); AppState.SaveLibrary(); AppState.Load(); var g = AppState.Library.Single(x => x.Sha1 == _g.Sha1); Assert.True(Assert.Single(g.Runs).MoveSplit);
+        Assert.False(PlaySession.RunOf(g, info with { MoveSplit = false })!.MoveSplit); Assert.Null(new RunEntry().MoveSplit); Assert.False(new GameEntry().MoveSplit); // un monde ou un jeu d'avant ce réglage
+    }
     [Theory] [InlineData(0, 0)] [InlineData(50, 50)] [InlineData(100, 100)] [InlineData(-1, null)] [InlineData(30, null)] [InlineData(5000, null)]
     public void Une_part_commune_impossible_est_ignoree(int received, int? kept) => Assert.Equal(kept, PlaySession.CommonShare(received));
     [Fact] public void Supprimer_un_monde_emporte_sa_sauvegarde_et_rien_d_autre()

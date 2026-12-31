@@ -92,6 +92,8 @@ sealed class BattleRules : IBattleRules
         bool rated = _power[move] > 0 && type < TypeChart.Count && !Unsure.Contains(move) && !(_gen < 5 && OldTypeless.Contains(move));
         return new(GameData.Move(move, _code), type == NoType ? "" : GameData.Type(type), !rated ? null : [.. foes.Select(f => TypeChart.Against(type, f) is var x && x > 0 && Fixed.Contains(move) ? 1 : x)]);
     }
+    /// <summary>L'attaque fait des dégâts, même fixes.</summary>
+    public bool Hits(int move) => move > 0 && move < _power.Length && _power[move] > 0;
     /// <summary>Fiche d'un adversaire : ce que l'on sait de son espèce, jamais de ce Pokémon-là.</summary>
     public MatchupFoe Describe(Active foe)
     {
@@ -115,14 +117,16 @@ sealed class MatchupBuilder(RomImage rom, int gen, string code, bool alt, Func<R
     public void Reset() => _last = null;
     /// <summary>Les règles sont lues et d'origine.</summary>
     public bool Ready => _rules.IsCompletedSuccessfully && _rules.Result != null;
-    public Matchup? Build(IReadOnlyList<Active> mine, IReadOnlyList<Active> foes)
+    /// <param name="split">Catégories modernes en service dans cette partie, ou null.</param>
+    public Matchup? Build(IReadOnlyList<Active> mine, IReadOnlyList<Active> foes, Categories.IMoveSplit? split = null)
     {
         if (!Ready) return null; if (mine.Count == 0 || foes.Count == 0) return _hold > 0 && --_hold > 0 ? _last : _last = null;
         _hold = Hold;
-        var now = new List<int> { Names.English ? 1 : 0 }; foreach (var a in mine.Concat(foes)) { now.Add(-1); now.AddRange(a.Name.Select(c => (int)c)); now.AddRange(a.Types); foreach (var m in a.Moves) now.Add(m); }
+        var now = new List<int> { (Names.English ? 1 : 0) + (split != null ? 2 : 0) }; foreach (var a in mine.Concat(foes)) { now.Add(-1); now.AddRange(a.Name.Select(c => (int)c)); now.AddRange(a.Types); foreach (var m in a.Moves) now.Add(m); }
         if (_last != null && _last.Mine.Count == mine.Count && now.SequenceEqual(_seen)) return _last;
         _seen.Clear(); _seen.AddRange(now); var types = foes.Select(f => f.Types).ToArray();
         return _last = new([.. foes.Select(_rules.Result!.Describe)],
-            [.. mine.Select(a => new MatchupMon(a.Name, [.. a.Moves.Select(m => _rules.Result!.Rate(m, a.IVs, types)).OfType<MatchupMove>()]))]);
+            [.. mine.Select(a => new MatchupMon(a.Name, [.. a.Moves.Select(m => Rate(m, a.IVs)).OfType<MatchupMove>()]))]);
+        MatchupMove? Rate(int move, IndividualValues? ivs) { var r = _rules.Result!.Rate(move, ivs, types); return r != null && split != null && _rules.Result is BattleRules rules && rules.Hits(move) ? r with { Physical = split.Physical(move) } : r; }
     }
 }

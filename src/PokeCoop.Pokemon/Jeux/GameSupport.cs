@@ -1,6 +1,7 @@
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Roms;
+using PokeCoop.Pokemon.Categories;
 using PokeCoop.Pokemon.Experience;
 namespace PokeCoop.Pokemon.Jeux;
 
@@ -59,6 +60,9 @@ public abstract class GameSupport
     public virtual void SyncRepel(LibretroCore core, bool enabled) { }
     /// <summary>État rapide sans trace du Repousse permanent.</summary>
     public virtual byte[]? CleanSaveState(LibretroCore core, bool enabled) => core.SaveState();
+
+    /// <summary>Catégories modernes : physique ou spéciale selon l'attaque. Son programme est posé par <see cref="Prepare(byte[], bool)"/>. Null : ce jeu garde sa règle.</summary>
+    public virtual IMoveSplit? Split => null;
 
     /// <summary>Efficacité écrite dans le menu d'attaque ; null : dans un panneau à côté.</summary>
     public virtual IMoveMenu? Moves => null;

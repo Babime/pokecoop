@@ -9,7 +9,7 @@ using PokeCoop.Pokemon.Voyage;
 using PokeCoop.Randomizer;
 namespace PokeCoop.App.Services;
 
-public enum FeatureKind { Friends, MultiXp, LevelCap, Moves, Travel, Repel, Duo, Cable }
+public enum FeatureKind { Friends, MultiXp, LevelCap, Split, Moves, Travel, Repel, Duo, Cable }
 /// <param name="State">Deux ou trois mots, sous le nom.</param>
 /// <param name="Why">La phrase complète : ce que ça fait ici, ou pourquoi ça n'y est pas.</param>
 public sealed record Feature(FeatureKind Kind, string Name, bool Works, string State, string Why);
@@ -22,8 +22,10 @@ public sealed record GameFeatures(IReadOnlyList<Feature> All, string? MixTrouble
 {
     public Feature this[FeatureKind k] => All.First(f => f.Kind == k);
 
+    public const string SplitName = "Catégories modernes";
+    public const string SplitText = "Chaque attaque est physique ou spéciale, comme depuis Diamant et Perle, au lieu de suivre son type. Morsure et Poing-Feu deviennent physiques, Ball'Ombre et Bombe Beurk spéciales. Les dresseurs adverses suivent la même règle.";
     static readonly Dictionary<string, Task<GameFeatures?>> Known = [];
-    static string Key(GameEntry g) => $"{g.Sha1}|{g.RomPath}|{g.CoreId}|{g.MultiXp}|{g.Cheats.Any(c => c.Enabled)}|{File.Exists(g.RomPath)}";
+    static string Key(GameEntry g) => $"{g.Sha1}|{g.RomPath}|{g.CoreId}|{g.MultiXp}|{g.MoveSplit}|{g.Cheats.Any(c => c.Enabled)}|{File.Exists(g.RomPath)}";
     /// <summary>Lit la ROM hors du fil d'interface, une fois par jeu. Null si le fichier n'est pas lisible.</summary>
     public static Task<GameFeatures?> Of(GameEntry g)
     {
@@ -47,6 +49,8 @@ public sealed record GameFeatures(IReadOnlyList<Feature> All, string? MixTrouble
         Add(FeatureKind.Friends, "Amis sur la carte", seen, seen ? "Visibles en jeu" : party ? "Équipe seulement" : "Jeu non reconnu", seen ? "En monde partagé, tu vois tes amis marcher sur la même carte que toi." : party ? "PokeCoop lit l'équipe et les combats de ce jeu, mais pas la position." : "PokeCoop ne sait pas lire ce jeu : ni équipe, ni carte, ni tableau de défi. La partie partagée, elle, marche avec tous les jeux.");
         Add(FeatureKind.MultiXp, "MultiXP", xp != null, xp == null ? "Indisponible" : g.MultiXp == 0 ? "À activer" : $"{g.MultiXp} %", xp != null ? "Les Pokémon restés en réserve reçoivent une part de l'expérience. Clique pour choisir la tienne." : "Ce jeu n'a pas encore son programme MultiXP : l'expérience suit les règles d'origine.");
         Add(FeatureKind.LevelCap, "Limite de niveau", xp != null && caps, xp != null && caps ? "Bloque l'XP" : caps ? "Indicative" : "Ta liste seulement", xp != null && caps ? "Dans un défi, l'expérience s'arrête au niveau du prochain champion." : caps ? "PokeCoop connaît les niveaux des champions et les affiche, mais ne bloque pas l'expérience dans ce jeu." : "PokeCoop ne connaît pas les champions de ce jeu. Tu peux écrire ta propre liste de niveaux dans les règles d'un défi ; elle sera indicative.");
+        bool split = PokeCoop.Pokemon.Categories.MoveSplits.For(own, copy) != null, modern = ds || own is RadicalRed;
+        Add(FeatureKind.Split, SplitName, split || modern, split ? g.MoveSplit ? "Activées" : "À activer" : modern ? "Déjà dans le jeu" : "Indisponibles", split ? SplitText + " Clique pour choisir." : modern ? "Dans ce jeu, chaque attaque est déjà physique ou spéciale, quel que soit son type." : "Dans ce jeu, le type de l'attaque décide si elle est physique ou spéciale. PokeCoop ne sait pas encore le changer ici.");
         bool menu = own?.Moves != null || MoveMenu.Known(g.GameCode) && own == null, panel = party && (gba || ds);
         Add(FeatureKind.Moves, "Effet des attaques", menu || panel, menu ? "Dans le menu du jeu" : panel ? "À côté de l'image" : "Indisponible", menu ? "En combat, ×2, ×0,5 ou ×0 s'écrit dans le menu des attaques." : panel ? "En combat, un panneau à côté du jeu montre l'effet de tes attaques. Rien ne s'affiche si le jeu a changé les types." : party ? "L'effet des attaques n'existe pas sur Game Boy." : "PokeCoop ne sait pas lire les combats de ce jeu.");
         var travel = TravelGames.UnavailableReason(rom, false); if (travel == null) { try { if (TravelGames.Create(rom) == null) travel = "Les cartes de ce jeu ne sont pas lisibles."; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { travel = "Les cartes de ce jeu ne sont pas lisibles."; } }

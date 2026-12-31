@@ -33,7 +33,9 @@ public sealed record RoomInfo(
     /// <summary>Joueurs dans l'ordre du tableau des liens (voir <see cref="Seats"/>). Absent dans les salons plus anciens.</summary>
     string[]? Seats = null,
     /// <summary>En vitesse commune, tout le monde avance au rythme du PC le plus lent.</summary>
-    bool SameSpeed = false);
+    bool SameSpeed = false,
+    /// <summary>Catégories modernes (physique ou spéciale selon l'attaque), les mêmes pour tous. Faux avec un hôte plus ancien.</summary>
+    bool MoveSplit = false);
 
 public sealed record Member(int Id, string PlayerId, string Name);
 public sealed record PublicRoom(string Code, RoomInfo Info, int Players, int MaxPlayers);
