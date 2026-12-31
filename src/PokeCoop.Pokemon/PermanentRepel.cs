@@ -11,10 +11,18 @@ namespace PokeCoop.Pokemon;
 /// <summary>Active le filtre natif de niveau sans écrire dans la sauvegarde ni dans les états enregistrés.</summary>
 public sealed class PermanentRepel(Jeux.GameSupport? own = null)
 {
-    // Noir 2 IREO rév. 0, overlay 36, CreateEncounterManager.
-    // BL EncounterSave_IsRepelDepleted ; CMP r0,#0 ; BNE (ignorer l'activation du Repousse).
-    internal const uint RepelCheck = 0x021A0AEC;
-    const uint CallIsDepleted = 0xF978F66D;
+    /// <summary>
+    /// Génération 5, CreateEncounterManager : BL EncounterSave_IsRepelDepleted ; CMP r0,#0 ; BNE (ignorer l'activation du Repousse).
+    /// Le jeu fait ensuite comme avec l'objet : l'herbe qui bouge, elle, donne toujours son Pokémon.
+    /// </summary>
+    /// <param name="Check">Adresse de ce BL.</param>
+    /// <param name="CallIsDepleted">Ses quatre octets, pour ne rien écrire dans un code inattendu.</param>
+    /// <param name="Clear">La carte est libre.</param>
+    internal sealed record Gen5(uint Check, uint CallIsDepleted, Func<IGameMemory, bool> Clear);
+    /// <summary>Noir 2 IREO rév. 0, overlay 36.</summary>
+    internal static readonly Gen5 Black2 = new(0x021A0AEC, 0xF978F66D, NativeFieldOverlay.Black2IsClear);
+    /// <summary>Noir IRBF rév. 0, overlay 21.</summary>
+    internal static readonly Gen5 Black = new(0x021A93A0, 0xF8F4F664, NativeFieldOverlay.BlackIsClear);
     internal const ushort CompareWithZero = 0x2800, CompareWithSelf = 0x4280;
     const ushort SkipActivation = 0xD103;
 
@@ -29,11 +37,11 @@ public sealed class PermanentRepel(Jeux.GameSupport? own = null)
         if (sharedGame) return "Indisponible en partie partagée.";
         if (Jeux.GameSupports.For(rom) is { } own) return own.RepelReason(rom, core, hasCheats);
         if (EmeraldRom.Is(rom)) return null;                                     // dans la copie de la cartouche : aucun code à remplacer en RAM
-        if (hasCheats) return "Indisponible avec des codes de triche actifs.";
-        if (!NativeFieldOverlay.IsBlack2(rom)) return $"Indisponible pour ce jeu ou cette version (pris en charge sur Noir 2 anglais et {EmeraldRom.Names}).";
-        if (core.Id != "desmume") return "Indisponible avec ce moteur (utilise DeSmuME).";
-        return null;
+        if (!hasCheats && !NativeFieldOverlay.IsBlack2(rom)) return $"Indisponible pour ce jeu ou cette version (pris en charge sur Noir 2 anglais, Noir français et {EmeraldRom.Names}).";
+        return Gen5Reason(core, hasCheats);
     }
+    internal static string? Gen5Reason(CoreInfo core, bool hasCheats) =>
+        hasCheats ? "Indisponible avec des codes de triche actifs." : core.Id != "desmume" ? "Indisponible avec ce moteur (utilise DeSmuME)." : null;
 
     public static bool Supports(RomIdentity rom, CoreInfo core) =>
         UnavailableReason(rom, core, false, false) == null;
@@ -43,27 +51,31 @@ public sealed class PermanentRepel(Jeux.GameSupport? own = null)
     {
         if (own != null) { own.SyncRepel(core, Enabled); return; }
         if (core.Info.Systems.Contains(GameSystem.GameBoyAdvance)) { VoyageGen3.SetRepel(core, Enabled); return; }
+        SyncGen5(core, Enabled, Black2);
+    }
+    internal static void SyncGen5(LibretroCore core, bool enabled, Gen5 game)
+    {
         if (core.Info.Id != "desmume") return;
-        bool allow = Enabled && !core.NetActive && (!DuoRam.Present(core) || DuoRam.State(core) == DuoPhase.Free);
-        Sync(core, allow, () => FlushJit(core));
+        bool allow = enabled && !core.NetActive && (!DuoRam.Present(core) || DuoRam.State(core) == DuoPhase.Free);
+        Sync(core, allow, () => FlushJit(core), game);
     }
 
-    internal static void Sync(IGameMemory memory, bool allow, Func<bool> flushJit)
+    internal static void Sync(IGameMemory memory, bool allow, Func<bool> flushJit, Gen5 game)
     {
         if (allow)
         {
-            if (NativeFieldOverlay.Black2IsClear(memory) && IsExpected(memory, CompareWithZero)
-                && memory.W16(RepelCheck + 4, CompareWithSelf) && !flushJit())
-                memory.W16(RepelCheck + 4, CompareWithZero);
+            if (game.Clear(memory) && IsExpected(memory, CompareWithZero, game)
+                && memory.W16(game.Check + 4, CompareWithSelf) && !flushJit())
+                memory.W16(game.Check + 4, CompareWithZero);
         }
-        else if (IsExpected(memory, CompareWithSelf) && memory.W16(RepelCheck + 4, CompareWithZero))
+        else if (IsExpected(memory, CompareWithSelf, game) && memory.W16(game.Check + 4, CompareWithZero))
             flushJit();
     }
 
     /// <summary>Capture un état de jeu toujours propre (sans la modification en RAM).</summary>
-    public byte[]? CleanSaveState(LibretroCore core) => own != null ? own.CleanSaveState(core, Enabled) : CleanSaveState(core, core.SaveState);
+    public byte[]? CleanSaveState(LibretroCore core) => own != null ? own.CleanSaveState(core, Enabled) : CleanSaveState(core, core.SaveState, Black2);
 
-    internal static byte[]? CleanSaveState(IGameMemory memory, Func<byte[]?> capture)
+    internal static byte[]? CleanSaveState(IGameMemory memory, Func<byte[]?> capture, Gen5 game)
     {
         if (VoyageGen3.RepelOn(memory))
         {
@@ -71,20 +83,20 @@ public sealed class PermanentRepel(Jeux.GameSupport? own = null)
             try { return capture(); }
             finally { VoyageGen3.SetRepel(memory, true); }
         }
-        bool patched = IsExpected(memory, CompareWithSelf);
-        if (patched) memory.W16(RepelCheck + 4, CompareWithZero);
+        bool patched = IsExpected(memory, CompareWithSelf, game);
+        if (patched) memory.W16(game.Check + 4, CompareWithZero);
         try { return capture(); }
-        finally { if (patched) memory.W16(RepelCheck + 4, CompareWithSelf); }
+        finally { if (patched) memory.W16(game.Check + 4, CompareWithSelf); }
     }
 
     static bool FlushJit(LibretroCore core) =>
         core.GetOption(CpuOption) == CpuInterpreter || core.SaveState() is { } state && core.LoadState(state);
 
-    static bool IsExpected(IGameMemory memory, ushort comparison)
+    static bool IsExpected(IGameMemory memory, ushort comparison, Gen5 game)
     {
         Span<byte> code = stackalloc byte[8];
-        return memory.Read(RepelCheck, code)
-            && BinaryPrimitives.ReadUInt32LittleEndian(code) == CallIsDepleted
+        return memory.Read(game.Check, code)
+            && BinaryPrimitives.ReadUInt32LittleEndian(code) == game.CallIsDepleted
             && BinaryPrimitives.ReadUInt16LittleEndian(code[4..]) == comparison
             && BinaryPrimitives.ReadUInt16LittleEndian(code[6..]) == SkipActivation;
     }

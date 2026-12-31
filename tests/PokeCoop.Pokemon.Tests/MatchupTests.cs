@@ -78,10 +78,11 @@ public class MatchupTests
     [Theory, InlineData("IREO", "Thunder Shock"), InlineData("IREF", "Éclair"), InlineData("IRED", "Donnerschock"), InlineData("", "Éclair")]
     public void Les_attaques_portent_le_nom_du_jeu(string code, string want) => Assert.Equal(want, GameData.Move(84, code));
 
-    static int[] Menu(int color, params int[] buttons)
+    static int[] Menu(int color, params int[] buttons) => MenuAt(53, color, buttons);
+    static int[] MenuAt(int left, int color, params int[] buttons)
     {
         var px = new int[256 * 384]; Array.Fill(px, 0x292929); string[] p = ["####", "#...#", "#...#", "#...#", "#...#", "####", "#", "#", "#", "#"];
-        foreach (int b in buttons) foreach (int x0 in new[] { 53, 59 }) for (int y = 0; y < 10; y++) for (int x = 0; x < p[y].Length; x++) if (p[y][x] == '#') px[(252 + 48 * (b / 2) + y) * 256 + x0 + 128 * (b % 2) + x] = color;
+        foreach (int b in buttons) foreach (int x0 in new[] { left, left + 6 }) for (int y = 0; y < 10; y++) for (int x = 0; x < p[y].Length; x++) if (p[y][x] == '#') px[(252 + 48 * (b / 2) + y) * 256 + x0 + 128 * (b % 2) + x] = color;
         return px;
     }
     [Fact] public void Le_menu_d_attaque_se_reconnait_a_ses_PP()
@@ -89,6 +90,13 @@ public class MatchupTests
         foreach (int color in new[] { 0xFFFFFF, 0xFF7100, 0xFF084A }) Assert.Equal(15, MoveMenu.Read(Menu(color, 0, 1, 2, 3), 256, 384)); // blanc, orange quand il en reste peu, rouge à zéro
         Assert.Equal(3, MoveMenu.Read(Menu(0xFFFFFF, 0, 1), 256, 384)); Assert.Equal(0, MoveMenu.Read(Menu(0xFFFFFF), 256, 384)); Assert.Equal(0, MoveMenu.Read(Enumerable.Repeat(0xFFFFFF, 256 * 384).ToArray(), 256, 384));
         Assert.Equal(0, MoveMenu.Read(Menu(0xFFFFFF, 0), 512, 768)); Assert.Equal(0, MoveMenu.Read([], 256, 384));
+    }
+
+    [Fact] public void Noir_ecrit_ses_PP_deux_pixels_plus_a_gauche()
+    {
+        var menu = new Jeux.Noir().Moves; foreach (int color in new[] { 0xFFFFFF, 0xFF7100, 0xFF084A }) Assert.Equal(15, menu.Read(MenuAt(51, color, 0, 1, 2, 3), 256, 384, 4));
+        Assert.Equal(5, menu.Read(MenuAt(51, 0xFFFFFF, 0, 2), 256, 384, 2)); Assert.Equal(0, menu.Read(MenuAt(48, 0xFFFFFF, 0, 1, 2, 3), 256, 384, 4)); Assert.Equal(0, menu.Read([], 256, 384, 4));
+        Assert.Equal(MoveMenu.Tag(false, 3), menu.Tag(3)); Assert.True(MoveMenu.Searched("IRAF")); Assert.False(MoveMenu.Searched("CPUE"));
     }
 
     static int[] GbaMenu(int color, int left = 168)

@@ -1,5 +1,5 @@
 # Les essais communs à tous les jeux, sur le banc « jeu » : aucune adresse, aucune valeur propre à un jeu.
-# Un jeu les prend avec « commun: suivi voyage rencontres repousse attaques xp limite » ; n'y mettre que ce qui existe déjà pour ce jeu.
+# Un jeu les prend avec « commun: suivi amis voyage rencontres repousse attaques xp limite » ; n'y mettre que ce qui existe déjà pour ce jeu.
 # Sauvegarde : dans les hautes herbes (sinon « herbes: »), un Centre Pokémon déjà visité, au moins deux Pokémon de niveaux différents,
 # le premier obéissant, plus fort que les sauvages du lieu, au-dessous du niveau 100, avec une attaque qui fait des dégâts en première place.
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
@@ -8,6 +8,12 @@ banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --sc
 joue: boot; info
 attend: SUR LA CARTE : \S
 attend: SUIVI \S.* Full partie=True dresseur=\S.* lieu=\S.* champ=True libre=True avatar=\w+ : \S.* N\.\d+ \d+/[1-9]
+
+[amis : dessinés sur leur case, à côté du joueur]
+joue: boot; ami; ami 1,0; ami 0,-3
+attend: AMI VU 1[12]\d,(8|9|10)\d : 0,0
+attend: AMI VU 1[34]\d,(8|9|10)\d : 1,0
+attend: AMI VU 1[12]\d,[3-6]\d : 0,-3
 
 [voyage : Unstuck au Centre, puis Rassemblement sur la case de départ]
 joue: boot; {herbes}; here; home; place; back; place

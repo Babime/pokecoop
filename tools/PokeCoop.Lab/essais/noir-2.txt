@@ -4,7 +4,7 @@ titre: Noir 2
 rom: IREO 512
 moteurs: desmume
 sauvegarde: noir-2.dsv
-commun: suivi voyage rencontres repousse attaques xp limite
+commun: suivi amis voyage rencontres repousse attaques xp limite
 herbes: 0100000001000000BD01FFFF020000000000000000801F001F00020000800D00
 
 [lancement depuis PokeCoop]

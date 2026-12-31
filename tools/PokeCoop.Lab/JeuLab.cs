@@ -16,7 +16,7 @@ using PokeCoop.Pokemon.Voyage;
 /// --partie "badges lieu [x,y]" : refait d'abord la sauvegarde avec l'équipe de test, à cet endroit (voir Partie.cs) ; « _ » vaut un espace. Pour un dialogue ou un dresseur précis.
 /// La sauvegarde doit être dans les hautes herbes : le banc n'a pas de coordonnées, il part de là et y revient.
 /// ordres : fiche (ce que PokeCoop sait faire ici) | boot (jusqu'à la carte) | info | here | home | back | go octets | place (même case que « here » ?) |
-///          repel 0/1 | vers x,y (à pied : de côté d'abord, puis de haut en bas) | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | effets (efficacité connue, sans toucher à rien) | menu | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe) |
+///          repel 0/1 | vers x,y (à pied : de côté d'abord, puis de haut en bas) | hunt max | wild (l'adversaire est-il dans la liste du lieu ?) | effets (efficacité connue, sans toucher à rien) | menu | ami [dx,dy] (où se dessine un ami à tant de cases du joueur : le milieu de ses pieds ; caché sous une interface du jeu) | strong | xp part plafond (plafond « haut » : le niveau le plus haut de l'équipe) |
 ///          points (retient l'XP) | fight max | gains (juge l'XP gagnée depuis « points ») | free | wait n | touche n [pause] [fois] | T@x,y n | shot nom | state nom | load nom | sram nom | partie nom badges lieu [x,y] (fabrique une partie de test depuis la sauvegarde du jeu, voir Partie.cs) | peek adresse n | poke adresse octets
 /// </summary>
 internal static class JeuLab
@@ -49,13 +49,13 @@ internal static class JeuLab
         var noRepel = PermanentRepel.UnavailableReason(id, info, false, false); var repel = noRepel == null ? new PermanentRepel(support) : null;
         var tracker = GameTrackers.Create(c, id); var s = tracker.Update(0);
 
-        long f = 0; int share = 0, cap = 0; string fight = "-"; TravelPhase phase = 0; byte[]? spot = null; MapPosition? from = null; (uint Key, uint Exp, int Level, bool Out)[] had = []; uint party = 0;
+        long f = 0; int share = 0, cap = 0; string fight = "-"; TravelPhase phase = 0; byte[]? spot = null; MapPosition? from = null; int clear = 0; (uint Key, uint Exp, int Level, bool Out)[] had = []; uint party = 0;
         void Say(string text) => Console.WriteLine($"{f} {text}");
         bool InBattle() => s.Battle is { Result: BattleResult.None };
         bool Ready() => s is { SaveLoaded: true, InOverworld: true } && !InBattle() && (travel?.Ready(c) ?? s.FieldOverlayClear);
         void Step(InputState k = default)
         {
-            f++; repel?.Sync(c); xp?.Apply(c, share, cap); c.Run(k); s = tracker.Update(f);
+            f++; repel?.Sync(c); xp?.Apply(c, share, cap); c.Run(k); s = tracker.Update(f); clear = s.FieldOverlayClear ? clear + 1 : 0;
             if ((s.Battle is { } b ? $"{b.Kind} {b.Result} contre {string.Join(", ", b.Foes.Select(p => $"{p.SpeciesName} N.{p.Level}"))}" : "-") is var t && t != fight) { fight = t; Say("combat : " + t); }
             if (travel != null && travel.Phase(c) is var p2 && p2 != phase) { phase = p2; Say($"phase {p2}"); }
         }
@@ -165,6 +165,12 @@ internal static class JeuLab
                 {
                     int seen = 0; Until(() => (seen = Buttons()) != 0, 3000, i => i % 60 is > 40 and < 46 ? PadButtons.A : PadButtons.None);
                     Say($"{(seen != 0 ? "MENU VU" : "MENU PAS VU")} {seen} : {string.Join(", ", s.Matchup?.Mine.FirstOrDefault()?.Moves.Select(m => $"{m.Name} ×{string.Join('/', m.Against ?? [])}") ?? [])}"); break;
+                }
+                case "ami": // comme CoopSession : trois images de carte libre, puis la place que donne le suivi
+                {
+                    for (int i = 0; i < 4; i++) Step(); var d = (w.ElementAtOrDefault(1) ?? "0,0").Split(',').Select(int.Parse).ToArray(); const int wide = 16, high = 32;
+                    var told = clear < 3 ? "AMI CACHÉ" : s.Position is { } p && tracker.TryProject(p with { X = p.X + d[0], Y = p.Y + d[1] }, wide, high, out var x, out var y) ? $"AMI VU {MathF.Round(x + wide / 2f)},{MathF.Round(y + high)}" : "AMI HORS DE L'ÉCRAN";
+                    Say($"{told} : {d[0]},{d[1]} depuis {s.Position?.X},{s.Position?.Y}"); break;
                 }
                 case "strong": // l'équipe frappe fort et tient bon, pour finir vite un combat
                     Points(); for (int i = 0; i < s.Party.Count; i++)

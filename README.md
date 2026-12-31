@@ -164,7 +164,7 @@ Clique sur une commande, puis appuie sur la touche ou le bouton voulu.
 
 **Auto-clic** : au même endroit, choisis une touche ou un bouton pour **A en rafale** ou **B en rafale**. Tant que tu le tiens, PokeCoop appuie environ sept fois par seconde (plus vite en accéléré). En jeu, cette touche ne sert plus qu'à cela. L2 et R2 perdent leur raccourci si tu leur donnes un rôle.
 
-**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Dans Noir 2 en anglais, dans Émeraude, Rouge Feu et Vert Feuille en français et dans Radical Red, il est écrit dans le menu des attaques du jeu ; ailleurs, dans un panneau à côté. Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
+**Efficacité des attaques** : en combat, PokeCoop affiche l'effet de chaque attaque sur l'adversaire (×2, ×0,5, ×0…). Dans Noir 2 en anglais, dans Noir, Émeraude, Rouge Feu et Vert Feuille en français et dans Radical Red, il est écrit dans le menu des attaques du jeu ; ailleurs, dans un panneau à côté. Le calcul suit la table des types ; il ignore les talents, les objets et la météo. Rien ne s'affiche si la ROM change le type d'une espèce ou d'une attaque, ou une règle de la table. Se coupe dans **Réglages → Jeu**.
 
 **Fiche de l'adversaire** : types, faiblesses et résistances, stats de base, évolutions. Chaque information s'active à part dans **Réglages → Jeu**. PokeCoop ne montre que ce qui est public pour l'espèce, jamais l'objet, le talent, les attaques ou les stats exactes de ce Pokémon. Une information changée par le mélange est cachée.
 

@@ -4,7 +4,7 @@ titre: Noire
 rom: IRBF 256
 moteurs: desmume
 sauvegarde: noire.sav
-commun: suivi rencontres
+commun: suivi amis rencontres repousse attaques
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --script
 
 [préparer]
@@ -47,21 +47,33 @@ attend: COMBAT FINI
 attend: SUIVI .* champ=True libre=True
 refuse: combat : (Wild|Link|Other|Trainer (Lost|Ran))
 
-[carte libre : pas avec le menu ouvert]
+[carte libre : pas avec le menu ouvert, qui cache les amis]
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
-joue: boot; info; X 6; info; wait 60; info; B 6 60; info
+joue: boot; info; ami; X 6; info; wait 60; info; ami; B 6 60; info; ami
 attend: SUIVI .* champ=True libre=True
+attend: AMI VU
 attend: SUIVI .* champ=True libre=False
 attend: SUIVI .* champ=True libre=False
+attend: AMI CACHÉ
 attend: SUIVI .* champ=True libre=True
+attend: AMI VU
 
-[carte libre : pas pendant un dialogue, devant le panneau de la Route 1]
+[carte libre : pas pendant un dialogue, qui cache les amis, devant le panneau de la Route 1]
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 2_Route_1_787,688 --script
-joue: boot; info; Up 6 30; info; A 6 60; info; free; info
+joue: boot; info; Up 6 30; info; ami; A 6 60; info; ami; free; info; ami
 attend: SUIVI .* case=787,688 champ=True libre=True
 attend: SUIVI .* case=787,688 champ=True libre=True
+attend: AMI VU
 attend: SUIVI .* case=787,688 champ=True libre=False
+attend: AMI CACHÉ
 attend: SUIVI .* case=787,688 champ=True libre=True
+attend: AMI VU
+
+# L'équipe est au niveau 15 à 24, les sauvages de la Route 14 autour de 47.
+[repousse : avec elle, un plus fort arrive quand même]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 8_Route_14 --script
+joue: boot; repel 1; hunt 3000
+attend: RENCONTRE
 
 [lancement depuis PokeCoop]
 moteurs:

@@ -44,10 +44,10 @@ Un jeu a son fichier dans `src/PokeCoop.Pokemon/Jeux`, une classe `GameSupport` 
 
 | Ordre | Mécanique | À redéfinir | Mot de `commun:` | Modèle GBA | Modèle DS |
 |---|---|---|---|---|---|
-| 1 | Suivi : équipe, lieu, combat | `Tracker`, `FieldClear` | `suivi` | `KantoGba.cs` | `DsTracker.cs` (table `For`) |
+| 1 | Suivi : équipe, lieu, combat, amis cachés sous les menus | `Tracker`, `FieldClear` | `suivi amis` | `KantoGba.cs` | `DsTracker.cs` (table `For`) |
 | 2 | Pokémon sauvages du lieu | `Wild`, `Icons` | `rencontres` | `KantoWild.cs` | `WildZones.cs` |
-| 3 | Efficacité dans le menu d'attaque | `Moves` | `attaques` | `KantoMoveMenu` | `MoveMenu.cs` |
-| 4 | Repousse permanente | `RepelReason`, `SyncRepel`, `CleanSaveState` | `repousse` | `KantoRepel` | `PermanentRepel.cs` |
+| 3 | Efficacité dans le menu d'attaque | `Moves` | `attaques` | `KantoMoveMenu` | `MoveMenu.cs` (`Gen5`) |
+| 4 | Repousse permanente | `RepelReason`, `SyncRepel`, `CleanSaveState` | `repousse` | `KantoRepel` | `PermanentRepel.cs` (fiche `Gen5`) |
 | 5 | Rassemblement et Unstuck | `Travel` | `voyage` | `KantoTravel.cs`, `tools/kanto-gba/travel.c` | `VoyageGen5.cs`, `tools/voyage-nds` |
 | 6 | MultiXP et limite de niveau | `Prepare`, `Experience`, `LevelCaps` | `xp limite` | `KantoExperience.cs`, `tools/kanto-gba/experience.c` | `Gen5Experience.cs`, `tools/experience-nds` |
 
@@ -56,7 +56,12 @@ Un jeu a son fichier dans `src/PokeCoop.Pokemon/Jeux`, une classe `GameSupport` 
 ## Trouver les adresses
 
 1. **Partir des noms.** Les fonctions utiles sont déjà nommées avec leur adresse dans les `.ld` de `tools/*` et dans les commentaires du code. Cherche les mêmes noms dans le projet qui décompile le nouveau jeu : [pokeemerald](https://github.com/pret/pokeemerald) et [pokefirered](https://github.com/pret/pokefirered) pour la GBA, [pokeplatinum](https://github.com/pret/pokeplatinum) et [pokeheartgold](https://github.com/pret/pokeheartgold) pour la génération 4, [pokebw2](https://github.com/fuddlesworth/pokebw2) pour Noir 2 et Blanc 2.
-2. **Sinon, partir des octets.** D'une langue ou d'une version à l'autre, le code d'une fonction change peu, mais ses adresses changent. Cherche le début de la fonction connue dans la nouvelle ROM, en ignorant les appels (`BL`) et les constantes. Une seule réponse : c'est elle. Écris un petit script pour toute la liste plutôt que de chercher fonction par fonction.
+2. **Sinon, partir des octets.** D'une langue ou d'une version à l'autre, le code d'une fonction change peu, mais ses adresses changent. Cherche le début de la fonction connue dans la nouvelle ROM, en ignorant les appels (`BL`) et les constantes. Sur DS, le banc le fait, pour toute une liste en une seconde :
+   ```powershell
+   tools\PokeCoop.Lab\bin\Release\net8.0\PokeCoop.Lab.exe cherche "<rom connue>" "<nouvelle rom>" 36:0217DD55 arm9:02016D69
+   tools\PokeCoop.Lab\bin\Release\net8.0\PokeCoop.Lab.exe cherche "<rom>" --lire 21:021A9374
+   ```
+   Le nombre devant l'adresse est l'overlay (Noir 2 : la carte est dans le 36, 35, 12 et 11 ; Noir : 21, 20, 10). Bonne réponse : plus de 80 %, loin devant la deuxième. En dessous, lis les deux codes côte à côte avec `--lire`, ou pars d'une fonction voisine qui l'appelle. Une fonction de quelques instructions seulement ne se cherche pas seule : pars de celle qui l'appelle.
 3. **Vérifier chaque adresse** en lisant la mémoire pendant la partie (`peek` du banc) avant d'écrire du code qui s'en sert.
 
 Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le PATH, donne son dossier `bin` à `compiler.ps1` avec `-Gcc` (sous Windows : `C:\Program Files\Arm\GNU Toolchain…\bin`).
@@ -82,6 +87,8 @@ Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le P
 - **Noir et Blanc ne sont pas Noir 2 en plus vieux :** les fiches du jeu y ont le même début, puis des champs en moins. Une adresse juste ne suffit pas ; compare les deux fiches mot à mot en mémoire (`peek`) avant de reprendre un décalage de Noir 2.
 - **« Trainer » contre un sauvage, « Lost » sans perdre de PV :** le suivi lit la fiche de combat au mauvais endroit, la partie fabriquée n'y est pour rien.
 - **DS : les personnages d'un lieu n'existent qu'après y être entré à pied.** Une partie fabriquée directement sur une route n'a pas de dresseurs. Pose le joueur dans le lieu voisin (`--partie "badges lieu x,y"`), puis entre avec `vers x,y`.
+- **Génération 5 : l'herbe qui bouge traverse la Repousse.** C'est le jeu qui le veut, l'objet Repousse fait pareil. Dans Noir, une Nanméouïe isolée pendant l'essai n'est donc pas une panne ; relance-le.
+- **Une petite différence de dessin suffit à cacher le menu d'attaque :** Noir écrit « PP » deux pixels plus à gauche que Noir 2.
 - **Le `banc:` d'un jeu qui se fabrique sa sauvegarde n'a pas `--sav {sav}`.** Un essai propre à ce jeu doit redonner son `banc:` avec, sinon il échoue sur « PAS ATTEINT : la carte ».
 - **Le dernier Centre Pokémon change dès qu'on entre dans un Centre** : Unstuck ne ramène pas forcément là où l'on croit.
 
