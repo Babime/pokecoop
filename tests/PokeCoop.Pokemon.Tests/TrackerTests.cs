@@ -40,6 +40,14 @@ public class TrackerTests
         Assert.Equal(["Pikachu", "Salamèche"], s.Party.Select(p => p.SpeciesName)); Assert.Null(s.Battle);
         Assert.Equal(new MapPosition("kanto-gen3", 3, 0, 10, 8, Facing.Down, false, 88, "Bourg Palette"), s.Position);
     }
+    /// <summary>Radical Red charge la sauvegarde et le personnage dès l'écran-titre, avant toute carte : sans ce contrôle, les amis le voyaient à Bourg-en-Vol.</summary>
+    [Fact]
+    public void Aucun_lieu_tant_qu_aucune_carte_n_est_chargee()
+    {
+        var (m, t) = FireRed(); var a = Gen3Tracker.FrLg.Known; m.Set(a.Header, new byte[0x1C]); var s = Run(m, t);
+        Assert.True(s.SaveLoaded); Assert.False(s.InOverworld); Assert.Null(s.Position);
+        m.Set(a.Header + 0x14, 88); Assert.Equal("Bourg Palette", Run(m, t).Position?.ZoneName);
+    }
     [Fact]
     public void RougeFeu_projection_ancree_aux_pieds()
     {

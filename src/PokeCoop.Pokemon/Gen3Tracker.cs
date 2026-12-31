@@ -196,8 +196,10 @@ sealed class Gen3Tracker : IGameTracker
     void ReadPosition()
     {
         _shown = default;
-        bool ok = FindPlayer(out var ob) && _a.Sprites != 0; _overworld = ok && !_inBattle && OnField();
-        if (_inBattle && _pos == null && _a.Header != 0 && _a.Sb1Ptr != 0)
+        // Radical Red remet le personnage en place dès l'écran-titre : tant qu'aucune carte n'est chargée, il n'est nulle part.
+        bool loaded = _a.Header == 0 || _m.Bytes(_a.Header, 0x1C) is { } header && header.AsSpan().ContainsAnyExcept((byte)0);
+        byte[] ob = []; bool ok = loaded && FindPlayer(out ob) && _a.Sprites != 0; _overworld = ok && !_inBattle && OnField();
+        if (_inBattle && loaded && _pos == null && _a.Header != 0 && _a.Sb1Ptr != 0)
         {
             // Reprise directe en combat, sans image sur la carte pour initialiser le lieu.
             uint save = Sb1; int z = _m.U8(_a.Header + 0x14);
