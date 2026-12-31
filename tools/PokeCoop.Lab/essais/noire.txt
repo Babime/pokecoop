@@ -4,7 +4,7 @@ titre: Noire
 rom: IRBF 256
 moteurs: desmume
 sauvegarde: noire.sav
-commun: suivi amis voyage rencontres repousse attaques
+commun: suivi amis voyage rencontres repousse attaques xp limite
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --script
 
 [préparer]
@@ -102,6 +102,31 @@ refuse: ARRIVÉ|phase Moving
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 8_Route_14 --script
 joue: boot; repel 1; hunt 3000
 attend: RENCONTRE
+
+# Deux badges : la limite du défi est celle du troisième champion, 23. Rattata est déjà au-dessus.
+[limite : celle du défi suit les badges de la partie]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; strong; points; xp 100 défi; hunt 4000; fight; gains
+attend: COMBAT FINI
+attend: 2 Rattata N\.24→24 XP 13824 \+0 à la limite
+attend: XP JUSTE : part 100 %, limite 23
+
+# Un sauvage de niveau 47 donne bien plus qu'un niveau. Au niveau 21, Pikachu a 9261 points d'XP. Roucool gagne plus ou moins selon le sauvage : rien d'exact à attendre de lui.
+[limite : un gros gain s'arrête au point près]
+duree: 90
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 8_Route_14 --script
+joue: boot; strong; points; xp 100 21; hunt 4000; fight; gains
+attend: COMBAT FINI
+attend: 1 Pikachu N\.20→21 XP 8000 \+1261$
+attend: 2 Rattata N\.24→24 XP 13824 \+0 à la limite
+attend: XP JUSTE : part 100 %, limite 21
+
+# La partie fabriquée n'a qu'un Super Bonbon, dans la deuxième poche du sac : s'il sert à la fin, c'est que le jeu l'avait gardé.
+[limite : un Super Bonbon est refusé au niveau permis, gardé, puis sert jusqu'à la limite]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 2_Route_1 --script
+joue: boot; xp 0 20; X 6 60; T@64,60 6 150; Right 6 60; A 6 60 2; A 6 120; points; A 6 90; xp 0 21; A 6 60; points
+attend: XP Pikachu N\.20 8000 \|
+attend: XP Pikachu N\.21 9261 \|
 
 [lancement depuis PokeCoop]
 moteurs:

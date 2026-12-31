@@ -10,6 +10,7 @@
     <EmbeddedResource Include="Experience\bpe?.bin" LogicalName="experience.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Experience\anglais.bin" LogicalName="experience.anglais.bin" />
     <EmbeddedResource Include="Experience\ireo.bin" LogicalName="experience.ireo.bin" />
+    <EmbeddedResource Include="Experience\irbf.bin" LogicalName="experience.irbf.bin" />
     <EmbeddedResource Include="Voyage\bpe?.bin" LogicalName="voyage.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Voyage\ireo.bin" LogicalName="voyage.ireo.bin" />
     <EmbeddedResource Include="Voyage\irbf.bin" LogicalName="voyage.irbf.bin" />

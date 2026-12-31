@@ -61,7 +61,7 @@ Un jeu a son fichier dans `src/PokeCoop.Pokemon/Jeux`, une classe `GameSupport` 
    tools\PokeCoop.Lab\bin\Release\net8.0\PokeCoop.Lab.exe cherche "<rom connue>" "<nouvelle rom>" 36:0217DD55 arm9:02016D69
    tools\PokeCoop.Lab\bin\Release\net8.0\PokeCoop.Lab.exe cherche "<rom>" --lire 21:021A9374
    ```
-   Le nombre devant l'adresse est l'overlay (Noir 2 : la carte est dans le 36, 35, 12 et 11 ; Noir : 21, 20, 10). Bonne réponse : plus de 80 %, loin devant la deuxième. En dessous, lis les deux codes côte à côte avec `--lire`, ou pars d'une fonction voisine qui l'appelle. Une fonction de quelques instructions seulement ne se cherche pas seule : pars de celle qui l'appelle.
+   Le nombre devant l'adresse est l'overlay (Noir 2 : la carte est dans le 36, 35, 12 et 11, le combat dans le 167, le menu d'équipe dans le 165 ; Noir : 21, 20, 10, puis 93 et 91). `--somme` donne la somme de contrôle de plusieurs morceaux de code. Bonne réponse : plus de 80 %, loin devant la deuxième. En dessous, lis les deux codes côte à côte avec `--lire`, ou pars d'une fonction voisine qui l'appelle. Une fonction de quelques instructions seulement ne se cherche pas seule : pars de celle qui l'appelle.
 3. **Vérifier chaque adresse** en lisant la mémoire pendant la partie (`peek` du banc) avant d'écrire du code qui s'en sert.
 
 Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le PATH, donne son dossier `bin` à `compiler.ps1` avec `-Gcc` (sous Windows : `C:\Program Files\Arm\GNU Toolchain…\bin`).
@@ -93,6 +93,8 @@ Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le P
 - **Une petite différence de dessin suffit à cacher le menu d'attaque :** Noir écrit « PP » deux pixels plus à gauche que Noir 2.
 - **Le `banc:` d'un jeu qui se fabrique sa sauvegarde n'a pas `--sav {sav}`.** Un essai propre à ce jeu doit redonner son `banc:` avec, sinon il échoue sur « PAS ATTEINT : la carte ».
 - **Le dernier Centre Pokémon change dès qu'on entre dans un Centre** : Unstuck ne ramène pas forcément là où l'on croit.
+- **Une partie fabriquée ailleurs dans Noir 2 ne se croit plus sur la carte** (vu sur la Route 20 et au Ranch, cause non cherchée). `--partie "0 -"` change l'équipe et laisse le joueur où il est.
+- **La limite de niveau se vérifie avec un gros gain.** Contre un sauvage faible, personne n'approche de la limite, et un réserviste déjà au-dessus ne reçoit rien de toute façon : l'essai commun passe même si le gain n'est pas coupé. Voir « un gros gain s'arrête au point près » dans `noire.txt`.
 
 ## Terminer une mécanique
 

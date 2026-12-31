@@ -7,7 +7,8 @@ public class Gen5ExperienceTests
 {
     const uint Place = Gen5Experience.Place, Config = Place + 4, Main = 0x02010000, Overlay = 0x021A0000, Site = Overlay + 0x100;
     const uint Original = 0xEC96F6DE;
-    static readonly byte[] Program = Gen5Experience.LoadProgram();
+    static readonly byte[] Program = Gen5Experience.LoadProgram(Gen5Experience.Black2);
+    static Gen5Experience.Edition Edition(string code) => code == "IREO" ? Gen5Experience.Black2 : Gen5Experience.Black;
 
     static byte[] Code(int length, int seed)
     {
@@ -27,7 +28,7 @@ public class Gen5ExperienceTests
         Gen5Experience.Section overlay = new(0, Overlay, [(Overlay + 0x80, 0x100)], [(Site, Original, 8)]);
         main = main with { Sum = Gen5Experience.Sum(memory, main) };
         overlay = overlay with { Sum = Gen5Experience.Sum(memory, overlay) };
-        return (memory, new(Program, main, [overlay]));
+        return (memory, new(Program, Gen5Experience.Black2 with { Main = main, Overlays = [overlay] }));
     }
     static void LoadOverlay(FakeMemory memory)
     {
@@ -35,17 +36,34 @@ public class Gen5ExperienceTests
         memory.Set32(Site, Original);
     }
 
-    [Fact]
-    public void Embedded_program_fits_its_place_and_every_entry_is_inside()
+    [Theory]
+    [InlineData("IREO")]
+    [InlineData("IRBF")]
+    public void Embedded_program_fits_its_place_and_every_entry_is_inside(string code)
     {
-        Assert.InRange(Program.Length, 20, 0x400);
-        Assert.Equal(0u, BitConverter.ToUInt32(Program, 4));
+        var program = Gen5Experience.LoadProgram(Edition(code));
+        Assert.InRange(program.Length, 20, 0x400);
+        Assert.Equal(0u, BitConverter.ToUInt32(program, 4));
         foreach (int entry in new[] { 8, 12, 16 })
         {
-            uint at = BitConverter.ToUInt32(Program, entry);
+            uint at = BitConverter.ToUInt32(program, entry);
             Assert.Equal(1u, at & 1);
-            Assert.InRange(at, Place + 20, Place + (uint)Program.Length);
+            Assert.InRange(at, Place + 20, Place + (uint)program.Length);
         }
+    }
+
+    [Theory]
+    [InlineData("IREO")]
+    [InlineData("IRBF")]
+    public void Every_game_function_called_by_the_program_is_checked_before(string code)
+    {
+        var game = Edition(code);
+        var program = Gen5Experience.LoadProgram(game);
+        var called = Enumerable.Range(5, program.Length / 4 - 5).Select(i => BitConverter.ToUInt32(program, i * 4)).Where(a => a is >= 0x02000000 and < Place).Distinct().ToList();
+        Assert.Equal(8, called.Count);
+        var known = game.Overlays[0].Code.Concat(game.Main.Code).ToList();
+        Assert.All(called, a => Assert.Contains(known, c => a >= c.At && a < c.At + c.Length));
+        Assert.All(game.Overlays, o => Assert.All(o.Calls, c => Assert.Contains(o.Code, p => c.At >= p.At && c.At + 4 <= p.At + p.Length)));
     }
 
     [Fact]
@@ -54,6 +72,10 @@ public class Gen5ExperienceTests
         // Two original calls of IREO: battle to main program, party menu to main program.
         Assert.Equal(0xFBBEF664, Gen5Experience.Call(0x021AF070, 0x020137F1));
         Assert.Equal(0xFBE7F67A, Gen5Experience.Call(0x021A2526, 0x0201CCF9));
+        // The same ones in IRBF.
+        Assert.Equal(0xFE6BF645, Gen5Experience.Call(0x021CB48E, 0x02011169));
+        Assert.Equal(0xFFF1F659, Gen5Experience.Call(0x021BDE36, 0x02017E1D));
+        Assert.Equal(0xFD52F659, Gen5Experience.Call(0x021BE374, 0x02017E1D));
         Assert.Equal(0xF802F000, Gen5Experience.Call(0x02000000, 0x02000009));
     }
 
@@ -62,7 +84,10 @@ public class Gen5ExperienceTests
     {
         Assert.Null(Gen5Experience.Create("IRDO"));
         Assert.Null(Gen5Experience.Create("IREF"));
-        Assert.NotNull(Gen5Experience.Create("IREO"));
+        Assert.Null(Gen5Experience.Create("IRBO"));
+        Assert.Null(Gen5Experience.Create("IRAF"));
+        Assert.Equal("Pokémon Noir 2", Gen5Experience.Create("IREO")!.GameName);
+        Assert.Equal("Pokémon Noir", Gen5Experience.Create("IRBF")!.GameName);
 
         void Untouched(Action<FakeMemory> change)
         {
@@ -151,15 +176,25 @@ public class Gen5ExperienceTests
     }
 
     [Fact]
-    public void Badges_come_from_the_loaded_save()
+    public void The_challenge_cap_of_Black_follows_its_own_gym_leaders()
+    {
+        var name = Gen5Experience.Create("IRBF")!.GameName;
+        Assert.Equal([14, 20, 23, 27, 31, 35, 39, 43, 54], Enumerable.Range(0, 9).Select(b => LevelCaps.For(LevelCaps.Auto, name, b)));
+    }
+
+    [Theory]
+    [InlineData("IREO", 0x02140F60u, 0x21104u)]
+    [InlineData("IRBF", 0x021460E8u, 0x21204u)]
+    public void Badges_come_from_the_loaded_save(string code, uint control, uint badge)
     {
         var memory = FakeMemory.Ds();
-        Assert.Equal(-1, Gen5Experience.Badges(memory));
-        memory.Set32(0x02140F60, 0x02200000);
+        var game = Gen5Experience.Create(code)!;
+        Assert.Equal(-1, game.ReadBadges(memory));
+        memory.Set32(control, 0x02200000);
         memory.Set32(0x02200010, 0x02200100);
-        Assert.Equal(-1, Gen5Experience.Badges(memory));
+        Assert.Equal(-1, game.ReadBadges(memory));
         memory.Set32(0x02200134, 0x02210000);
-        memory.Set(0x02210000 + 0x21104, 0b0000_0111);
-        Assert.Equal(3, Gen5Experience.Badges(memory));
+        memory.Set(0x02210000 + badge, 0b0000_0111);
+        Assert.Equal(3, game.ReadBadges(memory));
     }
 }

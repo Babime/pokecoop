@@ -3,16 +3,16 @@ using PokeCoop.Pokemon;
 using GameData = PokeCoop.Pokemon.GameData;
 
 /// <summary>
-/// Fabrique une partie de test à partir d'une sauvegarde faite juste après l'introduction : une équipe, des badges, et le joueur dans les hautes herbes.
+/// Fabrique une partie de test à partir d'une sauvegarde faite juste après l'introduction : une équipe, des badges, un Super Bonbon, et le joueur dans les hautes herbes.
 /// Personne n'a besoin de jouer pour essayer un nouveau jeu. Générations 5 seulement pour l'instant : ailleurs, seules l'équipe et les badges changent.
 /// </summary>
 internal static class Partie
 {
     static readonly (ushort Species, byte Level, ushort[] Moves)[] Team = [(25, 20, [85, 33, 45, 98]), (19, 24, [33, 98]), (16, 15, [33, 16])];
 
-    const int LastCenter = 0x70; const ushort Ogoesse = 3;
+    const int LastCenter = 0x70; const ushort Ogoesse = 3; const int RareCandy = 50;
 
-    /// <param name="place">Lieu voulu, comme PokeCoop l'affiche : « Route 3 ». Suivi de « x,y », le joueur est sur cette case au lieu d'être dans l'herbe.</param>
+    /// <param name="place">Lieu voulu, comme PokeCoop l'affiche : « Route 3 ». Suivi de « x,y », le joueur est sur cette case au lieu d'être dans l'herbe. « - » : il reste où il est.</param>
     public static (byte[] Save, string Note) Make(byte[] save, string romPath, string place, int badges)
     {
         var s = SaveUtil.GetVariantSAV(save) ?? throw new InvalidDataException("ERREUR partie : sauvegarde illisible. Le jeu a-t-il vraiment sauvegardé ?"); int slot = 0;
@@ -27,7 +27,11 @@ internal static class Partie
         }
         if (s is not SAV5 five) return (s.Write().ToArray(), $"équipe de {slot}, lieu inchangé");
         int cut = place.LastIndexOf(' '); int[]? at = cut > 0 && place[(cut + 1)..].Split(',') is [var px, var py] ? [int.Parse(px), int.Parse(py)] : null; if (at != null) place = place[..cut];
-        five.Misc.Badges = (1 << badges) - 1; var (zone, x, y) = Find(romPath, place, s is SAV5B2W2, at);
+        // Un seul : s'il sert après un refus, c'est que le jeu l'avait gardé.
+        var bag = five.Inventory; var medicine = bag.First(p => p.Type == InventoryType.Medicine); medicine.RemoveAll(); medicine.GiveItem(five, RareCandy, 1); five.Inventory = bag;
+        five.Misc.Badges = (1 << badges) - 1;
+        if (place == "-") return (s.Write().ToArray(), $"équipe de {slot}, {badges} badges, lieu inchangé");
+        var (zone, x, y) = Find(romPath, place, s is SAV5B2W2, at);
         // PKHeX appelle Z la hauteur, et Y la case du nord au sud.
         var p = five.PlayerPosition; p.M = zone; p.X = x; p.Y = y; p.Z = 0;
         // Dernier Centre visité : une partie neuve n'a que la maison, où une scène du début attend encore. Même numéro dans Noir et Noir 2.

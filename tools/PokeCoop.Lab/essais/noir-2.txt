@@ -7,6 +7,13 @@ sauvegarde: noir-2.dsv
 commun: suivi amis voyage rencontres repousse attaques xp limite
 herbes: 0100000001000000BD01FFFF020000000000000000801F001F00020000800D00
 
+# Copie de la partie avec l'équipe de test et un seul Super Bonbon, dans la troisième poche du sac : s'il sert à la fin, c'est que le jeu l'avait gardé.
+[limite : un Super Bonbon est refusé au niveau permis, gardé, puis sert jusqu'à la limite]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --partie 0_- --script
+joue: boot; xp 0 20; X 6 60; T@64,100 6 150; Right 6 60 2; A 6 60 2; A 6 120; points; A 6 90; xp 0 21; A 6 60; points
+attend: XP Pikachu N\.20 8000 \|
+attend: XP Pikachu N\.21 9261 \|
+
 [lancement depuis PokeCoop]
 moteurs:
 banc: ui {work}

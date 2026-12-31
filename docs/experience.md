@@ -4,6 +4,7 @@
 |---|---|---|
 | Pokémon Émeraude, édition française (BPEF v0), randomisée ou non, et édition anglaise USA/Europe d'origine (BPEE v0), en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
 | Pokémon Noir 2, édition anglaise USA/Europe, IREO v0, randomisée ou non, en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
+| Pokémon Noir, édition française, IRBF v0, randomisée ou non, en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
 | Pokémon Rouge Feu et Vert Feuille, éditions françaises (BPRF et BPGF v0), randomisés ou non, en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
 | Pokémon Radical Red, la version connue de PokeCoop (reconnue à son empreinte), en solo ou en monde partagé | Off ou 50 à 100 %, par joueur et par jeu | XP de combat et Super Bonbons |
 | Émeraude anglaise mélangée ou modifiée, autres éditions d'Émeraude, jeux reconstruits à partir de son code et autres jeux | Indisponible | Indicatif si le suivi du jeu le permet |
@@ -34,14 +35,17 @@ Le code ARM/Thumb de PokeCoop est dans `tools/experience-gba`. `tools\experience
 
 [Symboles BPEE](https://github.com/pret/pokeemerald/tree/symbols)
 
-## Noir 2 (IREO v0)
+## Noir 2 (IREO v0) et Noir en français (IRBF v0)
 
-- **Reconnaissance.** Le code du jeu et sa révision sont lus en mémoire, puis une somme de contrôle couvre toutes les routines utilisées : programme principal, combat (overlay 167) et menu d'équipe (overlay 165). Le randomiseur de PokeCoop ne change pas ces routines, une partie mélangée est donc prise en charge. Au moindre écart, rien n'est écrit et le menu indique « INDISPONIBLE ».
+Les deux jeux partagent la même source et le même comportement ; seules les adresses changent (`tools/experience-nds/jeux`, `Gen5Experience.Edition`).
+
+- **Reconnaissance.** Le code du jeu et sa révision sont lus en mémoire, puis une somme de contrôle couvre toutes les routines utilisées : programme principal, combat (overlay 167 de Noir 2, 93 de Noir) et menu d'équipe (overlay 165 de Noir 2, 91 de Noir). Le randomiseur de PokeCoop ne change pas ces routines, une partie mélangée est donc prise en charge. Au moindre écart, rien n'est écrit et le menu indique « INDISPONIBLE ».
 - **Mise en place.** La cartouche n'est jamais modifiée. Le programme (`tools/experience-nds`, 440 octets) est posé en RAM à `0x023D8000`, juste après la zone du combat à deux. Quatre appels du jeu y sont redirigés à chaque chargement des overlays : la division de l'XP entre participants, le dernier multiplicateur du gain et les deux lectures de niveau du Super Bonbon.
 - **MultiXP.** Le pourcentage s'applique à la part de base d'un participant. Le jeu ajoute ensuite ses propres facteurs pour chaque bénéficiaire : écart de niveau, échange, Œuf Chance, Exp'Pouvoir. Le gain affiché peut donc s'écarter d'un point du pourcentage exact. Un porteur de Multi Exp resté en réserve garde le meilleur des deux montants. Œufs, Pokémon K.O. et niveaux 100 sont exclus.
 - **Plafond.** Le gain est borné avant que le jeu l'ajoute, MultiXP sur Off compris. À gain nul, le jeu saute le Pokémon : ni message, ni EV. Montées de niveau, attaques et évolutions restent celles du jeu, et aucun niveau acquis n'est retiré.
-- **Super Bonbon.** À partir du plafond, le jeu répond comme au niveau 100 (« It won't have any effect. ») et garde l'objet.
-- **Combat à deux.** Les trois Pokémon engagés par chaque joueur sont concernés, avec les réglages de ce joueur ; ceux restés hors du combat ne reçoivent rien.
+- **Super Bonbon.** À partir du plafond, le jeu répond comme au niveau 100 (« It won't have any effect. », « Ça n'aura aucun effet. ») et garde l'objet.
+- **Niveaux des champions.** La liste de chaque jeu est dans `LevelCaps.cs`. Celle de Noir (14, 20, 23, 27, 31, 35, 39, 43, puis 54) a été comparée aux dresseurs de la ROM d'origine. Une partie dont le mélange change ces niveaux garde cette liste.
+- **Combat à deux** (Noir 2 seulement). Les trois Pokémon engagés par chaque joueur sont concernés, avec les réglages de ce joueur ; ceux restés hors du combat ne reçoivent rien.
 - **Partie partagée synchrone.** Rien n'est posé en mémoire, et un réglage apporté par un état local est neutralisé.
 
-`sh tools/experience-nds/build.sh` régénère le binaire. `tests/experience-nds/native.c` se compile avec un compilateur C et simule les fonctions du jeu. `lab duo5` propose `xp`, `exp`, `solo` et `saveblock` pour les essais sur une vraie cartouche. [Symboles de Blanc 2](https://github.com/fuddlesworth/pokebw2)
+`sh tools/experience-nds/build.sh irbf` régénère le binaire d'un jeu ; sans nom, ceux des deux jeux. `tests/experience-nds/native.c` se compile avec un compilateur C et simule les fonctions du jeu. `lab duo5` propose `xp`, `exp`, `solo` et `saveblock` pour les essais sur une vraie cartouche. [Symboles de Blanc 2](https://github.com/fuddlesworth/pokebw2)

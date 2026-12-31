@@ -6,6 +6,7 @@ using System.Text;
 /// usage : lab cherche romConnue romNouvelle [--long 48] [--dans module] adresse…
 /// Une adresse s'écrit « 0217DD55 » ou « 36:0217DD55 » : module d'où vient la fonction, un numéro d'overlay ou « arm9 ». Sans module, tous ceux qui couvrent l'adresse sont essayés.
 /// --long : instructions comparées. --dans : ne chercher que dans ce module. Elle peut aussi montrer du code au lieu de chercher : lab cherche rom --lire 36:021A0AC0 [--long 48].
+/// --somme 93:021CB254+288,arm9:02018584+12 : somme de ces morceaux (longueurs en octets, hexadécimal), comme celle que Gen5Experience et VoyageGen5 vérifient en mémoire.
 /// La cible des BL et les constantes changent d'une ROM à l'autre : elles sont ignorées. Des instructions en plus ou en moins sont acceptées, et comptées dans le pourcentage.
 /// Une seule réponse nette (loin devant la deuxième) est sans doute la bonne ; il reste à la vérifier en mémoire pendant la partie.
 /// </summary>
@@ -32,6 +33,12 @@ internal static class ChercheLab
         var o = new Dictionary<string, string>(); var pos = new List<string>(); for (int i = 0; i < args.Length; i++) if (args[i].StartsWith("--")) o[args[i][2..]] = args[++i]; else pos.Add(args[i]);
         int size = int.Parse(o.GetValueOrDefault("long", "48")); var known = Modules(File.ReadAllBytes(pos[0]));
         if (o.TryGetValue("lire", out var show)) { foreach (var (m, at) in Places(known, show)) Print(m, at, size); return; }
+        if (o.TryGetValue("somme", out var parts))
+        {
+            uint sum = 2166136261;
+            foreach (var part in parts.Split(',').Select(p => p.Split('+'))) { var (m, at) = Places(known, part[0]).Single(); for (int i = 0; i < Convert.ToInt32(part[1], 16); i++) sum = (sum ^ (byte)(m.Code[at + i / 2] >> i % 2 * 8)) * 16777619; }
+            Console.WriteLine($"SOMME {sum:X8}"); return;
+        }
         var other = Modules(File.ReadAllBytes(pos[1])); if (o.TryGetValue("dans", out var only)) other = [.. other.Where(m => m.Name == only)];
         foreach (var text in pos.Skip(2)) foreach (var (m, at) in Places(known, text))
         {
