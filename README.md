@@ -101,6 +101,7 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 - **Accéléré** : au vote (réglage de départ), décidé par n'importe qui, chacun la sienne, ou coupé. Au vote, un seul « non », un silence de 20 secondes ou un départ garde la vitesse ; revenir à ×1 ne demande l'avis de personne. L'hôte peut changer la règle en jeu. Avec une vitesse commune, le câble link se joue toujours à ×1.
 - **Même vitesse pour tous** : avec une vitesse commune, le salon peut se caler sur le PC le plus lent, pour que personne ne prenne d'avance. Coupé au départ : chacun va alors aussi vite que son PC le permet.
 - **Vitesse réelle** : en accéléré, le bas de l'écran montre la vitesse visée et, si ton PC ne suit pas, celle qu'il tient vraiment (« ×3 · réel ×2,4 »). L'onglet **Joueurs** montre celle de chacun.
+- **Petit PC, jeux DS** : si l'accéléré ne tient pas, PokeCoop dessine moins d'images pour garder la vitesse. L'image est un peu moins fluide, puis redevient normale quand le PC suit. Rien ne change en vitesse normale, en partie partagée, ni quand un autre joueur est à l'écran.
 - **Rassemblement** (F4) : propose de se retrouver là où tu es. Quand tout le monde est prêt, les autres arrivent sur ta case, où qu'elle soit : ville, route, grotte, intérieur, sur l'eau.
 
 ### Rassemblement et Unstuck

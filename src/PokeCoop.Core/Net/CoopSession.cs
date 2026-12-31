@@ -271,7 +271,7 @@ public sealed class CoopSession : IDisposable
             int skip = Array.FindIndex(img.Pixels, c => (uint)c >> 24 > 127) / img.Width; p.Screen = (x, y + Math.Max(0, skip), img.Width, img.Height - Math.Max(0, skip));
             if (_host.FrameAllowsOverlay) (draw ??= []).Add((y + img.Height, x, img, p));
         }
-        if (draw == null) return;
+        _host.KeepsImages = draw != null; if (draw == null) return;
         int limitH = core.System == GameSystem.NintendoDS ? Math.Min(192, core.Height) : core.Height;
         foreach (var (bottom, x, img, _) in draw.OrderBy(d => d.Y))
         {
@@ -286,7 +286,7 @@ public sealed class CoopSession : IDisposable
 
     public void Dispose()
     {
-        _host.FrameDone -= OnFrame; _host.Held = false; Travel.Dispose(); Duo?.Dispose(); Team?.Dispose(); Link?.Dispose(); Shared?.Dispose();
+        _host.FrameDone -= OnFrame; _host.Held = false; _host.KeepsImages = false; Travel.Dispose(); Duo?.Dispose(); Team?.Dispose(); Link?.Dispose(); Shared?.Dispose();
         if (Room != null) { Room.Received -= OnReceived; Room.Joined -= OnJoined; Room.Left -= OnLeft; Room.ConnectionChanged -= OnConnection; Room.Notice -= OnRelay; }
     }
 }

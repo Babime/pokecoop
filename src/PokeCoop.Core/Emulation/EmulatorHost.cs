@@ -29,6 +29,8 @@ public sealed class EmulatorHost : IDisposable
     readonly object _frameLock = new(); int[] _shown = new int[256 * 384]; int _w, _h; long _version;
     bool _shownAllowsOverlay;
     internal bool FrameAllowsOverlay { get; set; }
+    /// <summary>Un autre joueur est à l'écran : il tremblerait si le jeu était dessiné moins souvent que d'ordinaire.</summary>
+    internal bool KeepsImages { get; set; }
     volatile bool _stop, _paused; volatile Exception? _failure;
     readonly ManualResetEventSlim _ready = new();
     readonly string _coreSaveDir; LibretroCore? _core;
@@ -43,7 +45,7 @@ public sealed class EmulatorHost : IDisposable
     public bool Held { get => _held; set { if (value && !_held) KeepBefore(); _held = value; } }
     bool _held; string BeforePath => _o.Saves.ResumePath(_o.Core.Id) + ".avant";
     /// <summary>Garde la reprise d'avant le combat à deux : une partie partagée ne sait pas continuer un tel combat.</summary>
-    void KeepBefore() { try { if (File.Exists(_o.Saves.ResumePath(_o.Core.Id))) File.Copy(_o.Saves.ResumePath(_o.Core.Id), BeforePath, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LibretroCore.Log?.Invoke("[état] " + e.Message); } }
+    void KeepBefore() { _writing.Wait(); try { if (File.Exists(_o.Saves.ResumePath(_o.Core.Id))) File.Copy(_o.Saves.ResumePath(_o.Core.Id), BeforePath, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LibretroCore.Log?.Invoke("[état] " + e.Message); } }
     public bool Muted { get; set; }
     /// <summary>Garder la musique à sa vitesse normale quand le jeu est accéléré, si le jeu et le moteur le permettent.</summary>
     public bool SteadyMusic { get; set; } = true;
@@ -119,7 +121,7 @@ public sealed class EmulatorHost : IDisposable
             _audio?.Start((int)Math.Round(core.SampleRate));
             _ready.Set();
             Loop(core);
-            Persist(core, true); SaveResume(core);
+            Persist(core, true); _writing.Wait(); SaveResume(core);
         }
         catch (Exception e) { _failure = e; LibretroCore.Log?.Invoke("[émulation] " + e); if (_ready.IsSet) Crashed?.Invoke(e.Message); }
         finally
@@ -136,7 +138,7 @@ public sealed class EmulatorHost : IDisposable
     {
         using var timer = new PreciseTimer(); var clock = Stopwatch.StartNew(); using var music = new SteadyMusic(core); var pace = new Pace(); TimeStretch? stretch = null;
         int[] composed = [];
-        double next = 0; long frames = 0, fpsAt = 0; double busy = 0, asked = 1, aimed = 1; int sinceSave = 0, sinceResume = 0, drawn = 0; bool skipping = false;
+        double next = 0; long frames = 0, fpsAt = 0; double busy = 0, asked = 1, aimed = 1; int sinceSave = 0, sinceResume = 0, drawn = 0, skipped = 0; var budget = new DrawBudget();
         void Measure(double now) { frames = 0; busy = 0; fpsAt = (long)(now * 1000); }
         while (!_stop)
         {
@@ -171,15 +173,20 @@ public sealed class EmulatorHost : IDisposable
                 frame = composed;
             }
             // En accéléré, inutile de recopier beaucoup plus de 60 images par seconde pour l'affichage.
-            if (skipping) { if (core.Drew && ++drawn % Math.Max(1, (int)(speed <= 0 ? 8 : speed) / 2) == 0) Publish(core, frame); }
+            if (skipped > 0) { if (core.Drew && ++drawn % DrawBudget.ShowEvery(speed, skipped) == 0) Publish(core, frame); }
             else if (speed is > 0 and <= 1.01 || core.FrameCount % Math.Max(1, (int)(speed <= 0 ? 8 : speed)) == 0) Publish(core, frame);
             // Dessiner coûte cher sur DS. Une image sur deux suffit : les jeux n'en montrent une nouvelle que toutes les deux images.
-            // En sauter davantage dessinerait la carte avec un temps de retard, et les autres joueurs trembleraient dessus.
-            if (_o.Core.SkipOption is { } option && skipping != wanted is <= 0 or >= 2) { skipping = !skipping; core.SetOption(option, skipping ? "1" : "0"); }
+            // Si le PC ne tient pas la vitesse, on en dessine encore moins, sauf quand un autre joueur est à l'écran (la carte aurait un temps
+            // de retard et il tremblerait) et en partie partagée (tous les moteurs doivent faire le même travail).
+            if (_o.Core.SkipOption is { } option)
+            {
+                int skip = wanted is > 0 and < 2 ? 0 : driver != null || KeepsImages ? DrawBudget.Usual : budget.Skip;
+                if (skip != skipped) { skipped = skip; drawn = 0; core.SetOption(option, skip.ToString()); }
+            }
             if (++sinceSave >= 60) { sinceSave = 0; Persist(core, false); }
-            if (++sinceResume >= 1800) { sinceResume = 0; if (driver == null) SaveResume(core); }
+            if (++sinceResume >= 1800) { sinceResume = 0; if (driver == null) SaveResumeAside(core); }
             var t1 = clock.Elapsed.TotalSeconds; busy += t1 - t0; frames++;
-            if (t1 * 1000 - fpsAt >= 1000) { MeasuredFps = frames * 1000.0 / (t1 * 1000 - fpsAt); FrameMs = busy * 1000 / frames; Reading = SpeedReading.Of(wanted, speed, MeasuredFps / core.Fps, 1000 / (FrameMs * core.Fps)); Measure(t1); }
+            if (t1 * 1000 - fpsAt >= 1000) { MeasuredFps = frames * 1000.0 / (t1 * 1000 - fpsAt); FrameMs = busy * 1000 / frames; Reading = SpeedReading.Of(wanted, speed, MeasuredFps / core.Fps, 1000 / (FrameMs * core.Fps)); if (driver == null && !KeepsImages) budget.Next(wanted, Reading); Measure(t1); }
             if (speed <= 0) { next = t1; continue; }
             next += 1 / (core.Fps * speed);
             if (t1 > next + 0.1) next = t1;                 // trop de retard : on repart de maintenant
@@ -228,6 +235,15 @@ public sealed class EmulatorHost : IDisposable
 
     byte[]? CaptureState(LibretroCore core) => SaveStateOverride is { } f ? f(core) : core.SaveState();
     void SaveResume(LibretroCore core) { if (CaptureState(core) is { } s) WriteState(_o.Saves.ResumePath(_o.Core.Id), s); }
+    Task _writing = Task.CompletedTask;
+    /// <summary>Pendant le jeu, seule la copie de l'état arrête l'émulation ; la compression et le disque prennent bien plus de temps et se font à côté.</summary>
+    void SaveResumeAside(LibretroCore core)
+    {
+        if (!_writing.IsCompleted || CaptureState(core) is not { } s) return;
+        var path = _o.Saves.ResumePath(_o.Core.Id); var taken = DateTime.UtcNow;
+        // Datée de la copie, pas de la fin de l'écriture : une sauvegarde faite entre-temps doit rester la plus récente (voir Fresh).
+        _writing = Task.Run(() => { WriteState(path, s); try { File.SetLastWriteTimeUtc(path, taken); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LibretroCore.Log?.Invoke("[état] " + e.Message); } });
+    }
     public static void WriteState(string path, byte[] s)
     {
         try { using var ms = new MemoryStream(); using (var d = new DeflateStream(ms, CompressionLevel.Fastest, true)) d.Write(s); AtomicFile.Write(path, ms.ToArray()); }
