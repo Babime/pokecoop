@@ -196,9 +196,11 @@ public static class RomFolder
         if (run != _run) return; bool changed = Apply(r); Last = r; State = r.State; Progress = ""; _reading = false; Changed?.Invoke(changed); Watch(folder);
         if (_again) { _again = false; Scan(); return; }
         // Un disque débranché ou une copie en cours : on revient voir. Le reste du temps, Windows prévient.
-        if (r.State == FolderState.Absent) After(4000); else if (r.Busy) After(2500);
+        if (r.State == FolderState.Absent) After(4000); else if (r.Busy) After(2500); else Pulse(folder);
     }
     static void After(int ms) { int run = _run; _later?.Dispose(); _later = new(_ => _ui?.Post(_ => { if (run == _run) Scan(); }, null), null, ms, Timeout.Infinite); }
+    /// <summary>Windows ne prévient pas quand le dossier lui-même est débranché, déplacé ou renommé : un coup d'œil de temps en temps suffit.</summary>
+    static void Pulse(string folder) { int run = _run; _later?.Dispose(); _later = new(_ => { if (!Directory.Exists(folder)) _ui?.Post(_ => { if (run == _run && State == FolderState.Ready) Scan(); }, null); }, null, 3000, 3000); }
     static void Watch(string folder)
     {
         if (State == FolderState.Absent) { _watch?.Dispose(); _watch = null; return; } if (_watch != null) return;

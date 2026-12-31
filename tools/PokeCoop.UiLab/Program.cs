@@ -29,7 +29,7 @@ static class Program
         Directory.CreateDirectory(a[0]); int code = 0;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; app.Resources.MergedDictionaries.Add(new() { Source = new("pack://application:,,,/PokeCoop;component/Theme.xaml") });
         app.DispatcherUnhandledException += (_, e) => { Console.WriteLine("ERREUR " + e.Exception); code = 1; e.Handled = true; };
-        string? clip = null; AppState.Copy = t => clip = t; AppState.Paste = () => clip; AppState.OpenPage = u => Console.WriteLine("PAGE " + u); AppState.Load(); CoopSession.FallbackAvatars = PixelArt.Avatar; if (Environment.GetEnvironmentVariable("UILAB_WELCOME") != "1") AppState.Settings.Welcomed = true; AppState.Settings.MenuSounds = false;
+        string? clip = null; AppState.Copy = t => clip = t; AppState.Paste = () => clip; AppState.OpenPage = u => Console.WriteLine("PAGE " + u); AppState.Load(); Dialogs.Folder = (_, _) => Environment.GetEnvironmentVariable("UILAB_FOLDER"); CoopSession.FallbackAvatars = PixelArt.Avatar; if (Environment.GetEnvironmentVariable("UILAB_WELCOME") != "1") AppState.Settings.Welcomed = true; AppState.Settings.MenuSounds = false;
         var w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = 0, ShowActivated = false, ShowInTaskbar = false };
         // Ni la manette ni le clavier du joueur ne doivent arriver ici : la fenêtre ne devient jamais active.
         Gamepad.Ignored = true; w.SourceInitialized += (_, _) => { var h = new System.Windows.Interop.WindowInteropHelper(w).Handle; SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x08000000); }; w.PreviewKeyDown += (_, e) => e.Handled = true; w.Show();
@@ -44,6 +44,8 @@ static class Program
         switch (k)
         {
             case "add": AppState.AddRom(v); break;
+            case "party": // party:jeu|lieu|badges|minutes : une séance inventée, pour voir les fiches remplies
+                var pa = v.Split('|'); var pg = AppState.Library.First(g => g.Title.Contains(pa[0], StringComparison.OrdinalIgnoreCase)); (pg.LastPlace, pg.Badges, pg.PlaySeconds, pg.LastPlayed) = (pa[1], int.Parse(pa[2]), int.Parse(pa[3]) * 60, DateTime.Now.AddHours(-int.Parse(pa[4]))); pg.Party = [new(1, 384, 384, "Rayquaza", "Ray", 42, 120, 131, "", 0, true, false, false, true, 0, ["Dragon"]) { IVs = new(31, 20, 12, 30, 9, 28), Friendship = 140 }, new(2, 25, 25, "Pikachu", "Pika", 24, 0, 60, "", 0, false, false, false, false, 0, ["Électrik"])]; AppState.SaveLibrary(); break;
             case "sav": var p = v.Split('|'); AppState.Saves(AppState.Library.First(g => g.Title.Contains(p[0], StringComparison.OrdinalIgnoreCase))).Import(p[1]); break;
             case "resume": var rp = v.Split('|'); var rf = AppState.Saves(AppState.Library.First(g => g.Title.Contains(rp[0], StringComparison.OrdinalIgnoreCase))).ResumePath(rp[1]); File.Copy(rp[2], rf, true); File.SetLastWriteTimeUtc(rf, DateTime.UtcNow.AddSeconds(5)); break;
             case "file": Dialogs.Open = (_, _) => v; Dialogs.Save = (_, _, _) => v; break;
@@ -56,6 +58,13 @@ static class Program
             case "library": foreach (var gl in AppState.Library) Console.WriteLine($"JEU {gl.Title} | {GameNames.Kind(gl)} | {gl.Header} | parti {gl.Away} | {gl.Source}"); break;
             case "covers": foreach (var gc in AppState.Games) { var tc = System.Diagnostics.Stopwatch.StartNew(); var im = await Task.Run(() => CoverArt.Draw(gc)); File.WriteAllBytes(Path.Combine(dir, "affiche-" + PlaySession.Safe(gc.Title) + ".png"), Png.Encode(im.Pixels, im.Width, im.Height)); Console.WriteLine($"AFFICHE {gc.Title} {tc.ElapsedMilliseconds} ms"); } break;
             case "features": foreach (var gf in AppState.Games) { var tf2 = System.Diagnostics.Stopwatch.StartNew(); var fx = await GameFeatures.Of(gf); Console.WriteLine($"== {gf.Title} ({tf2.ElapsedMilliseconds} ms) mélange : {fx?.MixTrouble ?? "oui"}"); foreach (var x in fx!.All) Console.WriteLine($"   {(x.Works ? "+" : "-")} {x.Name} : {x.State} — {x.Why}"); } break;
+            case "dpi": Dpi = double.Parse(v); break;
+            case "watch": for (int z = 0; z < 200 && AppState.Games.Count() != int.Parse(v); z++) await Task.Delay(50); Console.WriteLine($"CARTES {AppState.Games.Count()} dossier {RomFolder.State}"); break; // attend n cartes
+            case "deletefile": File.Delete(v); break;
+            case "copyfile": var cf = v.Split('|'); File.Copy(cf[0], cf[1], true); break;
+            case "movedir": var md = v.Split('|'); Directory.Move(md[0], md[1]); break;
+            case "reach": Reach(v); break; // reach:nom d'écran : ce que les flèches et la manette n'atteignent pas
+            case "focused": Console.WriteLine("SÉLECTION " + (System.Windows.Input.Keyboard.FocusedElement is DependencyObject fo ? System.Windows.Automation.AutomationProperties.GetName(fo) + " " + fo.GetType().Name : "rien")); break;
             case "back": W.GoBack(); break;
             case "drop": await Library.AddFiles([v]); break;
             case "opts": await W.Play!.Session.Host.Do(core => { foreach (var o in core.OptionChoices.Where(o => o.Key.Contains(v))) Console.WriteLine($"OPT {o.Key} = {string.Join(" | ", o.Value)}"); return 0; }); break;
@@ -141,7 +150,7 @@ static class Program
         await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
     }
     // Clique au hasard sur les boutons visibles. Rien qui ouvre une fenêtre Windows, télécharge ou quitte.
-    static readonly string[] Never = ["Volume", "Sons", " %", "Quitter", "Continuer", "Commencer", "ÉCRAN TITRE", "DERNIÈRE SAUVEGARDE", "Créer et inviter", "Garder comme", "Garder ces", "Ajouter une ROM", "Ajouter ma ROM", "patch", "Importer", "Exporter", "Dossier", "dossier", "Ouvrir le salon", "Télécharger", "Créer le jeu", "Retirer", "Supprimer", "Menu principal", "Randomiser ce jeu", "Rejoindre", "Jouer", "Reprendre", "Relais", "Salons publics", "Plein écran", "Site", "Licence", "Projet"];
+    static readonly string[] Never = ["Volume", "Sons", " %", "Quitter", "Continuer", "Commencer", "RETOUR À MES JEUX", "mon dossier", "de dossier", "Retrouver le fichier", "DERNIÈRE SAUVEGARDE", "Créer et inviter", "Garder comme", "Garder ces", "Ajouter une ROM", "Ajouter ma ROM", "patch", "Importer", "Exporter", "Dossier", "dossier", "Ouvrir le salon", "Télécharger", "Créer le jeu", "Retirer", "Supprimer", "Menu principal", "Randomiser ce jeu", "Rejoindre", "Jouer", "Reprendre", "Relais", "Salons publics", "Plein écran", "Site", "Licence", "Projet"];
     static async Task Monkey(string v)
     {
         var a = v.Split('|'); var r = new Random(int.Parse(a[0])); var end = Environment.TickCount64 + int.Parse(a[1]); int n = 0; var seen = new HashSet<string>(); var play = W.InGame;
@@ -155,6 +164,17 @@ static class Program
         Console.WriteLine($"MONKEY {n} clics, {seen.Count} boutons différents");
     }
     static bool Under(DependencyObject o) { var ov = typeof(MainWindow).GetField("_overlay", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(W); for (var p = o; p != null; p = VisualTreeHelper.GetParent(p)) if (p == ov) return true; return false; }
+    /// <summary>Suit les quatre flèches depuis le bouton de départ. La fenêtre n'est jamais active ici : WPF sait dire où irait la sélection sans la déplacer.</summary>
+    static void Reach(string name)
+    {
+        var all = Find<Button>(W).Where(b => b.IsVisible && b.IsEnabled && b.Focusable && System.Windows.Automation.AutomationProperties.GetName(b) != "").ToList(); var over = all.Where(Under).ToList(); if (over.Count > 0) all = over;
+        var start = over.Count > 0 ? over[0] : W.Shown?.Start is { IsVisible: true, IsEnabled: true } st ? st : all[0]; var seen = new HashSet<DependencyObject> { start }; var todo = new Queue<UIElement>([start]);
+        while (todo.TryDequeue(out var e))
+            foreach (var d in new[] { System.Windows.Input.FocusNavigationDirection.Up, System.Windows.Input.FocusNavigationDirection.Down, System.Windows.Input.FocusNavigationDirection.Left, System.Windows.Input.FocusNavigationDirection.Right })
+                if (e.PredictFocus(d) is UIElement n && seen.Add(n)) todo.Enqueue(n);
+        var lost = all.Where(b => !seen.Contains(b)).Select(b => System.Windows.Automation.AutomationProperties.GetName(b)).ToList();
+        Console.WriteLine($"FLÈCHES {name} : {all.Count - lost.Count}/{all.Count} depuis « {System.Windows.Automation.AutomationProperties.GetName(start)} »{(lost.Count > 0 ? ", hors d'atteinte : " + string.Join(" / ", lost) : "")}");
+    }
     static async Task Guard(Task t) { try { await t; } catch (Exception e) { Console.WriteLine("ERREUR join " + e.Message); } }
     static void Click(string name)
     {
@@ -163,8 +183,10 @@ static class Program
         l[^1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     }
     static IEnumerable<T> Find<T>(DependencyObject o) where T : DependencyObject { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { var c = VisualTreeHelper.GetChild(o, i); if (c is T t) yield return t; foreach (var x in Find<T>(c)) yield return x; } }
+    /// <summary>96 : 100 %. À 144, l'image a les pixels d'un écran réglé à 150 % ; la fenêtre, elle, a d'autant moins de place.</summary>
+    static double Dpi = 96;
     static void Shot(string f)
     {
-        var e = (FrameworkElement)W.Content; e.UpdateLayout(); var b = new RenderTargetBitmap((int)e.ActualWidth, (int)e.ActualHeight, 96, 96, PixelFormats.Pbgra32); b.Render(e); var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using var s = File.Create(f); p.Save(s);
+        var e = (FrameworkElement)W.Content; e.UpdateLayout(); var b = new RenderTargetBitmap((int)(e.ActualWidth * Dpi / 96), (int)(e.ActualHeight * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32); b.Render(e); var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using var s = File.Create(f); p.Save(s);
     }
 }

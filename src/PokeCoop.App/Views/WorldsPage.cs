@@ -32,17 +32,20 @@ public sealed class WorldsPage(string? selected = null) : Page
     void Select(World x) { if (_key == x.Key && _detail.Content != null && ReferenceEquals(_detail.Tag, x)) return; _key = x.Key; _detail.Tag = x; foreach (var b in _list.Children.OfType<Button>()) b.Tag = b.Uid == _key ? "on" : null; _detail.Content = Detail(x); }
 
     static string S(int n) => n > 1 ? "s" : "";
-    static string Day(DateTime d) => d == default ? "Pas encore commencé" : d.Date == DateTime.Today ? $"Aujourd'hui à {d:HH:mm}" : d.Date == DateTime.Today.AddDays(-1) ? $"Hier à {d:HH:mm}" : d.ToString(d.Year == DateTime.Today.Year ? "d MMMM" : "d MMMM yyyy");
+    public static string Day(DateTime d) => d == default ? "Pas encore commencé" : d.Date == DateTime.Today ? $"Aujourd'hui à {d:HH:mm}" : d.Date == DateTime.Today.AddDays(-1) ? $"Hier à {d:HH:mm}" : d.ToString(d.Year == DateTime.Today.Year ? "d MMMM" : "d MMMM yyyy");
+    public static string ShortDay(DateTime d) => d.Date == DateTime.Today ? "Aujourd'hui" : d.Date == DateTime.Today.AddDays(-1) ? "Hier" : d.ToString(d.Year == DateTime.Today.Year ? "d MMM" : "d MMM yyyy");
     public static StackPanel Tags(World x) => Ui.H(8, x.Game.Randomized ? Ui.T("RANDOMISÉ", 15, Ui.Hex("#C9A0FF")) : null, x.Rules.Mode switch { ChallengeMode.Nuzlocke => Ui.T("NUZLOCKE", 15, Ui.Red), ChallengeMode.SoulLink => Ui.T("SOUL LINK", 15, Ui.Red), _ => null }, x.Run?.HostName is { Length: > 0 } ? Ui.T("AVEC DES AMIS", 15, Ui.Hex("#9CCBFF")) : null, x.Run is { Over: true } ? Ui.T("TERMINÉ", 15, Ui.Yellow) : null, x.Game.Missing ? Ui.T("FICHIER ABSENT", 15, Ui.Red) : null);
     static FrameworkElement Picture(World x, double w, double h)
     {
-        var img = Ui.Load(File.Exists(x.Cover) ? x.Cover : AppState.CoverPath(x.Game), (int)w * 2); FrameworkElement pic = img == null ? new Border { Width = w, Height = h, Background = Ui.NavyDark, Child = Ui.Icon("globe", h / 26) } : new Image { Source = img, Width = w, Height = h, Stretch = Stretch.UniformToFill };
+        var img = Ui.Load(File.Exists(x.Cover) ? x.Cover : AppState.CoverPath(x.Game), (int)w * 2); FrameworkElement pic = img == null ? new Border { Width = w, Height = h, Child = CoverArt.Show(x.Game) } : new Image { Source = img, Width = w, Height = h, Stretch = Stretch.UniformToFill };
         RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.NearestNeighbor); return new Border { BorderBrush = Ui.Outline, BorderThickness = new(2), Child = pic, VerticalAlignment = VerticalAlignment.Center };
     }
     /// <summary>Carte d'un monde, pour la liste et l'accueil.</summary>
-    public static Button Line(World x)
+    /// <param name="own">Sur la fiche du jeu : son titre n'est pas répété.</param>
+    public static Button Line(World x, bool own = false)
     {
-        var b = Ui.Btn(Ui.G("", "Auto,*", Picture(x, 72, 54).At(0, 0), Ui.V(0, Ui.T(x.Name, 20), Ui.T(x.Name == x.Game.Title ? Day(x.LastPlayed) : $"{x.Game.Title} · {Day(x.LastPlayed)}", 15, Ui.Muted), Tags(x)).M(10).At(0, 1)), () => { }, $"{x.Name} — {x.Game.Title}, {x.PlayTimeText.ToLower()}.{(x.LastPlace != "" ? " Dernier lieu : " + Names.Place(x.LastPlace) + "." : "")}"); b.Name(x.Name); b.MinHeight = 80; b.Padding = new(8, 5, 8, 5); return b;
+        var about = own && x.Rules.Mode != ChallengeMode.None ? $"{ChallengeEditor.Describe(x.Rules)} · {Day(x.LastPlayed)}" : own || x.Name == x.Game.Title ? Day(x.LastPlayed) : $"{x.Game.Title} · {Day(x.LastPlayed)}"; if (own && x.Badges > 0) about += $" · {x.Badges} badge{S(x.Badges)}";
+        var b = Ui.Btn(Ui.G("", "Auto,*", Picture(x, 72, 54).At(0, 0), Ui.V(0, Ui.T(own && x.Run == null && x.Name == x.Game.Title ? "Partie habituelle" : x.Name, 20), Ui.T(about, 16, Ui.Muted), Tags(x)).M(10).At(0, 1)), () => { }, $"{x.Name} — {x.Game.Title}, {x.PlayTimeText.ToLower()}.{(x.LastPlace != "" ? " Dernier lieu : " + Names.Place(x.LastPlace) + "." : "")}"); b.Name(x.Name); b.MinHeight = 80; b.Padding = new(8, 5, 8, 5); return b;
     }
 
     UIElement Detail(World x)
@@ -95,11 +98,12 @@ public sealed class WorldsPage(string? selected = null) : Page
     public static int Changed(RandomizerSettings s) => RandomizerCatalog.Fields.Count(f => s[f.Key] != f.Default);
     public static string SpeedText(GamePreset p) => CoopPage.Speeds.First(s => s.Item1 == p.Speed).Item2.ToLower() + (p.Speed is SpeedRule.Vote or SpeedRule.Direct ? $", ×{p.TopSpeed} au plus{(p.SameSpeed ? ", même vitesse pour tous" : "")}" : "");
 
-    async Task SavesOf(World x)
+    /// <summary>Tout ce qui touche à la sauvegarde d'une partie, depuis sa fiche ou celle de son jeu.</summary>
+    internal static async Task SavesOf(World x)
     {
         var w = MainWindow.Current; var saves = x.Saves; bool has = File.Exists(saves.SavPath); var items = new List<(string, Func<Task>)> { ("Importer une sauvegarde (.sav, .dsv)", () => Library.ImportSave(x)) };
-        if (has) { items.Add(("Exporter la sauvegarde (.sav)", () => Library.ExportSave(x))); items.Add(($"Revenir à une sauvegarde plus ancienne ({saves.Backups().Count})", () => Library.Backups(x))); items.Add(("Redémarrer depuis la dernière sauvegarde du jeu", () => Library.Play(x.Game, false, x.Run))); }
-        var i = await w.Pick("Sauvegardes de " + x.Name, [.. items.Select(z => z.Item1)], -1, "PokeCoop garde les 12 dernières versions de chaque monde."); if (i < 0) return; await items[i].Item2(); if (!w.InGame) Refresh();
+        if (has) { items.Add(("Exporter la sauvegarde (.sav)", () => Library.ExportSave(x))); items.Add(($"Revenir à une sauvegarde plus ancienne ({saves.Backups().Count})", () => Library.Backups(x))); items.Add(("Redémarrer depuis la dernière sauvegarde du jeu", () => Library.Play(x.Game, false, x.Run))); if (x.Run == null) items.Add(("Supprimer cette partie", () => Delete(x))); }
+        var i = await w.Pick("Sauvegardes de " + x.Name, [.. items.Select(z => z.Item1)], -1, "PokeCoop garde les 12 dernières versions de chaque monde."); if (i < 0) return; await items[i].Item2(); if (!w.InGame) w.Shown?.Refresh();
     }
 }
 
@@ -135,8 +139,10 @@ public sealed class PresetEditor(GamePreset p, bool friends, Action changed)
             Add(Ui.Toggle("Même vitesse pour tous", () => P.SameSpeed, v => Set(P with { SameSpeed = v }), CoopPage.SameSpeedHelp));
         }
     }
-    static RandomizerSettings Start() { try { if (AppState.Settings.LastRandomizer != "") return RandomizerSettings.FromJson(AppState.Settings.LastRandomizer); } catch (System.Text.Json.JsonException) { } return Presets.All[0].Settings; }
+    internal static RandomizerSettings Start() { try { if (AppState.Settings.LastRandomizer != "") return RandomizerSettings.FromJson(AppState.Settings.LastRandomizer); } catch (System.Text.Json.JsonException) { } return Presets.All[0].Settings; }
 }
+
+public enum NewWorldKind { Ask, Normal, Challenge, Mix }
 
 /// <summary>Création d'un monde en quatre étapes : jeu et nom, genre de partie, réglages, récapitulatif.</summary>
 public sealed class NewWorldPage : Page
@@ -145,14 +151,20 @@ public sealed class NewWorldPage : Page
     public override string Hint => "Rien n'est créé avant la dernière étape.";
     GameEntry? _game; string _name = ""; bool _friends, _named; int _step; bool _models; GamePreset _p; string _from = "Aventure normale"; readonly bool _given;
     static readonly string[] Steps = ["Jeu et nom", "Genre de partie", "Réglages", "Récapitulatif"];
-    public NewWorldPage(GamePreset? preset = null, GameEntry? game = null)
+    readonly NewWorldKind _kind;
+    /// <param name="kind">Genre déjà choisi sur la fiche du jeu : les étapes qui ne servent plus sont sautées.</param>
+    public NewWorldPage(GamePreset? preset = null, GameEntry? game = null, NewWorldKind kind = NewWorldKind.Ask)
     {
-        _game = game ?? AppState.Library.Where(g => !g.Missing && !g.Randomized).OrderByDescending(g => g.LastActivity).FirstOrDefault() ?? AppState.Library.Where(g => !g.Missing).MaxBy(g => g.LastActivity); _p = preset ?? new(); _given = preset != null; if (preset != null) { _from = preset.Name != "" ? preset.Name : "Comme un autre monde"; _friends = GameModels.ForFriends(preset.Rules); FitGame(); } _name = Suggest();
+        _kind = kind; if (kind == NewWorldKind.Normal) preset = new() { Name = "Aventure normale" };
+        _game = game ?? AppState.Library.Where(g => !g.Missing && !g.Randomized).OrderByDescending(g => g.LastActivity).FirstOrDefault() ?? AppState.Library.Where(g => !g.Missing).MaxBy(g => g.LastActivity); _p = preset ?? new(); _given = preset != null; if (preset != null) { _from = preset.Name != "" ? preset.Name : "Comme un autre monde"; _friends = GameModels.ForFriends(preset.Rules); FitGame(); }
+        if (kind == NewWorldKind.Challenge) (_step, _models) = (1, true); else if (kind == NewWorldKind.Mix) { _step = 2; _from = "Jeu mélangé"; _p = new() { Mix = PresetEditor.Start() }; FitGame(); }
+        _name = Suggest();
     }
-    string Suggest() { var b = _from is "Aventure normale" or "Comme un autre monde" or "Comme la dernière fois" or "Règles à ma façon" ? _game?.Title ?? "Nouveau monde" : _from; var used = Worlds.All().Select(w => w.Name).ToHashSet(StringComparer.CurrentCultureIgnoreCase); if (!used.Contains(b)) return b; for (int i = 2; ; i++) if (!used.Contains($"{b} ({i})")) return $"{b} ({i})"; }
+    string Suggest() { var b = _from is "Aventure normale" or "Comme un autre monde" or "Comme la dernière fois" or "Règles à ma façon" or "Jeu mélangé" ? _game?.Title ?? "Nouveau monde" : _from; var used = Worlds.All().Select(w => w.Name).ToHashSet(StringComparer.CurrentCultureIgnoreCase); if (!used.Contains(b)) return b; for (int i = 2; ; i++) if (!used.Contains($"{b} ({i})")) return $"{b} ({i})"; }
     /// <summary>Un preset mélangé part toujours du jeu d'origine.</summary>
     void FitGame() { if (_p.Mix != null && _game is { Randomized: true } g) _game = MainWindow.Current.Original(g) ?? _game; }
-    public override bool Back() { if (_models) { _models = false; Refresh(); return true; } if (_step == 0) return false; _step = _given && _step == 3 ? 0 : _step - 1; Refresh(); return true; }
+    protected override object Place => (_step, _models);
+    public override bool Back() { if (_kind == NewWorldKind.Challenge && _step == 1 || _kind == NewWorldKind.Mix && _step == 2) return false; if (_kind == NewWorldKind.Challenge && _step == 2) _models = true; else if (_models) { _models = false; Refresh(); return true; } if (_step == 0) return false; _step = _given && _step == 3 ? 0 : _step - 1; Refresh(); return true; }
 
     public override void Refresh()
     {
@@ -212,7 +224,8 @@ public sealed class NewWorldPage : Page
     UIElement Review()
     {
         var solo = GameModels.ForFriends(_p.Rules) && !_friends;
-        return Ui.V(8, Ui.T(_name, 27, Ui.Yellow).M(8, 2), Ui.T($"{_game!.Title} · {_from}", 19, Ui.Muted).M(8), Ui.T(ChallengeEditor.Summary(_p.Rules), 20, wrap: true).M(8, 4, 8),
+        var name = _kind is NewWorldKind.Challenge or NewWorldKind.Mix ? (UIElement)Ui.Row(_name, () => "Changer le nom", async () => { var n = await MainWindow.Current.Prompt("Nom du monde", "Il t'aide à le retrouver.", _name, max: 40); if (!string.IsNullOrWhiteSpace(n)) { _name = n.Trim(); _named = true; Refresh(); } }) : Ui.T(_name, 27, Ui.Yellow).M(8, 2);
+        return Ui.V(8, name, Ui.T($"{_game!.Title} · {_from}", 19, Ui.Muted).M(8), Ui.T(ChallengeEditor.Summary(_p.Rules), 20, wrap: true).M(8, 4, 8),
             Ui.T(_game.Randomized ? $"Jeu déjà mélangé, graine {_game.Seed}." : WorldsPage.MixText(_p, _p.Seed), 20, wrap: true).M(8, 4, 8), _friends ? Ui.T($"Accéléré du salon : {WorldsPage.SpeedText(_p)}.", 20, wrap: true).M(8, 4, 8) : null,
             solo ? Ui.T("Ces règles sont prévues pour plusieurs joueurs. Seul, il n'y aura ni lien ni duel.", 19, Ui.Yellow, true).M(8, 4, 8) : null, Ui.T("Partie neuve, avec sa propre sauvegarde. Les règles ne changent plus une fois le monde commencé.", 18, Ui.Muted, true).M(8, 4, 8),
             Ui.G("", "*,*", Ui.Btn(_friends ? "Créer et inviter" : "Commencer", () => Start(_friends), _friends ? "Crée le monde, puis prépare le salon." : "Crée le monde et lance le jeu.", "Main", "jouer", 25).At(0, 0), Ui.Btn("Changer les réglages", () => { _step = 2; Refresh(); }, "Revient à l'étape des réglages.", "Card", "reglages", 20).At(0, 1)),
@@ -227,14 +240,14 @@ public sealed class NewWorldPage : Page
             if (await RandomizerPage.Make(g, CoopPage.Mine(plan)) is not { } mixed) return; g = mixed;
         }
         else if (g.Randomized) plan = new(true, true, g.Seed, g.RandomizerJson!);
-        var world = Worlds.Create(g, _name, _p, plan); w.Home(); if (friends) w.Go(new CoopPage(g, world.Run)); else await Library.Play(g, false, world.Run);
+        var world = Worlds.Create(g, _name, _p, plan); w.Home(); w.Go(new GamePage(w.Original(g) ?? g)); if (friends) w.Go(new CoopPage(g, world.Run)); else await Library.Play(g, false, world.Run);
     }
 }
 
 /// <summary>Les presets du joueur : créer, modifier, importer, exporter, et partir d'eux pour un nouveau monde.</summary>
 public sealed class PresetsPage(string? selected = null) : Page
 {
-    public override string Menu => "presets";
+    public override string Menu => "mondes";
     public override string Hint => "Un preset garde toutes les règles d'une partie. Glisse un fichier .pokepreset dans la fenêtre pour l'ajouter.";
     string? _path = selected; bool _told;
     public override void Refresh()

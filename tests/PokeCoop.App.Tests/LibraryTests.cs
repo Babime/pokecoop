@@ -85,6 +85,13 @@ public sealed class LibraryTests : IDisposable
         var a = Put("a.gba", Gba("BPRF")); Scan(); var mix = AppState.AddRom(Put("mix.gba", Gba("BPRF", mark: 3)), "Mélange"); mix.BaseSha1 = AppState.Games.First(g => g.RomPath == a).Sha1; mix.RandomizerJson = "{}"; mix.Source = "";
         Scan(); Assert.Equal(a, Assert.Single(AppState.Games).RomPath); Assert.Equal("", mix.Source);
     }
+    [Fact] public void Le_gros_bouton_reprend_la_derniere_partie_du_jeu_melanges_compris()
+    {
+        Put("a.gba", Gba("BPRF")); Put("b.gba", Gba("BPGF")); Scan(); var g = AppState.Games.First(x => x.GameCode == "BPRF"); var other = AppState.Games.First(x => x.GameCode == "BPGF"); Assert.Null(Worlds.Next(g).Run);   // rien encore : la partie habituelle
+        var run = Worlds.Create(g, "Course", new(), RandomizerPlan.Off); Assert.Equal(run.Run, Worlds.Next(g).Run);
+        var mix = new GameEntry { Id = "melange", Title = "Mélange", BaseSha1 = g.Sha1, Sha1 = "ff", System = g.System, RomPath = g.RomPath, RandomizerJson = "{}", PlaySeconds = 90, LastPlayed = DateTime.Now }; AppState.Library.Add(mix);
+        Assert.Same(mix, Worlds.Next(g).Game); Assert.Contains(Worlds.OfFamily(g), w => w.Game == mix); Assert.DoesNotContain(Worlds.OfFamily(other), w => w.Game == mix); Assert.DoesNotContain(mix, AppState.Games);
+    }
     [Fact] public void Une_bibliotheque_d_avant_garde_ses_jeux_et_corrige_les_noms_automatiques()
     {
         var hack = Put("Pokemon Radical Red (v4).gba", Gba("BPRE", "POKEMON FIRE", 0x2000000)); var own = Put("b.gba", Gba("BPEF", "POKEMON EMER")); string J(string s) => System.Text.Json.JsonSerializer.Serialize(s);

@@ -160,6 +160,15 @@ public static class Ui
         var t = new TextBox { Text = text, MaxLength = max }; if (changed != null) t.TextChanged += (_, _) => changed(t.Text); return t.Help(help);
     }
 
+    /// <summary>Petite étiquette pleine : console, langue, hack.</summary>
+    public static Border Tag(string text, Brush back, Brush? color = null) => new() { Background = back, BorderBrush = Outline, BorderThickness = new(2), CornerRadius = new(3), Padding = new(6, 0, 5, 1), VerticalAlignment = VerticalAlignment.Top, Child = T(text, 15, color, shadow: false) };
+
+    /// <summary>Un champ et l'indication qui s'efface dès qu'on écrit.</summary>
+    public static Grid Hinted(TextBox field, string text)
+    {
+        var hint = T(text, 18, Grey, shadow: false); hint.IsHitTestVisible = false; hint.Margin = new(14, 0, 8, 0); void Look() => hint.Visibility = field.Text == "" ? Visibility.Visible : Visibility.Collapsed; field.TextChanged += (_, _) => Look(); Look(); return G("", "", field, hint);
+    }
+
     public static Image Pic(BitmapSource? src, double scale) { var i = new Image { Source = src, Stretch = Stretch.Fill, SnapsToDevicePixels = true }; if (src != null) { i.Width = src.PixelWidth * scale; i.Height = src.PixelHeight * scale; } RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.NearestNeighbor); return i; }
     public static Image Avatar(int look, double scale, int pose = 0) => Pic(PixelArt.ToBitmap(PixelArt.Avatar(look)[pose]), scale);
     public static Image Icon(string name, double scale = 2) => Pic(Icons.Get(name), scale);
@@ -170,6 +179,28 @@ public static class Ui
         try { if (!System.IO.File.Exists(path)) return null; var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreImageCache; if (width > 0) b.DecodePixelWidth = width; b.UriSource = new(path); b.EndInit(); b.Freeze(); return b; }
         catch (Exception e) when (e is System.IO.IOException or NotSupportedException or System.IO.FileFormatException) { return null; }
     }
+}
+
+/// <summary>Grille de cartes : le nombre de colonnes suit la place, et une carte seule ne s'étire pas sur toute la largeur.</summary>
+public sealed class CardGrid(double target, double max, double gap = 6) : Panel
+{
+    int _columns = 1; double _w; double[] _rows = [];
+    /// <summary>Hauteur visible. Si tout peut y tenir avec des cartes un peu plus petites, elles rétrécissent plutôt que d'obliger à faire défiler.</summary>
+    public double Room { get => _room; set { if (_room == value) return; _room = value; InvalidateMeasure(); } } double _room;
+    double Fit(double all, int columns) => Math.Min(max, Math.Floor((all - gap * (columns - 1)) / columns));
+    protected override Size MeasureOverride(Size a)
+    {
+        double all = double.IsInfinity(a.Width) ? target * 3 : a.Width; int n = InternalChildren.Count; _columns = Math.Max(1, (int)((all + gap) / (target + gap)));
+        if (_room > 0 && n > 0)
+        {
+            InternalChildren[0].Measure(new(_w = Fit(all, _columns), double.PositiveInfinity)); double under = InternalChildren[0].DesiredSize.Height - _w / 2;   // sous l'image, deux fois plus large que haute
+            for (int k = _columns; k <= n && Fit(all, k) >= target * .82; k++) { int rows = (n + k - 1) / k; if (rows * (Fit(all, k) / 2 + under + gap) - gap + Margin.Top + Margin.Bottom <= _room) { _columns = k; break; } }
+        }
+        _w = Fit(all, _columns); _rows = new double[(InternalChildren.Count + _columns - 1) / _columns];
+        for (int i = 0; i < InternalChildren.Count; i++) { InternalChildren[i].Measure(new(_w, double.PositiveInfinity)); _rows[i / _columns] = Math.Max(_rows[i / _columns], InternalChildren[i].DesiredSize.Height); }
+        return new(all, _rows.Sum() + gap * Math.Max(0, _rows.Length - 1));
+    }
+    protected override Size ArrangeOverride(Size a) { double y = 0; for (int i = 0; i < InternalChildren.Count; i++) { InternalChildren[i].Arrange(new(i % _columns * (_w + gap), y, _w, _rows[i / _columns])); if (i % _columns == _columns - 1) y += _rows[i / _columns] + gap; } return a; }
 }
 
 /// <summary>Interrupteur oui / non.</summary>

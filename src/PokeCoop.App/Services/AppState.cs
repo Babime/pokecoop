@@ -308,6 +308,8 @@ public static class AppState
     }
     /// <summary>Les jeux à montrer, chacun une fois : ni les copies mélangées, qui appartiennent à leur monde, ni ceux dont le fichier est parti du dossier.</summary>
     public static IEnumerable<GameEntry> Games => Library.Where(g => !g.Randomized && !g.Away && !Settings.HiddenRoms.Contains(g.Sha1)).DistinctBy(g => g.Sha1);
+    /// <summary>Titre d'un jeu masqué, d'après la fiche laissée dans son dossier.</summary>
+    public static string HiddenTitle(string sha1) => Read<GameEntry>(Path.Combine("Parties", sha1[..Math.Min(12, sha1.Length)], "fiche.json"))?.Title ?? "Jeu masqué";
     /// <summary>Les sauvegardes restent sur le disque, et la fiche avec elles : ajouter la même ROM ramène les mondes.</summary>
     public static void Remove(GameEntry g) { AtomicFile.WriteText(Path.Combine(GameDir(g), "fiche.json"), JsonSerializer.Serialize(g, Json)); lock (Gate) Library = [.. Library.Where(x => x != g)]; SaveLibrary(); }
 }

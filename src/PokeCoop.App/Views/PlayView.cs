@@ -669,8 +669,8 @@ public sealed class PlayView : Grid
         if (!Session.Online) Item("retour", "DERNIÈRE SAUVEGARDE", BackToSave, "Repart de ta dernière sauvegarde faite dans le jeu.");
         Item("globe", "CE MONDE", () => WorldsPage.Rules(new(Session.Game, Session.Run)), "Le défi, le mélange et la graine de ce monde.");
         Item("ecran", "CAPTURE D'ÉCRAN", () => Now(() => { Shot(); ToggleMenu(); }), "Enregistre l'image du jeu (F12).");
-        Item("reglages", "RÉGLAGES", async () => { var p = new SettingsPage(); await w.Sheet("Réglages", _ => { p.Height = 480; p.Refresh(); return p; }, 960); LoadKeys(); Session.ApplySharing(); }, "Commandes, image, son et partage.");
-        Item("quitter", "ÉCRAN TITRE", async () => { if (!Session.Online || await w.Ask("Quitter le salon ?", Session.Room!.IsHost && Session.Room.Members.Count > 1 ? "Tu es l'hôte. Si le salon est hébergé sur ton PC, il se ferme pour tout le monde. Chacun garde sa progression." : "Ta progression est enregistrée.", "Quitter", "Rester") == 0) await w.StopPlay(); }, "Quitte ce monde. Ta progression est enregistrée automatiquement.");
+        Item("reglages", "RÉGLAGES", async () => { var p = new SettingsPage("Jeu"); await w.Sheet("Réglages", _ => { p.Height = 480; p.Refresh(); return p; }, 960); LoadKeys(); Session.ApplySharing(); }, "Commandes, image, son et partage.");
+        Item("quitter", "RETOUR À MES JEUX", async () => { if (!Session.Online || await w.Ask("Quitter le salon ?", Session.Room!.IsHost && Session.Room.Members.Count > 1 ? "Tu es l'hôte. Si le salon est hébergé sur ton PC, il se ferme pour tout le monde. Chacun garde sa progression." : "Ta progression est enregistrée.", "Quitter", "Rester") == 0) await w.StopPlay(); }, "Quitte ce monde. Ta progression est enregistrée automatiquement.");
         if (o.Children.Count > 11) foreach (Button b in o.Children) b.Height = Math.Min(38, 612.0 / o.Children.Count);
         var foot = Ui.T($"{host.CoreVersion} · {host.MeasuredFps:0} images/s · {host.FrameMs:0.0} ms par image{(Session.Room is { } r ? $" · {r.LatencyMs} ms" : "")}", 14, Ui.Muted, true);
         _menu.Children.Clear(); _menu.Children.Add(new Border { Background = Ui.Hex("#A0080C1A") }); var p2 = Ui.Panel(Session.Run?.Name ?? new World(Session.Game, null).Name, "globe", Ui.V(8, o, new Border { Background = Ui.NavyDark, Padding = new(12, 8, 12, 8), MinHeight = 62, Child = help }, foot.M(6, 0, 6, 4)), pad: new(0, 8, 0, 4)); p2.Width = 350; p2.HorizontalAlignment = HorizontalAlignment.Left; p2.VerticalAlignment = VerticalAlignment.Center; p2.Margin = new(40, 0, 0, 0); _menu.Children.Add(p2);
@@ -703,7 +703,7 @@ public sealed class PlayView : Grid
             status.Text = ok ? "Le code est copié." : "Le presse-papiers est indisponible. Réessaie ou sélectionne le code pour le copier.";
             if (!ok) { f.Focus(); f.SelectAll(); }
         }, null, "Main");
-        await w.Sheet("Code du salon", _ => Ui.V(12, Ui.T("Envoie ce code à tes amis. Dans PokeCoop, ils ouvrent Multijoueur puis le collent dans « Rejoindre un ami ».", 20, wrap: true), f, button, status, Ui.T($"Jeu : {Session.Room?.Info.GameTitle}. Chacun a besoin de sa propre ROM.", 17, Ui.Muted, true)), 700);
+        await w.Sheet("Code du salon", _ => Ui.V(12, Ui.T("Envoie ce code à tes amis. Dans PokeCoop, ils le collent dans « Rejoindre un ami », sur le premier écran.", 20, wrap: true), f, button, status, Ui.T($"Jeu : {Session.Room?.Info.GameTitle}. Chacun a besoin de sa propre ROM.", 17, Ui.Muted, true)), 700);
     }
 
     public void Close()
