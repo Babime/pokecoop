@@ -43,6 +43,8 @@ public static class RadicalRedLab
         TrackerSnapshot? s = null;
         BattleResult? last = null;
         bool repel = false;
+        var travel = game.Travel(rom)!;
+        byte[]? spot = null;
         Console.WriteLine($"préparé={c.Prepared}");
         void Step(PadButtons k = PadButtons.None)
         {
@@ -99,6 +101,14 @@ public static class RadicalRedLab
                 case "hunt":
                     for (int i = 0; i < N(1, 2000) && s?.Battle == null; i++) Step(i / 42 % 2 == 0 ? PadButtons.Left : PadButtons.Right);
                     break;
+                case "here":
+                    spot = travel.Here(c, out var why);
+                    Console.WriteLine($"ici={Convert.ToHexString(spot ?? [])} {why} libre={travel.Ready(c)} maison={travel.HasHome(c)} phase={travel.Phase(c)}");
+                    break;
+                case "go": Console.WriteLine(travel.Go(c, [1, 1, (byte)N(1), (byte)N(2), 0, 0, (byte)N(3), 0, (byte)N(4), 0])); break;
+                case "home": Console.WriteLine(travel.Go(c, null)); break;
+                case "back": Console.WriteLine(spot != null && travel.Go(c, spot)); break;
+                case "clear": Console.WriteLine(travel.Phase(c)); travel.Clear(c); break;
                 case "repel": repel = N(1) != 0; break;
                 case "wait": Keys(PadButtons.None, N(1)); break;
                 case "shot": File.WriteAllBytes(FileName(".png"), Png.Encode(c.Frame, c.Width, c.Height)); break;

@@ -76,4 +76,19 @@ public class RadicalRedTests
         Assert.Null(Game.Prepare([], false));
         Assert.Equal(0, bytes[0x8310C]);
     }
+
+    [Theory]
+    [InlineData(0, 0)] // Combat par câble
+    [InlineData(5, 5)] // Club Câble de Jadielle
+    [InlineData(1, 63)] // Parc Safari
+    [InlineData(1, 80)] // Panthéon
+    [InlineData(10, 6)] // Ascenseur
+    [InlineData(255, 0)]
+    [InlineData(3, 255)]
+    public void Pas_de_rassemblement_dans_les_lieux_temporaires_ou_inconnus(byte group, byte map)
+    {
+        Assert.True(RadicalRed.Closed(group, map));
+        Assert.False(RadicalRed.Closed(5, 4));
+        Assert.False(RadicalRed.Closed(3, 19));
+    }
 }
