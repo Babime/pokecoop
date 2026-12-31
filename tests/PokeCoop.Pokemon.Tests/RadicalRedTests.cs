@@ -124,6 +124,14 @@ public class RadicalRedTests
         Assert.Equal(80000u, m.U32(0x02022BC6));
     }
 
+    [Theory]
+    [InlineData(0, 14)]
+    [InlineData(4, 58)]
+    [InlineData(8, 85)]
+    [InlineData(9, 0)]
+    public void Limite_du_prochain_champion(int badges, int level) =>
+        Assert.Equal(level, LevelCaps.For(LevelCaps.Auto, Game.Name, badges));
+
     /// <summary>Cartouche factice : les pointeurs que PokeCoop vérifie, puis ce que l'essai y ajoute.</summary>
     static string Cartridge(Action<byte[]> fill)
     {

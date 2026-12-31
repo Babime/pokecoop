@@ -14,6 +14,10 @@ public sealed partial class RadicalRed : GameSupport
     static bool Known(RomIdentity rom) => string.Equals(rom.Sha1, Sha1, StringComparison.OrdinalIgnoreCase);
     const int SpeciesCount = 1375;
 
+    // Équipes des champions dans la cartouche, dresseurs 414 à 417, 420, 418, 419 et 74 (Clair), puis 438 pour la Ligue.
+    // Même ordre que le plafond du jeu (090C226C), qui laisse au plus un niveau de marge à chaque étape.
+    public override int[] LevelCaps { get; } = [14, 27, 34, 44, 58, 68, 76, 81, 85];
+
     // SpeciesToNationalPokedexNum (08043298) lit cette table, même pour les formes
     // et les noms abrégés. Chillet réutilise le numéro de Fouinar.
     internal static ushort National(RomImage image, ushort species) =>
