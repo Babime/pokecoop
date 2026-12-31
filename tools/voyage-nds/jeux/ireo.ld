@@ -25,14 +25,3 @@ MainZone = 0x02154EB1;         /* GetRespawnZoneMainZone */
 CenterSpawn = 0x02154EC5;      /* SetupTeleportZoneChange */
 FlySpawn = 0x020190C9;         /* LoadZoneSpawnInfoCheckRail */
 SetEscape = 0x020172BD;        /* GameData_SetEscapeRopeZone */
-
-/* Juste après le programme d'expérience (tools/experience-nds), dans la mémoire que le jeu n'utilise pas. */
-SECTIONS
-{
-    . = 0x023D8400;
-    .text : { KEEP(*(.box)) *(.text*) *(.rodata*) }
-    /DISCARD/ : { *(.comment) *(.ARM.attributes) *(.note*) }
-    .data : { *(.data*) *(.bss*) *(COMMON) }
-    ASSERT(SIZEOF(.data) == 0, "Tout ce qui change est dans la boîte.")
-    ASSERT(SIZEOF(.text) <= 0x400, "Programme trop grand.")
-}

@@ -10,6 +10,8 @@ internal static class Partie
 {
     static readonly (ushort Species, byte Level, ushort[] Moves)[] Team = [(25, 20, [85, 33, 45, 98]), (19, 24, [33, 98]), (16, 15, [33, 16])];
 
+    const int LastCenter = 0x70; const ushort Ogoesse = 3;
+
     /// <param name="place">Lieu voulu, comme PokeCoop l'affiche : « Route 3 ». Suivi de « x,y », le joueur est sur cette case au lieu d'être dans l'herbe.</param>
     public static (byte[] Save, string Note) Make(byte[] save, string romPath, string place, int badges)
     {
@@ -27,7 +29,10 @@ internal static class Partie
         int cut = place.LastIndexOf(' '); int[]? at = cut > 0 && place[(cut + 1)..].Split(',') is [var px, var py] ? [int.Parse(px), int.Parse(py)] : null; if (at != null) place = place[..cut];
         five.Misc.Badges = (1 << badges) - 1; var (zone, x, y) = Find(romPath, place, s is SAV5B2W2, at);
         // PKHeX appelle Z la hauteur, et Y la case du nord au sud.
-        var p = five.PlayerPosition; p.M = zone; p.X = x; p.Y = y; p.Z = 0; return (s.Write().ToArray(), $"équipe de {slot}, {badges} badges, {place} : zone {zone}, case {x},{y}");
+        var p = five.PlayerPosition; p.M = zone; p.X = x; p.Y = y; p.Z = 0;
+        // Dernier Centre visité : une partie neuve n'a que la maison, où une scène du début attend encore. Même numéro dans Noir et Noir 2.
+        if (BitConverter.ToUInt16(p.Data[LastCenter..]) <= 1) BitConverter.TryWriteBytes(p.Data[LastCenter..], Ogoesse);
+        return (s.Write().ToArray(), $"équipe de {slot}, {badges} badges, {place} : zone {zone}, case {x},{y}, Centre {BitConverter.ToUInt16(p.Data[LastCenter..])}");
     }
 
     /// <summary>Une case d'herbe entourée d'herbe, dans la zone demandée ; ou la zone qui contient la case voulue. Cartes : a/0/1/2 (zones), a/0/0/9 (plans), a/0/0/8 (cases de 8 octets, nature puis droits dans les quatre derniers).</summary>

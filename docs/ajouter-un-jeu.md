@@ -88,6 +88,8 @@ Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le P
 - **« Trainer » contre un sauvage, « Lost » sans perdre de PV :** le suivi lit la fiche de combat au mauvais endroit, la partie fabriquée n'y est pour rien.
 - **DS : les personnages d'un lieu n'existent qu'après y être entré à pied.** Une partie fabriquée directement sur une route n'a pas de dresseurs. Pose le joueur dans le lieu voisin (`--partie "badges lieu x,y"`), puis entre avec `vers x,y`.
 - **Génération 5 : l'herbe qui bouge traverse la Repousse.** C'est le jeu qui le veut, l'objet Repousse fait pareil. Dans Noir, une Nanméouïe isolée pendant l'essai n'est donc pas une panne ; relance-le.
+- **Les lieux de Noir ont les mêmes numéros que les 427 premiers de Noir 2,** mais pas toujours le même usage. Les passages (`a/1/2/5` dans Noir, `a/1/2/6` dans Noir 2) disent quels lieux n'ont aucune entrée normale : ce sont ceux à fermer au Rassemblement.
+- **Un endroit envoyé avec « go » doit avoir la vraie hauteur.** Avec 0 sur l'eau, le voyage marche mais le suivi ne se croit plus sur la carte.
 - **Une petite différence de dessin suffit à cacher le menu d'attaque :** Noir écrit « PP » deux pixels plus à gauche que Noir 2.
 - **Le `banc:` d'un jeu qui se fabrique sa sauvegarde n'a pas `--sav {sav}`.** Un essai propre à ce jeu doit redonner son `banc:` avec, sinon il échoue sur « PAS ATTEINT : la carte ».
 - **Le dernier Centre Pokémon change dès qu'on entre dans un Centre** : Unstuck ne ramène pas forcément là où l'on croit.

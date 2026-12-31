@@ -105,14 +105,14 @@ Un salon en monde partagé avec un défi, ou une partie à part, devient un **mo
 
 ### Rassemblement et Unstuck
 
-Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0), **Pokémon Émeraude, Rouge Feu et Vert Feuille en français** (BPEF, BPRF et BPGF v0), randomisés ou non, et **Pokémon Radical Red** (la version connue de PokeCoop), seul ou en monde partagé. Ailleurs, le Rassemblement reste un simple vote et le menu explique pourquoi Unstuck est indisponible.
+Ces déplacements existent sur **Pokémon Noir 2 en anglais** (IREO v0), **Pokémon Noir, Émeraude, Rouge Feu et Vert Feuille en français** (IRBF, BPEF, BPRF et BPGF v0), randomisés ou non, et **Pokémon Radical Red** (la version connue de PokeCoop), seul ou en monde partagé. Ailleurs, le Rassemblement reste un simple vote et le menu explique pourquoi Unstuck est indisponible.
 
 - **Départ** : ta position est prise au moment du départ, quand tu ne bouges plus. Chacun part dès qu'il est libre : un combat, un dialogue ou un menu en cours se termine d'abord. Après cinq minutes d'attente, le départ est abandonné et PokeCoop le dit.
 - **Accord** : seuls les joueurs qui ont répondu « prêt » sont déplacés.
 - **Histoire** : arriver dans un lieu jamais visité est possible. Un joueur en retard peut donc sauter une partie de l'histoire, ou déclencher une scène plus tôt que prévu.
 - **Unstuck** (**Échap → Unstuck**) : ramène au dernier Centre Pokémon utilisé, comme après un K.O., mais sans soin et sans argent perdu (sur Émeraude, on arrive devant la porte). PokeCoop demande confirmation. Refusé en combat, et tant qu'un dialogue, un menu ou une scène est ouvert.
 - **Tunnel et Corde Sortie** ramènent ensuite à la ville du dernier Centre Pokémon.
-- **Lieux exclus** : ceux qui n'existent que le temps d'une activité (Métro de Combat, Entralink, Salle Union, Ruines Abyssales, Pokéwood, Trouées Cachées, étages de la Tour Noire et de l'Arbre Blanc ; sur Émeraude, bases secrètes, Zone de Combat, Parc Safari, plongée, bateau, salles de câble…). On n'y arrive pas et on n'en part pas de cette façon.
+- **Lieux exclus** : ceux qui n'existent que le temps d'une activité (Métro de Combat, Entralink, Salle Union, Ruines Abyssales, Pokéwood, Trouées Cachées, étages de la Tour Noire et de l'Arbre Blanc ; dans Noir, aussi le Palais de N et le Panthéon ; sur Émeraude, bases secrètes, Zone de Combat, Parc Safari, plongée, bateau, salles de câble…). On n'y arrive pas et on n'en part pas de cette façon.
 - La ROM n'est jamais modifiée. Une copie de secours de la dernière sauvegarde faite dans le jeu précède chaque déplacement.
 
 ## Partenaires

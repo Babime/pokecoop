@@ -1,17 +1,17 @@
 # Noir en français. La partie de départ est fabriquée une fois, sans jouer : l'introduction, une sauvegarde, puis « partie » ajoute l'équipe,
-# les badges et la place dans l'herbe de la Route 1. Pikachu N.20, Rattata N.24, Roucool N.15, deux badges.
+# les badges, le Centre d'Ogoesse déjà visité et la place dans l'herbe de la Route 1. Pikachu N.20, Rattata N.24, Roucool N.15, deux badges.
 titre: Noire
 rom: IRBF 256
 moteurs: desmume
 sauvegarde: noire.sav
-commun: suivi amis rencontres repousse attaques
+commun: suivi amis voyage rencontres repousse attaques
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --script
 
 [préparer]
 duree: 150
 joue: wait 600; A 6 24 640; info; B 6 30 4; X 6 60; Down 6 20 2; A 6 90 2; A 6 600; partie depart 2 Route 1
 attend: SUIVI Pokémon Noir Full partie=True .* lieu=Renouet
-attend: PARTIE : équipe de 3, 2 badges, Route 1
+attend: PARTIE : équipe de 3, 2 badges, Route 1.* Centre 3
 
 [combat sauvage : annoncé sauvage, efficacité connue, puis gagné]
 banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
@@ -68,6 +68,34 @@ attend: SUIVI .* case=787,688 champ=True libre=False
 attend: AMI CACHÉ
 attend: SUIVI .* case=787,688 champ=True libre=True
 attend: AMI VU
+
+# « go » reçoit un endroit comme un ami l'enverrait (voir VoyageGen5.Valid). Sa hauteur doit être la vraie, sinon le suivi ne se croit pas sur la carte. La rue de Volucité se parcourt sur des rails, pas sur des cases.
+[voyage : une rue à rails, Volucité, aller et retour]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; go 01000000010000001C00FFFF03000000010000000300010302000C0000000000; Right 20 40; here; home; place; back; place
+attend: ARRIVÉ : Volucité
+attend: ICI 01000000010000001C00FFFF.* Volucité
+attend: ARRIVÉ : Ogoesse
+attend: AUTRE CASE
+attend: ARRIVÉ : Volucité
+attend: MÊME CASE
+
+[voyage : sur l'eau, en surf, au Chenal 17]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; go 0102000001000000A701FFFF01000000000000000080CE02E97FFEFF0080F102; here; home; back; place
+attend: ARRIVÉ : Chenal 17
+attend: ICI 0102.* Chenal 17
+attend: ARRIVÉ : Ogoesse
+attend: ARRIVÉ : Chenal 17
+attend: MÊME CASE
+
+# Palais de N (264), Ligue pendant l'assaut (139), Métro de Combat (75) ; puis Volucité avec un rail qui n'existe pas.
+[voyage : un lieu fermé ou un endroit impossible est refusé]
+banc: jeu {rom} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; go 01000000010000000801FFFF0200000000000000008008000000000000800800; go 01000000010000008B00FFFF0200000000000000008008000000000000800800; go 01000000010000004B00FFFF0200000000000000008008000000000000800800; go 01000000010000001C00FFFF0300000001000000630001030200010000000000; info
+compte: 4 PAS PARTI : valable=False
+attend: SUIVI .* lieu=Route 1 .*libre=True
+refuse: ARRIVÉ|phase Moving
 
 # L'équipe est au niveau 15 à 24, les sauvages de la Route 14 autour de 47.
 [repousse : avec elle, un plus fort arrive quand même]

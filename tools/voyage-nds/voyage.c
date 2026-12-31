@@ -1,10 +1,10 @@
-// Déplacement du joueur dans Pokémon Version Noire 2 (DS, Thumb) : Rassemblement et Unstuck.
+// Déplacement du joueur dans Pokémon Version Noire et Version Noire 2 (DS, Thumb) : Rassemblement et Unstuck.
 //
 // PokeCoop pose ce programme en mémoire (la cartouche n'est jamais modifiée) et, le temps d'un voyage, le fait appeler à la
 // place de la fonction qui propose un évènement au jeu quand rien ne se passe. Le voyage est un évènement ordinaire : le jeu
 // ferme la carte, charge l'autre et relance ses scripts d'entrée, comme pour l'attaque Téléport ou après un K.O.
 //
-// Noms des fonctions du jeu : projets publics swan et pokebw2 ; leurs adresses sont dans ireo.ld.
+// Noms des fonctions du jeu : projets publics swan et pokebw2 ; leurs adresses sont dans le dossier « jeux ».
 
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef int s32; typedef short s16;
 #define NULL ((void *)0)
@@ -14,9 +14,9 @@ typedef struct Event Event; typedef u32 (*EventFn)(Event *, u32 *, void *);
 struct Event { Event *parent; EventFn run; u32 state; void *data, *gsys; };
 typedef Event *(*Provider)(void *gsys, void *work);
 typedef struct { u32 a[4]; Provider provider; void *providerWork; } System;                         // GameSystem
-typedef struct { void *gsys, *data, *field; u16 zone, x; Spawn spawn; u32 b[7]; u16 was, season; u8 c[0xA4 - 0x4C]; } Change;   // EventMapChange
+typedef struct { void *gsys, *data, *field; u16 zone, x; Spawn spawn; u32 b[7]; u16 was, season; } Change;   // début d'EventMapChange, le même dans les deux jeux ; la fin est plus courte dans Noire
 
-_Static_assert(sizeof(Spawn) == 28 && __builtin_offsetof(System, provider) == 0x10 && __builtin_offsetof(Change, spawn) == 0x10 && __builtin_offsetof(Change, season) == 0x4A && sizeof(Change) == 0xA4, "structures du jeu");
+_Static_assert(sizeof(Spawn) == 28 && __builtin_offsetof(System, provider) == 0x10 && __builtin_offsetof(Change, spawn) == 0x10 && __builtin_offsetof(Change, season) == 0x4A, "structures du jeu");
 
 void EventChain(Event *, Event *next); void *EventData(Event *); void *GetGameData(void *gsys), *GetField(void *gsys); u32 WipeDone(void);
 void *FieldPlayer(void *field); u32 PlayerMove(void *); void PlayerBrake(void *);

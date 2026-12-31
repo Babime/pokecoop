@@ -1,0 +1,27 @@
+/* Version Noire française (IRBF v0). Mêmes fonctions et mêmes structures que Noire 2, retrouvées par leur code (« lab cherche »), puis relues une à une. */
+EventChain = 0x02012375;       /* GameEvent_ChainNext */
+EventData = 0x020124E9;        /* GameEvent_GetData */
+GetGameData = 0x020120F5;      /* GSYS_GetGameData */
+GetField = 0x0201210D;         /* GSYS_GetField */
+WipeDone = 0x02022125;         /* GFL_WipeIsFinished */
+FieldPlayer = 0x02188C35;      /* Field_GetPlayer */
+PlayerMove = 0x021A3001;       /* FieldPlayer_GetMoveStatus */
+PlayerBrake = 0x021A2EED;      /* FieldPlayer_ForceBrake */
+TeleportCreate = 0x02184EC1;   /* EventMapChangeTeleport_Create */
+CoreCreate = 0x021842E1;       /* EventMapChangeCore_Create */
+PrepareActors = 0x02161795;    /* CallEventPrepareResidentActorsForZoneChange */
+FadeOut = 0x021BE849;          /* CallFieldMapEntranceOutTransitionDefault */
+FadeIn = 0x021BE8A1;           /* CallFieldMapEntranceInTransition */
+PlayerState = 0x020127A5;      /* GameData_GetPlayerState */
+FieldSound = 0x02012A31;       /* GameData_GetFieldSoundSystem */
+PlaceName = 0x02188CA1;        /* Field_GetPlaceName */
+SetForm = 0x02012B2D;          /* SetPlayerSpecialState */
+SetMusic = 0x02029CC5;         /* FieldSound_SetZoneBGM */
+StartMusic = 0x02029CFD;       /* FieldSound_FadeInImmediate */
+ShowPlace = 0x021BC4C5;        /* PlaceName_OnZoneChange */
+PlaySound = 0x020061E5;        /* GFL_SoundSEPlay */
+ReturnPlace = 0x02012915;      /* GetReturnLocationIdx */
+MainZone = 0x02159F15;         /* GetRespawnZoneMainZone */
+CenterSpawn = 0x02159F29;      /* SetupTeleportZoneChange */
+FlySpawn = 0x02014205;         /* LoadZoneSpawnInfoCheckRail */
+SetEscape = 0x020128C1;        /* GameData_SetEscapeRopeZone */

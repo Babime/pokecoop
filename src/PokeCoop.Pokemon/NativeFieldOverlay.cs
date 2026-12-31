@@ -9,8 +9,8 @@ namespace PokeCoop.Pokemon;
 internal static class NativeFieldOverlay
 {
     const uint EmeraldControls = 0x03000F2C; // sLockFieldControls, tools/duo-gba/jeux
-    const uint Black2GameSystem = 0x021410F4; // g_GameSystem, pokebw2 config/b2_us/arm9/symbols.txt
-    const uint BlackGameSystem = 0x021461C8;  // le même dans Noir français, retrouvé par sa forme : un pointeur vers une fiche dont le 2e mot vaut cette adresse + 8
+    internal const uint Black2GameSystem = 0x021410F4; // g_GameSystem, pokebw2 config/b2_us/arm9/symbols.txt
+    internal const uint BlackGameSystem = 0x021461C8;  // le même dans Noir français, retrouvé par sa forme : un pointeur vers une fiche dont le 2e mot vaut cette adresse + 8
 
     /// <summary>Noir 2 anglais rév. 0, randomisé ou non : le randomizer garde ces adresses, et le Repousse vérifie le code avant d'y toucher.</summary>
     internal static bool IsBlack2(RomIdentity rom) => rom is { System: GameSystem.NintendoDS, GameCode: "IREO", Revision: 0 };
