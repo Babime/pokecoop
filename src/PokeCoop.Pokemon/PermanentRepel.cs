@@ -9,7 +9,7 @@ using PokeCoop.Pokemon.Voyage;
 namespace PokeCoop.Pokemon;
 
 /// <summary>Active le filtre natif de niveau sans écrire dans la sauvegarde ni dans les états enregistrés.</summary>
-public sealed class PermanentRepel
+public sealed class PermanentRepel(Jeux.GameSupport? own = null)
 {
     // Noir 2 IREO rév. 0, overlay 36, CreateEncounterManager.
     // BL EncounterSave_IsRepelDepleted ; CMP r0,#0 ; BNE (ignorer l'activation du Repousse).
@@ -27,6 +27,7 @@ public sealed class PermanentRepel
     public static string? UnavailableReason(RomIdentity rom, CoreInfo core, bool sharedGame, bool hasCheats)
     {
         if (sharedGame) return "Indisponible en partie partagée.";
+        if (Jeux.GameSupports.For(rom) is { } own) return own.RepelReason(core, hasCheats);
         if (EmeraldRom.Is(rom)) return null;                                     // dans la copie de la cartouche : aucun code à remplacer en RAM
         if (hasCheats) return "Indisponible avec des codes de triche actifs.";
         if (!NativeFieldOverlay.IsBlack2(rom)) return $"Indisponible pour ce jeu ou cette version (pris en charge sur Noir 2 anglais et {EmeraldRom.Names}).";
@@ -40,6 +41,7 @@ public sealed class PermanentRepel
     /// <summary>Synchronise le filtre en RAM avec l'état demandé. Vide le cache JIT uniquement lors d'un changement.</summary>
     public void Sync(LibretroCore core)
     {
+        if (own != null) { own.SyncRepel(core, Enabled); return; }
         if (core.Info.Systems.Contains(GameSystem.GameBoyAdvance)) { VoyageGen3.SetRepel(core, Enabled); return; }
         if (core.Info.Id != "desmume") return;
         bool allow = Enabled && !core.NetActive && (!DuoRam.Present(core) || DuoRam.State(core) == DuoPhase.Free);
@@ -59,7 +61,7 @@ public sealed class PermanentRepel
     }
 
     /// <summary>Capture un état de jeu toujours propre (sans la modification en RAM).</summary>
-    public byte[]? CleanSaveState(LibretroCore core) => CleanSaveState(core, core.SaveState);
+    public byte[]? CleanSaveState(LibretroCore core) => own != null ? own.CleanSaveState(core, Enabled) : CleanSaveState(core, core.SaveState);
 
     internal static byte[]? CleanSaveState(IGameMemory memory, Func<byte[]?> capture)
     {

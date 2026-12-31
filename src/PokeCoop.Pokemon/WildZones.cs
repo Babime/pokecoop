@@ -24,6 +24,7 @@ public static class WildZones
     {
         int Zone(int gen, bool b2w2) => slot.StartsWith("route:") && int.TryParse(slot.AsSpan(6), out var n) && GameData.Location(gen, n, b2w2) == place ? n : Enumerable.Range(0, 256).Where(i => GameData.Location(gen, i, b2w2) == place).DefaultIfEmpty(-1).First();
         if (gameCode.Length < 3 || place.Length == 0) return null; string game = gameCode[..3];
+        if (Jeux.GameSupports.For(romPath, gameCode)?.Wild(romPath, place, slot, mixed) is { } own) return own;
         if (game is "IRB" or "IRA" or "IRE" or "IRD") return Zone(5, game is "IRE" or "IRD") is >= 0 and var id ? ReadGen5(romPath, id, game is "IRE" or "IRD") : null;
         if (!Tables.TryGetValue(game, out var t)) return null;
         if (game == "BPE" && Zone(3, true) is >= 0 and var here && ReadEmerald(romPath, here) is { } read) return read;

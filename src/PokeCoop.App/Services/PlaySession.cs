@@ -8,6 +8,7 @@ using PokeCoop.Pokemon;
 using PokeCoop.Pokemon.Duo;
 using PokeCoop.Pokemon.Experience;
 using PokeCoop.Pokemon.Gba;
+using PokeCoop.Pokemon.Jeux;
 using PokeCoop.Pokemon.Voyage;
 using PokeCoop.Randomizer;
 namespace PokeCoop.App.Services;
@@ -34,10 +35,12 @@ public sealed class PlaySession : IAsyncDisposable
     public bool Online => Room != null;
     RelayServer? _relay; Tunnel? _tunnel; ChallengeEngine? _challenge; readonly DateTime _started = DateTime.Now; int[] _lastAuto = []; string _table = "";
     IGameExperience? _experience;
+    /// <summary>Ce que PokeCoop sait faire de propre à ce jeu ; null pour les jeux sans fichier à eux.</summary>
+    public GameSupport? Support { get; }
     volatile int _multiXp;
     volatile bool _experienceReady;
     bool _sharedExperienceOff, _levelCapRequested;
-    PlaySession(GameEntry g) { Game = g; _multiXp = Gen3Experience.NormalizeShare(g.MultiXp); Audio.Volume = AppState.Settings.Volume; }
+    PlaySession(GameEntry g) { Game = g; Support = GameSupports.For(g.Identity()); _multiXp = Gen3Experience.NormalizeShare(g.MultiXp); Audio.Volume = AppState.Settings.Volume; }
 
     public bool ExperienceSupported => _experienceReady && !_sharedExperienceOff;
     /// <summary>Valeur de l'hôte qui laisse chacun régler sa part.</summary>
@@ -153,13 +156,14 @@ public sealed class PlaySession : IAsyncDisposable
         _sharedExperienceOff = shared;
         byte[]? Prepare(byte[] rom)
         {
+            if (Support is { } own) { var copy = own.Prepare(rom, !shared); _experience = own.Experience(copy != null); return copy; }
             var patched = EmeraldRom.Prepare(rom, !shared, out var experience);
             _experience = experience ?? (IGameExperience?)Gen5Experience.Create(Game.GameCode);
             return patched;
         }
         Host = await Task.Run(() => new EmulatorHost(new(core, path, Game.RomPath, Game.System, saves, dir,
             resume && !guestCopy, null, cheats, Prepare,
-            shared ? c => !DuoMailbox.Present(c) || DuoMailbox.State(c) == DuoPhase.Free : null,
+            shared ? c => Support is { } own ? own.CanShareState(c) : !DuoMailbox.Present(c) || DuoMailbox.State(c) == DuoPhase.Free : null,
             BeforeFrame: c => { ApplyExperience(c); Coop?.BeforeFrame(c); }, StartPaused: true), Audio));
         Host.SteadyMusic = AppState.Settings.SteadyMusic;
         Host.Post(c => c.Rumble += s => { if (AppState.Settings.Rumble && Views.MainWindow.Accepts) Gamepad.Rumble(s); });
@@ -192,7 +196,7 @@ public sealed class PlaySession : IAsyncDisposable
         RepelReason = PermanentRepel.UnavailableReason(Game.Identity(), Host.Options.Core, room?.Info.Mode == RoomMode.SharedGame, Host.Options.Cheats is { Count: > 0 });
         if (RepelReason == null)
         {
-            var repel = Repel = new PermanentRepel();
+            var repel = Repel = new PermanentRepel(Support);
             Host.SaveStateOverride = repel.CleanSaveState;
             Host.FrameDone += OnRepelFrame;
         }

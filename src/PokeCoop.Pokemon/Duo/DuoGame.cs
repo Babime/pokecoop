@@ -11,7 +11,7 @@ public sealed class DuoGame : IDuoGame
     public string Id { get; }
     DuoGame(string id) => Id = id;
     /// <summary>Null si ce jeu ne sait pas faire. <paramref name="prepared"/> : le moteur tourne sur la copie préparée.</summary>
-    public static IDuoGame? Create(RomIdentity rom, bool prepared) => DuoRam.Known(rom.GameCode) ? new DuoGen5("noir2-1-" + rom.GameCode) : prepared && DuoRom.Known(rom.GameCode) ? new DuoGame("emeraude-2-" + rom.GameCode) : null;
+    public static IDuoGame? Create(RomIdentity rom, bool prepared) => Jeux.GameSupports.For(rom) is { } own ? own.Duo(rom, prepared) : DuoRam.Known(rom.GameCode) ? new DuoGen5("noir2-1-" + rom.GameCode) : prepared && DuoRom.Known(rom.GameCode) ? new DuoGame("emeraude-2-" + rom.GameCode) : null;
 
     public bool Present(IGameMemory m) => DuoMailbox.Present(m);
     public bool Place(IGameMemory m) => false;                                                          // déjà dans la copie de la cartouche

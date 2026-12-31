@@ -88,6 +88,8 @@ public static class MatchupPanel
 public sealed class MoveLayer(GameScreen screen) : FrameworkElement
 {
     IReadOnlyList<MatchupMove>? _moves; Rect _at; bool _gba;
+    /// <summary>Menu propre à ce jeu ; null : celui de sa console.</summary>
+    public PokeCoop.Pokemon.Jeux.IMoveMenu? Own { get; set; }
     static readonly Typeface Face = new(Ui.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal); static readonly Brush Back = Ui.Hex("#F00B1226");
     /// <param name="moves">Attaques dans l'ordre des boutons ; null pour ne rien montrer.</param>
     /// <param name="buttons">Boutons vus à l'écran : il en faut un par attaque, sinon ce n'est pas encore le bon menu.</param>
@@ -102,7 +104,7 @@ public sealed class MoveLayer(GameScreen screen) : FrameworkElement
         if (_moves == null || _at.IsEmpty || _at.Width < 80) return; double k = _at.Width / (_gba ? MoveMenu.GbaWidth : MoveMenu.Width);
         for (int i = 0; i < _moves.Count; i++)
         {
-            if (_moves[i].Against is not { Length: > 0 } against) continue; var (right, middle, text) = MoveMenu.Tag(_gba, i); double size = Math.Max(13, text * k);
+            if (_moves[i].Against is not { Length: > 0 } against) continue; var (right, middle, text) = Own?.Tag(i) ?? MoveMenu.Tag(_gba, i); double size = Math.Max(13, text * k);
             var texts = against.Select(a => new FormattedText(MatchupPanel.Label(a), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, size, MatchupPanel.Color(a), null, TextFormattingMode.Display, 1)).ToArray();
             double gap = (_gba ? 2 : 4) * k, pad = (_gba ? 1.5 : 4) * k, width = texts.Sum(t => t.Width) + gap * (texts.Length - 1) + pad * 2, height = texts[0].Height; var r = new Rect(_at.X + right * k - width, _at.Y + middle * k - height / 2, width, height);
             dc.DrawRoundedRectangle(Back, new Pen(MatchupPanel.Color(against.Max()), Math.Max(1, _gba ? k / 2 : k)), r, 2 * k, 2 * k); double left = r.X + pad; foreach (var t in texts) { dc.DrawText(t, new(left, r.Y)); left += t.Width + gap; }
