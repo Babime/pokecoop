@@ -1,6 +1,7 @@
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Roms;
+using PokeCoop.Pokemon.Experience;
 
 namespace PokeCoop.Pokemon.Jeux;
 
@@ -46,7 +47,14 @@ public abstract class KantoGba : GameSupport
 
     public override IMoveMenu Moves { get; } = new KantoMoveMenu();
 
-    public override byte[]? Prepare(byte[] rom, bool active) => KantoRom.Prepare(rom, active, out _);
+    public override byte[]? Prepare(byte[] rom, bool active) => Prepare(rom, active, out _);
+
+    public override byte[]? Prepare(byte[] rom, bool active, out IGameExperience? experience)
+    {
+        var copy = KantoRom.Prepare(rom, active, out var installed);
+        experience = installed.Contains(KantoRom.Experience.Name) ? KantoExperience.Create(rom, Name) : null;
+        return copy;
+    }
 
     public override ITravelGame? Travel(RomIdentity rom) => KantoTravel.Create(rom);
 

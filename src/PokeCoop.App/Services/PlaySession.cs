@@ -156,7 +156,7 @@ public sealed class PlaySession : IAsyncDisposable
         _sharedExperienceOff = shared;
         byte[]? Prepare(byte[] rom)
         {
-            if (Support is { } own) { var copy = own.Prepare(rom, !shared); _experience = own.Experience(copy != null); return copy; }
+            if (Support is { } own) return own.Prepare(rom, !shared, out _experience);
             var patched = EmeraldRom.Prepare(rom, !shared, out var experience);
             _experience = experience ?? (IGameExperience?)Gen5Experience.Create(Game.GameCode);
             return patched;

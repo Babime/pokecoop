@@ -1,7 +1,7 @@
 ﻿# Compile les programmes GBA de Rouge Feu et Vert Feuille vers src/PokeCoop.Pokemon/Jeux/kanto-*.bin.
 # Demande GNU Arm Embedded. -Gcc désigne le dossier bin si les outils ne sont pas dans le PATH.
 # Après un changement, reporte les sommes affichées par « lab kanto-sommes » dans KantoRom.cs.
-param([string]$Gcc = "", [string[]]$Programs = @("repel", "travel"))
+param([string]$Gcc = "", [string[]]$Programs = @("repel", "travel", "experience"))
 $ErrorActionPreference = "Stop"
 $Prefix = if ($Gcc) { Join-Path $Gcc "arm-none-eabi-" } else { "arm-none-eabi-" }
 $Output = Join-Path $PSScriptRoot "../../src/PokeCoop.Pokemon/Jeux"

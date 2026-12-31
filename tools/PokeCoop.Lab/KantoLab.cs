@@ -4,6 +4,7 @@ using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Pokemon;
 using PokeCoop.Core.Roms;
 using PokeCoop.Pokemon;
+using PokeCoop.Pokemon.Experience;
 using PokeCoop.Pokemon.Jeux;
 
 /// <summary>Exécute un scénario sur Rouge Feu ou Vert Feuille. Toutes les sorties vont dans --work.</summary>
@@ -42,7 +43,9 @@ internal static class KantoLab
         var rom = RomFile.Identify(path);
         var support = GameSupports.For(rom) as KantoGba ?? throw new InvalidDataException("Cartouche non reconnue.");
         using var core = new LibretroCore(info, Path.GetFullPath(Path.Combine(cores, info.FileName)), Path.Combine(work, "system"), Path.Combine(work, "saves"), null);
-        core.Load(path, GameSystem.GameBoyAdvance, bytes => support.Prepare(bytes, !options.ContainsKey("--quiet")));
+        IGameExperience? experience = null;
+        bool active = !options.ContainsKey("--quiet");
+        core.Load(path, GameSystem.GameBoyAdvance, bytes => support.Prepare(bytes, active, out experience));
         if (options.TryGetValue("--sav", out var save) && !core.SetSaveRam(File.ReadAllBytes(save)))
             throw new InvalidDataException("Sauvegarde refusée.");
         if (options.TryGetValue("--state", out var state) && !core.LoadState(File.ReadAllBytes(state)))
@@ -53,11 +56,15 @@ internal static class KantoLab
         string? battle = null;
         bool repel = false;
         var travel = support.Travel(rom);
+        var kit = new KantoKit(core, File.ReadAllBytes(path));
+        int share = 0, cap = 0;
         byte[]? spot = null;
         void Leave(byte[]? to) => Console.WriteLine($"{core.FrameCount} départ valable={to == null || travel!.Valid(to)} libre={travel!.Ready(core)} bloqué={travel.Stuck(core) ?? "non"} centre={travel.HasHome(core)} demandé={travel.Go(core, to)}");
         void Step(PadButtons buttons)
         {
             support.SyncRepel(core, repel);
+            if (active) experience?.Apply(core, share, cap);
+            else experience?.Silence(core);
             core.Run(new(buttons));
             snapshot = tracker.Update(core.FrameCount);
             var next = snapshot.Battle is { } b ? $"{b.Kind} {b.Result} {string.Join(", ", b.Foes.Select(mon => mon.SpeciesName))}" : null;
@@ -83,6 +90,25 @@ internal static class KantoLab
                     break;
                 case "poke":
                     if (!core.Write(Address(), Convert.FromHexString(words[2]))) throw new InvalidOperationException("Écriture refusée.");
+                    break;
+                case "xp": (share, cap) = (Number(1), Number(2)); break;
+                case "party": Console.WriteLine($"{core.FrameCount} {kit.Describe()}"); break;
+                case "mon": // place espèce niveau objet attaque…
+                    kit.Give(Number(1), kit.Make(Number(2), Number(3), words[5..].Select(int.Parse).ToArray(), Number(4), (uint)(Number(1) + 1)));
+                    break;
+                case "hp": kit.Hp(Number(1), Number(2)); break;
+                case "points": kit.SetExp(Number(1), (uint)Number(2)); break;
+                case "badges": kit.Badges(Number(1)); break;
+                case "item": kit.Item(Number(1), Number(2), Number(3)); break;
+                case "bag": Console.WriteLine($"{core.FrameCount} sac {kit.Bag()}"); break;
+                case "trainer": kit.Fight(Number(1)); break;
+                case "wild": kit.Wild(Number(1), Number(2)); break;
+                case "set": kit.SetBattleStyle(); break;
+                case "fight": // A jusqu'à la fin du combat, puis retour sur la carte
+                    int turns = 0;
+                    while (!(snapshot.Battle is { Result: PokeCoop.Core.Pokemon.BattleResult.None }) && turns++ < 900) Step(PadButtons.None);
+                    for (turns = 0; !(snapshot.FieldOverlayClear && snapshot.Battle is not { Result: PokeCoop.Core.Pokemon.BattleResult.None }) && turns < Number(1, 20000); turns++) Step(turns % 16 < 5 ? PadButtons.A : PadButtons.None);
+                    Console.WriteLine($"{core.FrameCount} fin du combat après {turns} images, argent {kit.Money}");
                     break;
                 case "go": // groupe carte x y [regard] [niveau]
                     var asked = new byte[12];

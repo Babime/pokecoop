@@ -28,7 +28,8 @@ static class KantoRom
 
     internal static readonly Program Repel = new("repel", 0x08FFC000, 0x1000, 0x3150524B, 0x6473F01C, 0xB1FC119A);
     internal static readonly Program Travel = new("travel", 0x08FFD000, 0x1000, 0x3254564B, 0xCCE42758, 0xACC6CBA7);
-    internal static readonly Program[] Programs = [Repel, Travel];
+    internal static readonly Program Experience = new("experience", 0x08FF8000, 0x2000, 0x32505850, 0x5FC47B7C, 0x5FC47B7C);
+    internal static readonly Program[] Programs = [Repel, Travel, Experience];
 
     /// <summary>Édition reconnue par l'en-tête : « bprf », « bpgf » ou null.</summary>
     public static string? CodeOf(ReadOnlySpan<byte> rom)
