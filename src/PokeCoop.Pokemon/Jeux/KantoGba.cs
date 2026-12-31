@@ -9,6 +9,9 @@ public abstract class KantoGba : GameSupport
 {
     const uint Main = 0x03003040;
     const uint FieldLoop = 0x08056614;
+    const uint FieldScreen = 0x08056695;
+    const uint FieldLocked = 0x03000F9C;
+    const uint HelpOpen = 0x0203F177;
 
     static readonly Gen3Map Addresses = Gen3Tracker.FrLg.Known with
     {
@@ -18,7 +21,7 @@ public abstract class KantoGba : GameSupport
     static bool HasFieldLoop(RomImage image) => image.Gba(FieldLoop, 12).SequenceEqual(
         new byte[] { 0x10, 0xB5, 0x09, 0x4C, 0x61, 0x68, 0x09, 0x48, 0x81, 0x42, 0x17, 0xD1 })
         && image.Gba32(FieldLoop + 0x28) == Main
-        && image.Gba32(FieldLoop + 0x2C) == 0x08056695;
+        && image.Gba32(FieldLoop + 0x2C) == FieldScreen;
 
     public override IGameTracker? Tracker(IGameMemory memory, RomIdentity rom)
     {
@@ -26,5 +29,15 @@ public abstract class KantoGba : GameSupport
         return HasFieldLoop(image)
             ? new Gen3Tracker(memory, Gen3Tracker.FrLg, Name, rom.Path, rom.Sha1, false, rom.GameCode, Addresses)
             : null;
+    }
+
+    public override bool? FieldClear(IGameMemory memory)
+    {
+        if (memory.U32(Main) != (FieldLoop | 1) || memory.U32(Main + 4) != FieldScreen)
+            return false;
+
+        Span<byte> value = stackalloc byte[1];
+        return memory.Read(FieldLocked, value) && value[0] == 0
+            && memory.Read(HelpOpen, value) && value[0] == 0;
     }
 }
