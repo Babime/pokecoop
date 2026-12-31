@@ -71,6 +71,14 @@ internal static class KantoLab
                 case "repel":
                     repel = Number(1) != 0;
                     break;
+                case "free":
+                    for (int frame = 0; frame < Number(1, 1500) && !snapshot.FieldOverlayClear; frame++)
+                        Step(frame % 30 < 4 ? PadButtons.A : PadButtons.None);
+                    break;
+                case "moves":
+                    int count = snapshot.Matchup?.Mine.FirstOrDefault()?.Moves.Count ?? 0;
+                    Console.WriteLine($"attaques={count} boutons={support.Moves?.Read(core.Frame, core.Width, core.Height, count)}");
+                    break;
                 case "shot":
                     File.WriteAllBytes(Output(".png"), Png.Encode(core.Frame, core.Width, core.Height));
                     break;

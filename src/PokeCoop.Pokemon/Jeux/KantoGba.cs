@@ -40,4 +40,6 @@ public abstract class KantoGba : GameSupport
         return memory.Read(FieldLocked, value) && value[0] == 0
             && memory.Read(HelpOpen, value) && value[0] == 0;
     }
+
+    public override IMoveMenu Moves { get; } = new KantoMoveMenu();
 }
