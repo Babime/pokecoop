@@ -4,7 +4,7 @@ Pour donner à un nouveau jeu les mécaniques que PokeCoop a déjà ailleurs. Li
 
 ## Règles de travail
 
-- **Une mécanique par conversation.** Elle se termine quand ses essais communs passent, avec une pull request verte. La suivante repart d'ici, pas de l'historique.
+- **Un jeu entier** se lance avec [jeu-entier.md](jeu-entier.md) : les mécaniques s'y enchaînent seules, chacune avec un contexte neuf. Pour une seule mécanique, cette page suffit ; elle se termine quand ses essais communs passent, avec une pull request verte.
 - **Pas d'essai à la main pour ce que le banc sait faire.** Une capture sert à comprendre un échec, pas à prouver une réussite.
 - **Un banc de plus n'est presque jamais utile.** `lab jeu` marche avec tous les jeux. S'il lui manque un ordre, ajoute-le dans `JeuLab.cs`, sans adresse propre à un jeu.
 - **Bloqué après trois pistes sérieuses ?** Écris ce qui a été écarté dans la pull request et demande, au lieu de chercher sans fin.
