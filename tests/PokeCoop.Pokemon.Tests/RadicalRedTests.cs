@@ -91,4 +91,34 @@ public class RadicalRedTests
         Assert.False(RadicalRed.Closed(5, 4));
         Assert.False(RadicalRed.Closed(3, 19));
     }
+
+    [Fact]
+    public void Reprise_avec_un_gain_en_attente_sur_32_bits()
+    {
+        Assert.Null(Game.Experience(false));
+        var xp = Game.Experience(true)!;
+        var m = FakeMemory.Gba();
+        m.Set32(0x03005008, 0x0202552C);
+        m.Set(0x02026510, 0b01011100);
+        Assert.Equal(4, xp.ReadBadges(m));
+        m.Set(0x03003529, 2);
+        m.Set(0x02023FE0, 5);
+        m.Set(0x02023BC8, 1);
+        m.Set(0x02022BC4, 25, 0);
+        m.Set32(0x02022BC6, 80000);
+        m.Set32(0x03005090, 0x09094295);
+        m.Set(0x03005094, 1);
+        m.Set32(0x0300509E, 80000);
+        m.Set(0x02024284, Synth.Mon3(42, 1200, 25, 25));
+        Assert.True(xp.Apply(m, 75, 12));
+        Assert.Equal(0x58500C4Bu, m.U32(0x0203FF54));
+        Assert.Equal(0u, m.U32(0x02022BC6));
+        Assert.Equal(0u, m.U32(0x0300509E));
+        Assert.Equal(1000u, m.U32(0x020242A8));
+        m.Set32(0x02022BC6, 80000);
+        m.Set(0x02022B4C, 2); // câble
+        Assert.True(xp.Apply(m, 101, 12));
+        Assert.Equal(0u, m.U8(0x0203FF54));
+        Assert.Equal(80000u, m.U32(0x02022BC6));
+    }
 }

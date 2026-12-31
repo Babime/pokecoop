@@ -43,11 +43,14 @@ public static class RadicalRedLab
         TrackerSnapshot? s = null;
         BattleResult? last = null;
         bool repel = false;
+        int share = 0, cap = 0;
+        var xp = game.Experience(c.Prepared);
         var travel = game.Travel(rom)!;
         byte[]? spot = null;
         Console.WriteLine($"préparé={c.Prepared}");
         void Step(PadButtons k = PadButtons.None)
         {
+            xp?.Apply(c, share, cap);
             game.SyncRepel(c, repel);
             c.Run(new(k));
             s = tracker.Update(c.FrameCount);
@@ -109,6 +112,7 @@ public static class RadicalRedLab
                 case "home": Console.WriteLine(travel.Go(c, null)); break;
                 case "back": Console.WriteLine(spot != null && travel.Go(c, spot)); break;
                 case "clear": Console.WriteLine(travel.Phase(c)); travel.Clear(c); break;
+                case "xp": share = N(1); cap = N(2); break;
                 case "repel": repel = N(1) != 0; break;
                 case "wait": Keys(PadButtons.None, N(1)); break;
                 case "shot": File.WriteAllBytes(FileName(".png"), Png.Encode(c.Frame, c.Width, c.Height)); break;

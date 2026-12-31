@@ -38,7 +38,7 @@ _Static_assert(sizeof(Box) == 20, "à reporter dans RadicalRed.cs");
 typedef struct { u32 kind; const void *at; const void *to; void *back; } Hook;
 #define SLOT(n) __attribute__((section(".slots"), aligned(4), used)) static const u32 slot_##n[10] = { 0 }
 #define ORIG(n, t) ((t)((u32)slot_##n | 1))
-SLOT(overworld); SLOT(repel);
+SLOT(overworld); SLOT(repel); SLOT(item);
 
 static u32 Free(void)
 {
@@ -108,12 +108,90 @@ u8 Terrain_Repel(u8 level)
     return 0;
 }
 
-__attribute__((section(".table"), used)) const struct { u32 magic, version, count, mailbox; Hook hooks[3]; } gTable =
+// Expérience. Le moteur de Radical Red fait deux tours de l'équipe :
+// +0x50 == 0 pour les participants, 1 pour la réserve. Conserver les deux
+// tours natifs évite de donner deux gains ou deux fois les EV.
+extern u8 *gBattleStruct;
+extern const u32 gExperienceTables[][256];
+extern const u8 gBaseStats[][28];
+extern u8 FlagGet(u16);
+extern u32 GameDivide(u32, u32);
+#define OPTIONS (*(volatile u32 *)0x0203FF54)
+static u32 Options(void) { u32 v = OPTIONS; return v >> 16 == 0x5850 ? v : 0; }
+static u32 Share(void) { return Options() & 255; }
+static u32 Cap(void) { return (Options() >> 8) & 255; }
+
+u8 ShareOn(u16 flag) { return Share() || FlagGet(flag); }
+
+// Seule la première division du calcul a pour dénominateur 50 ou 100.
+// Demander le gain entier avant d'appliquer la part, bonus natifs compris.
+u32 Divide(u32 value, u32 divisor)
 {
-    MAGIC, 1, 3, (u32)&B,
+    if (divisor == 100 && Share()) divisor = 50;
+    return GameDivide(value, divisor);
+}
+
+u32 Award(u32 amount)
+{
+    u32 share = Share(), cap = Cap();
+    if (share && gBattleStruct[0x50] == 1) {
+        amount = GameDivide(amount * share, 100);
+        if (!amount) amount = 1;
+    }
+    if (cap && gBattleStruct[16] < 6) {
+        Mon *mon = gPlayerParty + gBattleStruct[16];
+        u32 species = GetMonData3(mon, 11, NULL), exp = GetMonData3(mon, 25, NULL);
+        if (mon->b[84] >= cap) return 0;
+        if (species && species <= 1375) {
+            u32 curve = gBaseStats[species][19];
+            if (curve >= 6) return 0;
+            u32 max = gExperienceTables[curve][cap];
+            if (exp >= max) return 0;
+            if (amount > max - exp) return max - exp;
+        }
+    }
+    return amount;
+}
+
+// Juste avant gBattleMoveDamage et le message. En cas de refus, reprendre
+// le chemin du jeu qui décale le masque des participants puis saute le slot.
+__attribute__((naked)) void Adjust(void)
+{
+    __asm__("bl Award\n"
+            "cmp r0, #0\n"
+            "beq 1f\n"
+            "movs r4, r0\n"
+            "ldr r3, =0x02023D50\n"
+            "str r0, [r3]\n"
+            "ldr r2, =0x02023FC4\n"
+            "ldrb r3, [r2, #28]\n"
+            "ldr r1, =0x09094A99\n"
+            "bx r1\n"
+            "1: ldr r3, =0x02023FE8\n"
+            "ldr r3, [r3]\n"
+            "movs r2, #0\n"
+            "ldr r1, =0x09094D37\n"
+            "bx r1\n.ltorg\n");
+}
+
+typedef u8 (*ItemFn)(Mon *, u16, u8, u8);
+u8 Item(Mon *mon, u16 item, u8 slot, u8 move)
+{
+    if (item == 68 && Cap() && mon->b[84] >= Cap()) return 1;
+    return ORIG(item, ItemFn)(mon, item, slot, move);
+}
+
+__attribute__((section(".table"), used)) const struct { u32 magic, version, count, mailbox; Hook hooks[8]; } gTable =
+{
+    MAGIC, 1, 8, (u32)&B,
     {
         { 0, CB1_Overworld, Terrain_Overworld, (void *)slot_overworld },
         { 1, (void *)0x090C2E2C, CheckRepel, NULL },
         { 0, IsWildLevelAllowedByRepel, Terrain_Repel, (void *)slot_repel },
+        { 2, (void *)0x09095084, ShareOn, (void *)0x0806E6D1 },
+        { 2, (void *)0x09094BD0, Divide, (void *)0x081E460D },
+        { 2, (void *)0x09094A90, (void *)0x47184B00, (void *)0x4A534B52 },
+        { 2, (void *)0x09094A94, Adjust, (void *)0x7F136018 },
+        { 0, (void *)0x08042414, Item, (void *)slot_item },
     }
 };
