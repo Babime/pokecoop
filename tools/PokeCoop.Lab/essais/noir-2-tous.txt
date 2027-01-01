@@ -158,12 +158,12 @@ attend: COUP 2 : [1-9]
 attend: COUP 1 : [1-9]
 attend: MOI .* PV 150/300 crans 0 -1 0 0 0 0 0
 
-# Bouclier du Roi 588 et Pico-Défense 596 punissent Charge (33). Big Splash (776) frappe avec la défense, doublée par Mur de Fer (334).
+# Bouclier du Roi 588 et Pico-Défense 596 punissent Charge (33). Big Splash (776) frappe avec la défense, doublée par Mur de Fer (334). Trois coups à chaque fois : un seul peut être critique.
 [attaques récentes à règle nouvelle]
 duree: 150
 banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:33 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
 joue: boot; apprend 0 588 596 668 0; strong; hunt 5000; wait 700; coup 1; voit; coup 3; voit; fuite; apprend 0 596 0 0 0; strong; hunt 5000; wait 700; voit; coup 1; voit; fuite;
-  apprend 0 776 334 0 0; strong; hunt 5000; wait 700; coup 1; coup 2; coup 1
+  apprend 0 776 334 0 0; strong; hunt 5000; wait 700; coup 1 3; coup 2; coup 1 3
 attend: FACE .* crans -1 0 0 0 0 0 0
 attend: FACE .* crans -2 0 0 0 0 0 0
 attend: FACE talent 50 PV (\d+)/\1 crans
