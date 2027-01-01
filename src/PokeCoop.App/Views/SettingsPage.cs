@@ -102,7 +102,7 @@ public sealed class SettingsPage(string tab = "Bibliothèque") : Page
             default:
                 Text($"PokeCoop {Updates.Current} — logiciel libre sous licence GPL-3. Projet de fans, sans lien avec Nintendo, Game Freak, The Pokémon Company, LinkCable ou Platinum Together. Aucun jeu n'est fourni.");
                 Add(Ui.Row("Mise à jour", () => "Rechercher", UpdateFlow.SearchNow, "PokeCoop cherche aussi tout seul à chaque lancement. Rien ne s'installe sans ton accord."));
-                Text("Moteurs : " + string.Join(", ", CoreCatalog.All.Select(c => $"{c.DisplayName.Split(" (")[0]} ({c.License})")) + ". Banque : PKHeX.Core (GPL-3). Mélange : Universal Pokémon Randomizer FVX (GPL-3). Police : Jersey 15 (OFL).");
+                Text("Moteurs : " + string.Join(", ", CoreCatalog.All.Select(c => $"{c.DisplayName.Split(" (")[0]} ({c.License})")) + ". Banque : PKHeX.Core (GPL-3). Mélange : Universal Pokémon Randomizer FVX (GPL-3). Police : Jersey 15 (OFL). Pokémon de tous les jeux dans Noir 2 : Pokémon Boundless Black 2, de magickappy, avec son accord.");
                 Add(Ui.Row("Dossier des données", () => "Ouvrir", () => { System.Diagnostics.Process.Start("explorer.exe", $"\"{AppState.DataDir}\""); return Task.CompletedTask; }, AppState.DataDir));
                 foreach (var f in new[] { "LICENCE.txt", "LICENCES-TIERCES.txt" }) if (File.Exists(Path.Combine(AppState.AppDir, f))) Add(Ui.Row(f, () => "Lire", () => { System.Diagnostics.Process.Start("notepad.exe", $"\"{Path.Combine(AppState.AppDir, f)}\""); return Task.CompletedTask; })); break;
         }

@@ -4,7 +4,7 @@ using PokeCoop.Core.Emulation; using PokeCoop.Core.Roms; using PokeCoop.Pokemon;
 /// <summary>
 /// Combat à deux de Noir 2 ou de Noir entre deux moteurs DS, image par image ; la latence est comptée en images.
 /// usage : lab duo5 &lt;rom.nds&gt; --sav a.sav[,b.sav] --cores dossier [--core desmume] [--work d] [--lag 6] [--program essai.bin] [--partie "badges lieu"] --script "a A 6 40; …"
-/// --boundless dossier : joue la copie de Noir 2 avec les Pokémon de tous les jeux, comme « lab jeu ».
+/// --tous oui : joue la copie de Noir 2 avec les Pokémon de tous les jeux, comme « lab jeu ».
 /// --partie : la sauvegarde est refaite avec l'équipe de test (voir Partie.cs) ; « _ » vaut un espace. --program : programme d'essai de tools/duo-nds/compiler.ps1 -Essai, avec les ordres « trainer », « goto » et « talk ».
 /// Sans programme d'essai : « install; boot; a go octets; allow; a Up 6; a A; a finish … » joue contre un vrai dresseur.
 /// </summary>
@@ -109,8 +109,8 @@ public static class Duo5Lab
     {
         var o = new Dictionary<string, string>(); var pos = new List<string>();
         for (int i = 0; i < args.Length; i++) if (args[i].StartsWith("--")) o[args[i][2..]] = i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : ""; else pos.Add(args[i]);
-        var rom = Path.GetFullPath(pos[0]); if (o.TryGetValue("boundless", out var other)) rom = JeuLab.Expanded(rom, other, o); _rom = rom; var id = RomFile.Identify(rom).GameCode; _game = Games.FirstOrDefault(g => g.Code == id) ?? throw new InvalidDataException($"ERREUR jeu sans combat à deux : {id}");
-        if (other != null) { _numbers = PokeCoop.Pokemon.TousPokemon.Noir2Numeros.Of(rom); _game = _game with { Duo = PokeCoop.Pokemon.Jeux.Noir2Tous.Edition(rom)! }; }
+        var rom = Path.GetFullPath(pos[0]); if (o.ContainsKey("tous")) rom = JeuLab.Expanded(rom, o); _rom = rom; var id = RomFile.Identify(rom).GameCode; _game = Games.FirstOrDefault(g => g.Code == id) ?? throw new InvalidDataException($"ERREUR jeu sans combat à deux : {id}");
+        if (o.ContainsKey("tous")) { _numbers = PokeCoop.Pokemon.TousPokemon.Noir2Numeros.Of(rom); _game = _game with { Duo = PokeCoop.Pokemon.Jeux.Noir2Tous.Edition(rom)! }; }
         if (o.TryGetValue("program", out var pr)) _game.Duo.Program = File.ReadAllBytes(pr);
         var cores = Path.GetFullPath(o.GetValueOrDefault("cores") ?? "moteurs"); _lag = int.Parse(o.GetValueOrDefault("lag") ?? "3");
         _work = Path.GetFullPath(o.GetValueOrDefault("work") ?? "duolab"); Directory.CreateDirectory(_work); var info = CoreCatalog.Get(o.GetValueOrDefault("core") ?? "desmume"); var savs = o["sav"].Split(','); int code = 0;

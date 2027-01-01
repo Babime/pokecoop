@@ -12,11 +12,32 @@ public class Noir2EtenduTests
         var dir = Directory.CreateTempSubdirectory("pokecoop-etendu").FullName;
         try
         {
-            string a = Path.Combine(dir, "a.nds"), b = Path.Combine(dir, "b.nds"), made = Path.Combine(dir, "c.nds"); File.WriteAllBytes(a, new byte[512]); File.WriteAllBytes(b, new byte[512]);
-            Assert.Contains("Noir 2", Noir2Etendu.Problem(a, b)); Assert.Contains("Noir 2", Noir2Etendu.Problem(Path.Combine(dir, "absente.nds"), b));
-            Assert.Throws<InvalidDataException>(() => Noir2Etendu.Build(a, b, made)); Assert.False(File.Exists(made));
+            string a = Path.Combine(dir, "a.nds"), made = Path.Combine(dir, "c.nds"); File.WriteAllBytes(a, new byte[512]);
+            Assert.Contains("Noir 2", Noir2Etendu.Problem(a)); Assert.Contains("Noir 2", Noir2Etendu.Problem(Path.Combine(dir, "absente.nds")));
+            Assert.Throws<InvalidDataException>(() => Noir2Etendu.Build(a, made)); Assert.False(File.Exists(made));
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Le_paquet_refait_les_fichiers_et_refuse_ce_qui_ne_va_pas()
+    {
+        var path = Path.GetTempFileName(); var old = new byte[4000]; new Random(1).NextBytes(old); var bits = new byte[300]; new Random(2).NextBytes(bits);
+        byte[] moved = [.. old.AsSpan(2000, 1000), .. bits, .. old.AsSpan(0, 1500)], touched = [.. old]; touched[70] ^= 1; touched[3999] ^= 1;
+        try
+        {
+            (string, byte[], byte[])[] files = [("déplacé", old, moved), ("retouché", old, touched), ("pareil", old, old), ("neuf", [], bits), ("vide", old, [])]; Noir2Paquet.Write(path, files); var p = Noir2Paquet.Read(path);
+            foreach (var (name, from, to) in files) Assert.Equal(to, p.Apply(name, from)); Assert.Equal(files.Length, p.Names.Count); Assert.InRange(new FileInfo(path).Length, 600, 1200); // les morceaux de l'ancien fichier n'y sont pas
+            Assert.Throws<InvalidDataException>(() => p.Apply("retouché", bits)); Assert.Throws<InvalidDataException>(() => p.Apply("retouché", moved.Concat(old).Take(4000).ToArray()));
+            var d = File.ReadAllBytes(path); d[^5] ^= 1; File.WriteAllBytes(path, d); Assert.Throws<InvalidDataException>(() => Noir2Paquet.Read(path)); File.Delete(path); Assert.Contains("Réinstalle", Assert.Throws<InvalidDataException>(() => Noir2Paquet.Read(path)).Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Le_paquet_livré_est_entier()
+    {
+        var p = Noir2Paquet.Read(Noir2Paquet.Shipped); Assert.Superset(new HashSet<string> { "programme", "a/0/0/2", "a/0/0/4", Noir2Etendu.Stats, Noir2Etendu.Learned, Noir2Etendu.Evolutions, "swan_sound_data.sdat", "overlay " + Noir2Attaques.BattleOverlay }, p.Names.ToHashSet());
     }
 
     [Fact]

@@ -70,10 +70,11 @@ Un **monde** est une aventure avec ses règles, son équipe et sa sauvegarde. Tu
 
 À la création d'une partie sur **Pokémon Noir 2 en anglais** (IREO v0), l'option **Pokémon de tous les jeux + type Fée** ajoute les 1025 espèces, leurs formes régionales, le type Fée et les attaques et talents récents. Elle est coupée au départ : sans elle, Noir 2 ne change pas.
 
-- **Il te faut deux ROM** : Noir 2 d'origine, sans modification, et **Pokémon Boundless Black 2**, dans ta bibliothèque ou ton dossier de ROM. PokeCoop ne fournit ni l'une ni l'autre et ne contient aucune donnée de Boundless. Il lit les deux fichiers sur ton PC, fabrique une copie dans ses propres données et ne modifie pas tes ROM. Il ne reconnaît qu'une version précise de Boundless ; sinon l'option est grisée et dit pourquoi.
+- **Il te faut seulement ta ROM de Noir 2**, celle d'origine, sans modification. PokeCoop ne la fournit pas. Il la lit, fabrique une copie dans ses propres données et ne la modifie pas.
+- **D'où viennent les nouveaux Pokémon** : du hack **Pokémon Boundless Black 2**, avec l'accord de son auteur, magickappy. PokeCoop livre ce que ce hack ajoute ou change pour les Pokémon (images, cris, textes, code), dans le fichier `noir2-tous.paquet` (36 Mo). Ta ROM de Boundless n'est pas nécessaire.
 - **Où les croiser** : Pokémon sauvages, starters et dresseurs. La même graine redonne la même répartition. L'option se combine avec le randomizer et se garde dans un preset.
 - **Partie neuve obligatoire** : une sauvegarde de Noir 2 ordinaire n'y marche pas, et le choix est définitif pour ce monde. Ces parties tournent toujours avec DeSmuME.
-- **En salon** : l'hôte choisit pour tout le monde. Chaque joueur a besoin des deux ROM et fabrique sa copie.
+- **En salon** : l'hôte choisit pour tout le monde. Chaque joueur a besoin de sa ROM de Noir 2 et fabrique sa copie.
 - **Banque fermée** dans ces parties : ni dépôt, ni retrait, ni envoi, ni réception. Elle reste normale dans tes autres parties.
 - Suivi, efficacité des attaques, Repousse, Rassemblement, Unstuck, MultiXP, limite de niveau et combats de dresseur à deux marchent comme dans Noir 2.
 - **Attaques** : 22 attaques récentes manquent et 68 ont un effet simplifié (par exemple Prise de Bec frappe sans doubler sa puissance). Les attaques qui ne s'apprennent que par CT dans les jeux récents ne sont apprises par personne.
@@ -224,9 +225,11 @@ Pour donner les fonctions de PokeCoop à un nouveau jeu : [docs/ajouter-un-jeu.m
 
 .NET 8 SDK. `dotnet test` lance les tests ; `tools\publier.ps1` fabrique `dist\PokeCoop`. GitHub relance les tests à chaque pull request et à chaque changement de `master` (`.github/workflows/tests.yml`).
 
-`tools\essayer-jeux.ps1` essaie PokeCoop dans les vrais jeux, sur ton PC : il lance chaque jeu, rejoue des parties de test et vérifie seul le suivi, les déplacements, la Repousse, le MultiXP, la limite de niveau, un salon à deux et, sur Noir et Noir 2, les combats de dresseur à deux. Il répond « OK » ou montre ce qui a raté. Il lui faut tes ROM (dossier `ROMs` du Bureau, `-Roms` ou `POKECOOP_TEST_ROMS`), les moteurs dans `moteurs` et, pour Noir 2, Platine et Radical Red, une sauvegarde dans `sauvegardes-essais`. Les essais de Noir 2 avec tous les Pokémon demandent aussi la ROM de Boundless Black 2 ; sans elle, ils sont « NON FAIT ». Ce dossier reste sur ton PC. `-Jeu "Noir 2"` n'essaie qu'un jeu. Les essais sont décrits dans `tools/PokeCoop.Lab/essais`, un fichier par jeu.
+`tools\essayer-jeux.ps1` essaie PokeCoop dans les vrais jeux, sur ton PC : il lance chaque jeu, rejoue des parties de test et vérifie seul le suivi, les déplacements, la Repousse, le MultiXP, la limite de niveau, un salon à deux et, sur Noir et Noir 2, les combats de dresseur à deux. Il répond « OK » ou montre ce qui a raté. Il lui faut tes ROM (dossier `ROMs` du Bureau, `-Roms` ou `POKECOOP_TEST_ROMS`), les moteurs dans `moteurs` et, pour Noir 2, Platine et Radical Red, une sauvegarde dans `sauvegardes-essais`. Ce dossier reste sur ton PC. `-Jeu "Noir 2"` n'essaie qu'un jeu. Les essais sont décrits dans `tools/PokeCoop.Lab/essais`, un fichier par jeu.
 
 Pour sortir une version : change `<Version>` dans `Directory.Build.props`, écris les nouveautés dans `docs/versions/<version>.md`, puis lance `tools\livrer.ps1`. Il teste et fabrique l'installeur dans `dist\Livraison`. Avec `-Publier`, depuis `master`, il le met en ligne : tous les joueurs reçoivent la proposition. La variable `POKECOOP_MAJ` fait chercher les mises à jour dans un dossier ou à une adresse d'essai.
+
+`noir2-tous.paquet` ne se refait que si sa liste de fichiers change : `PokeCoop.Lab paquet <ROM Noir 2> <ROM Boundless Black 2> src\PokeCoop.Pokemon\TousPokemon\noir2-tous.paquet`.
 
 | Dossier | Rôle |
 |---|---|

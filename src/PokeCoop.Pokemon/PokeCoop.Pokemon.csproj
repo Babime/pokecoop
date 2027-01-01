@@ -6,6 +6,8 @@
     <InternalsVisibleTo Include="PokeCoop.Pokemon.Tests" />
     <InternalsVisibleTo Include="PokeCoop.Lab" />
     <InternalsVisibleTo Include="PokeCoop.UiLab" />
+    <!-- À part, et non dans la DLL : une mise à jour qui ne le change pas ne le refait pas télécharger. -->
+    <Content Include="TousPokemon\noir2-tous.paquet" Link="noir2-tous.paquet" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="TousPokemon\Noir2Attaques.txt" LogicalName="tous.attaques.txt" />
     <EmbeddedResource Include="Duo\*.bin" LogicalName="duo.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Experience\bpe?.bin" LogicalName="experience.%(Filename)%(Extension)" />
