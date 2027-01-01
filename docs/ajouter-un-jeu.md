@@ -105,6 +105,7 @@ Le compilateur des programmes ARM est GNU Arm Embedded. S'il n'est pas dans le P
 - **Une fonction introuvable par ses octets est peut-être compilée en ARM.** Dans Noir, toute la liaison sans fil l'est, alors que Noir 2 l'a en Thumb. Pars des appels du combat (`BLX` au lieu de `BL`), puis pose l'accroche ARM (genres 3 et 4 de `duo.c`).
 - **Aborder un dresseur précis sans marcher jusqu'à lui :** l'ordre `go` de `duo5` pose le joueur à côté. Le script d'un dresseur de la carte porte le numéro 3000 + dresseur. Choisis-le faible pour gagner, fort pour perdre : contre un faible, une défaite n'en finit pas.
 - **Une casse exprès qui ne compile pas laisse l'essai au vert.** Vérifie que le programme a vraiment changé avant de lancer l'essai.
+- **Un jeu au code agrandi prend plus de mémoire.** Dans Noir 2 avec tous les Pokémon (`Noir2Tous.cs`), un combat effaçait le programme posé à la place habituelle et figeait le jeu. Cherche la nouvelle fin de la mémoire du jeu avant de reprendre une place. Son option et sa fabrication (`TousPokemon`) sont propres à Noir 2 : rien à reprendre pour un autre jeu.
 
 ## Terminer une mécanique
 

@@ -8,7 +8,7 @@ namespace PokeCoop.Pokemon.TousPokemon;
 /// Fabrique, sur le PC du joueur et à partir de ses deux ROM, une copie de Noir 2 qui connaît les 1025 espèces, leurs formes et le type Fée.
 /// Boundless Black 2 est fait sur la même ROM de Noir 2 : ses fichiers prolongent ceux du jeu sans changer les numéros existants. On reprend son code agrandi
 /// et ses fichiers de Pokémon ; les cartes, l'histoire, les dresseurs et les boutiques restent ceux de Noir 2, et le code de Boundless qui les concerne n'est pas repris.
-/// Rien ne vient de PokeCoop lui-même : il ne contient que des adresses et des noms de fichiers. Les deux ROM ne sont que lues.
+/// PokeCoop ne contient rien des deux ROM, seulement des adresses, des noms de fichiers et sa table d'attaques (<see cref="Noir2Attaques"/>). Il ne fait que les lire.
 /// </summary>
 public static class Noir2Etendu
 {
