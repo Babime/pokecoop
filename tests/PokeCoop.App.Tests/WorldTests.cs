@@ -141,15 +141,13 @@ public sealed class WorldTests : IDisposable
     // ---- Pokémon de tous les jeux ---------------------------------------------------------------
     [Fact] public void L_option_de_Noir_2_dit_pourquoi_elle_ne_peut_pas_servir()
     {
-        Assert.False(AllMons.Offered(_g)); Assert.False(AllMons.Offered(null)); Assert.Contains("Boundless", AllMons.Problem(null)); Assert.Contains("seulement", AllMons.Problem(_g));
-        _g.GameCode = "IREO"; Assert.True(AllMons.Offered(_g)); Assert.Contains("d'origine", AllMons.Problem(_g)); _g.Sha1 = Noir2Etendu.Noir2Sha1; Assert.Contains("Il faut aussi", AllMons.Problem(_g));
-        var other = Mix(1); other.GameCode = "IMWE"; Assert.Contains("n'est pas la version", AllMons.Problem(_g)); other.Sha1 = Noir2Etendu.BoundlessSha1; Assert.Null(AllMons.Problem(_g)); Assert.Null(AllMons.Problem(null));
-        File.Delete(other.RomPath); Assert.Contains("Il faut aussi", AllMons.Problem(_g)); _g.RandomizerJson = ""; Assert.False(AllMons.Offered(_g));
+        Assert.False(AllMons.Offered(_g)); Assert.False(AllMons.Offered(null)); Assert.Null(AllMons.Problem(null)); Assert.Contains("seulement", AllMons.Problem(_g));
+        _g.GameCode = "IREO"; Assert.True(AllMons.Offered(_g)); Assert.Contains("d'origine", AllMons.Problem(_g)); _g.Sha1 = Noir2Etendu.Noir2Sha1; Assert.Null(AllMons.Problem(_g)); // sa seule ROM suffit
+        _g.RandomizerJson = ""; Assert.False(AllMons.Offered(_g));
     }
     [Fact] public void Une_copie_avec_tous_les_Pokemon_ne_s_efface_que_si_elle_peut_se_refaire_pareille()
     {
-        _g.GameCode = "IREO"; _g.Sha1 = Noir2Etendu.Noir2Sha1; var made = Mix(1, AllMons.ToolOf(true, "")); made.BaseSha1 = _g.Sha1; made.AllMons = true; made.RandomizerJson = ""; Assert.True(made.Randomized); Assert.False(Mixes.NeedsTool(made)); Assert.False(Mixes.CanRemake(made));
-        var boundless = Mix(2, folder: Path.Combine(AppState.DataDir, "Ailleurs")); boundless.Sha1 = Noir2Etendu.BoundlessSha1; boundless.RandomizerJson = null; Assert.True(Mixes.CanRemake(made));
+        _g.GameCode = "IREO"; _g.Sha1 = Noir2Etendu.Noir2Sha1; var made = Mix(1, AllMons.ToolOf(true, "")); made.BaseSha1 = _g.Sha1; made.AllMons = true; made.RandomizerJson = ""; Assert.True(made.Randomized); Assert.False(Mixes.NeedsTool(made)); Assert.True(Mixes.CanRemake(made));
         made.MixTool = "tous0"; Assert.False(Mixes.CanRemake(made)); made.RandomizerJson = "{}"; made.MixTool = AllMons.ToolOf(true, ""); Assert.False(Mixes.CanRemake(made)); made.MixTool = AllMons.ToolOf(true, "{}"); Assert.True(Mixes.CanRemake(made)); Assert.True(Mixes.NeedsTool(made));
         Assert.Equal(RandomizerService.ToolVersion, AllMons.ToolOf(false, "{}")); made.CoreId = "melonds"; made.System = PokeCoop.Core.Emulation.GameSystem.NintendoDS; Assert.Equal("desmume", AppState.CoreFor(made, false, RoomMode.SharedWorld).Id);
     }

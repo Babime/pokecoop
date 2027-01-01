@@ -12,6 +12,8 @@ INCLUS
   Jersey 15 (police)                        OFL-1.1      https://github.com/scfried/soft-type-jersey
   .NET                                      MIT          https://github.com/dotnet/runtime
   Velopack (installation et mises à jour)   MIT          https://github.com/velopack/velopack
+  Pokémon Boundless Black 2, de magickappy  utilisé avec l'accord de son auteur
+    noir2-tous.paquet : images, cris, textes et code que ce hack ajoute à Noir 2. Ce fichier n'est pas couvert par la licence GPL de PokeCoop.
 
 TÉLÉCHARGÉS SEULEMENT À LA DEMANDE DU JOUEUR
   Universal Pokemon Randomizer FVX 1.6.3    GPL-3.0      https://github.com/upr-fvx/universal-pokemon-randomizer-fvx
@@ -24,4 +26,4 @@ La méthode qui garde la musique à vitesse normale en accéléré vient de Link
 Partie DeSmuME sous GPL-2.0 ou ultérieure : https://linkcable.app/desmume/source/desmume.patch
 
 Projet de fans, sans lien avec Nintendo, Game Freak, Creatures, The Pokémon Company, LinkCable ou Platinum Together.
-Aucun jeu, aucune image et aucun son de jeu n'est fourni.
+Aucun jeu n'est fourni. Hors de noir2-tous.paquet, aucune image et aucun son de jeu n'est fourni.

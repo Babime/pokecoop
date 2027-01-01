@@ -7,27 +7,23 @@ using PokeCoop.Randomizer;
 namespace PokeCoop.App.Services;
 
 /// <summary>
-/// L'option « Pokémon de tous les jeux + type Fée » de Noir 2. La copie se fabrique sur le PC du joueur, avec sa ROM de Noir 2 et sa ROM de Boundless Black 2 ;
+/// L'option « Pokémon de tous les jeux + type Fée » de Noir 2. La copie se fabrique sur le PC du joueur, avec sa ROM de Noir 2 et ce que PokeCoop livre de Boundless Black 2, avec l'accord de son auteur ;
 /// elle se range, s'efface et se refait comme un jeu mélangé (<see cref="Mixes"/>).
 /// </summary>
 public static class AllMons
 {
     public const string Name = "Pokémon de tous les jeux + type Fée";
-    public const string Text = "Les 1025 Pokémon, leurs formes régionales et le type Fée dans Noir 2 : sauvages, starters et dresseurs changent. PokeCoop fabrique une copie, tes ROM ne changent pas. Le choix est définitif pour ce monde.";
-    const string Code = "IREO", BoundlessCode = "IMWE";
+    public const string Text = "Les 1025 Pokémon, leurs formes régionales et le type Fée dans Noir 2 : sauvages, starters et dresseurs changent. PokeCoop fabrique une copie, ta ROM ne change pas. Le choix est définitif pour ce monde.";
+    const string Code = "IREO";
 
     /// <summary>L'option n'est montrée que pour Noir 2 en anglais.</summary>
     public static bool Offered(GameEntry? g) => g is { GameCode: Code, Randomized: false };
-    /// <summary>La ROM de Boundless reconnue dans la bibliothèque ou dans le dossier de ROM ; null si elle n'y est pas.</summary>
-    public static string? Boundless() => Files().FirstOrDefault(f => f.Sha1 == Noir2Etendu.BoundlessSha1 && File.Exists(f.Path)).Path;
-    static IEnumerable<(string Path, string Sha1, string Code)> Files() => AppState.Library.Select(g => (g.RomPath, g.Sha1, g.GameCode)).Concat(RomFolder.Last.Found.Select(f => (f.Rom.Path, f.Rom.Sha1, f.Rom.GameCode)));
     /// <summary>Pourquoi l'option ne peut pas servir maintenant ; null : elle peut.</summary>
-    /// <param name="g">Null : le jeu n'est pas encore choisi, seule la ROM de Boundless compte.</param>
+    /// <param name="g">Null : le jeu n'est pas encore choisi.</param>
     public static string? Problem(GameEntry? g)
     {
         if (g != null && g.Sha1 != Noir2Etendu.Noir2Sha1) return g.GameCode == Code ? "Ta ROM de Noir 2 n'est pas celle d'origine : cette option demande la version anglaise, sans modification." : "Cette option existe seulement pour Pokémon Noir 2 en anglais.";
-        if (Boundless() != null) return null; if (RomFolder.State == FolderState.Reading) return "PokeCoop lit encore ton dossier de ROM. Attends un instant.";
-        return Files().Any(f => f.Code == BoundlessCode && File.Exists(f.Path)) ? "Ta ROM de Pokémon Boundless Black 2 n'est pas la version que PokeCoop connaît." : "Il faut aussi la ROM de Pokémon Boundless Black 2, dans ta bibliothèque ou ton dossier de ROM : PokeCoop y lit les nouveaux Pokémon.";
+        return File.Exists(Noir2Paquet.Shipped) ? null : $"Il manque le fichier {Noir2Paquet.FileName} à côté de PokeCoop. Réinstalle PokeCoop.";
     }
 
     /// <summary>L'interrupteur. Grisé avec la raison quand l'option ne peut pas servir ; un choix déjà fait peut toujours se couper.</summary>
@@ -43,7 +39,7 @@ public static class AllMons
     /// <summary>Fabrique la copie. Avec un mélange, le mélangeur passe d'abord sur Noir 2, puis la répartition remplace ce qu'il ne sait pas faire avec 1025 espèces.</summary>
     public static async Task<RandomizeResult> Make(GameEntry original, string json, long seed, string output, IProgress<string>? status, IProgress<double>? progress, CancellationToken ct)
     {
-        if (Problem(original) is { } why) throw new RandomizerException(why); var boundless = Boundless()!; string? mixed = null, log = null; var trial = output + ".mix.nds";
+        if (Problem(original) is { } why) throw new RandomizerException(why); string? mixed = null, log = null; var trial = output + ".mix.nds";
         try
         {
             if (json != "")
@@ -51,7 +47,7 @@ public static class AllMons
                 var tool = await PlaySession.Tool(status, progress, ct); status?.Report("Mélange du jeu…"); var r = await tool.RunAsync(original.RomPath, trial, ForTool(RandomizerSettings.FromJson(json)), seed, status, ct); mixed = r.OutputPath; log = r.LogPath;
             }
             status?.Report("Ajout des Pokémon de tous les jeux…"); var spread = Spread(json == "" ? null : RandomizerSettings.FromJson(json), seed);
-            var missing = await Task.Run(() => Noir2Etendu.Build(original.RomPath, boundless, output, mixed: mixed, spread: spread), ct); if (missing.Count > 0) AppState.Log("[tous les Pokémon] sans place : " + string.Join(", ", missing));
+            var missing = await Task.Run(() => Noir2Etendu.Build(original.RomPath, output, mixed: mixed, spread: spread), ct); if (missing.Count > 0) AppState.Log("[tous les Pokémon] sans place : " + string.Join(", ", missing));
             ct.ThrowIfCancellationRequested(); var sha1 = await Task.Run(() => { using var f = File.OpenRead(output); return Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(f)).ToLowerInvariant(); }, ct);
             return new(output, null, sha1);
         }

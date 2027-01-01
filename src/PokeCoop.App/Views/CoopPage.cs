@@ -88,7 +88,7 @@ public sealed class CoopPage : Page
         // À droite : ce qu'on s'apprête à ouvrir, en clair.
         var art = _game == null ? null : Library.Poster(_game); if (art != null) art.Height = 150;
         var recap = Ui.V(8, art == null ? null : new Border { BorderBrush = Ui.Outline, BorderThickness = new(3), Child = art }, Ui.T(_run?.Name ?? _game?.Title ?? "Choisis d'abord un jeu", 23, wrap: true, maxLines: 2),
-            Ui.T(_mode == RoomMode.SharedWorld ? "Chacun joue sa partie, avec sa sauvegarde, dans le même monde." : "Tout le monde joue la même partie et tient la manette.", 18, Ui.Muted, true), Ui.T("Tes amis te rejoignent avec un code. Chacun doit avoir ce jeu chez lui.", 18, Ui.Muted, true), (All || _game is { AllMons: true }) ? Ui.T($"{AllMons.Name} : chaque ami doit aussi avoir la ROM de Pokémon Boundless Black 2.", 18, Ui.Yellow, true) : null);
+            Ui.T(_mode == RoomMode.SharedWorld ? "Chacun joue sa partie, avec sa sauvegarde, dans le même monde." : "Tout le monde joue la même partie et tient la manette.", 18, Ui.Muted, true), Ui.T("Tes amis te rejoignent avec un code. Chacun doit avoir ce jeu chez lui.", 18, Ui.Muted, true));
         var open = Ui.Btn("Ouvrir le salon", Host, "Lance le jeu et te donne le code à envoyer.", "Main", "coop", 25); open.IsEnabled = _game is { Missing: false };
         var host = Ui.Panel("Créer un salon", "coop", Ui.G("", "*,312", Ui.Scroll(o).At(0, 0), Ui.G("*,Auto", "", Ui.Scroll(recap).M(6, 4, 6).At(0), open.At(1)).M(10).At(0, 1)));
         Content = Ui.G("Auto,*", "", join.At(0), host.M(0, 12).At(1));
@@ -168,13 +168,7 @@ public sealed class CoopPage : Page
             else if (free && c == 1) original = await Library.PickGame("Avec quel jeu viens-tu ?", g => sys == GameSystem.NintendoDS ? g.System == sys : g.System != GameSystem.NintendoDS);
             else return;
         }
-        while (info.Randomizer is { Enabled: true, AllMons: true } && AllMons.Problem(original) is { } why)
-        {
-            if (await w.Ask(info.Name, $"Ce salon joue avec les Pokémon de tous les jeux et le type Fée.\n\n{why}", "Ajouter ma ROM", "Annuler") != 0) return;
-            var d = new Microsoft.Win32.OpenFileDialog { Title = "Choisir la ROM de Pokémon Boundless Black 2", Filter = "Jeux et archives|*.nds;*.zip|Tous les fichiers|*.*" }; if (d.ShowDialog(w) != true) continue;
-            try { var g = await Task.Run(() => AppState.AddRom(d.FileName)); if (AllMons.Problem(original) != null) await w.Ask("Ce n'est pas la bonne ROM", $"{g.Title} est une autre version. Demande à l'hôte quel fichier il utilise.", "D'accord"); }
-            catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException) { w.Toast(e.Message, NoticeKind.Bad); }
-        }
+        if (info.Randomizer is { Enabled: true, AllMons: true } && AllMons.Problem(original) is { } why) { await w.Ask(info.Name, $"Ce salon joue avec les Pokémon de tous les jeux et le type Fée.\n\n{why}", "D'accord"); return; }
         if (RunEntry.ValidId(info.RunId) && info.Mode == RoomMode.SharedWorld && !AppState.Library.Any(g => g.Runs.Any(r => r.Id == info.RunId))
             && await w.Ask(info.Name, (info.OwnSave ? "Ce monde a sa propre partie : tu commences une partie neuve, ta sauvegarde habituelle ne bouge pas." : "Ce monde se joue sur ta partie habituelle. PokeCoop en garde une copie de secours.") + "\n\n" + ChallengeEditor.Summary(info.Challenge) + (PlaySession.CommonShare(info.MultiXp) == null ? "" : $"\n\nMultiXP : {MultiXpSheet.Describe(info.MultiXp).ToLower()}."), "Rejoindre", "Annuler") != 0) return;
         if (!await NeedTools(false, info.Randomizer.Enabled && info.Randomizer.SettingsJson != "")) return;

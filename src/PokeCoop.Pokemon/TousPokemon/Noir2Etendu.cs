@@ -5,10 +5,10 @@ using PokeCoop.Core.Roms;
 namespace PokeCoop.Pokemon.TousPokemon;
 
 /// <summary>
-/// Fabrique, sur le PC du joueur et à partir de ses deux ROM, une copie de Noir 2 qui connaît les 1025 espèces, leurs formes et le type Fée.
+/// Fabrique, sur le PC du joueur et à partir de sa ROM de Noir 2, une copie de Noir 2 qui connaît les 1025 espèces, leurs formes et le type Fée.
 /// Boundless Black 2 est fait sur la même ROM de Noir 2 : ses fichiers prolongent ceux du jeu sans changer les numéros existants. On reprend son code agrandi
 /// et ses fichiers de Pokémon ; les cartes, l'histoire, les dresseurs et les boutiques restent ceux de Noir 2, et le code de Boundless qui les concerne n'est pas repris.
-/// PokeCoop ne contient rien des deux ROM, seulement des adresses, des noms de fichiers et sa table d'attaques (<see cref="Noir2Attaques"/>). Il ne fait que les lire.
+/// Ce que Boundless ajoute est livré avec PokeCoop, avec l'accord de son auteur (<see cref="Noir2Paquet"/>). La ROM de Noir 2, elle, n'est jamais fournie : PokeCoop ne fait que la lire.
 /// </summary>
 public static class Noir2Etendu
 {
@@ -56,13 +56,8 @@ public static class Noir2Etendu
     /// <param name="Species">Noms anglais tels que le jeu les écrit, suivis de « /2 » pour la forme 2.</param>
     public sealed record WildSwap(int Zone, int Level, IReadOnlyList<string> Species);
 
-    /// <summary>Pourquoi ces deux ROM ne conviennent pas ; null si tout va bien. Lit les deux fichiers en entier.</summary>
-    public static string? Problem(string noir2, string boundless)
-    {
-        if (!File.Exists(noir2) || Hash(noir2) != Noir2Sha1) return "Il faut la ROM d'origine de Pokémon Noir 2 en anglais (IREO, révision 0).";
-        if (!File.Exists(boundless)) return "Il faut aussi ta ROM de Pokémon Boundless Black 2 : PokeCoop y lit les nouveaux Pokémon.";
-        return Hash(boundless) == BoundlessSha1 ? null : "Cette ROM de Boundless Black 2 n'est pas la version que PokeCoop connaît.";
-    }
+    /// <summary>Pourquoi cette ROM ne convient pas ; null si tout va bien. Lit le fichier en entier.</summary>
+    public static string? Problem(string noir2) => File.Exists(noir2) && Hash(noir2) == Noir2Sha1 ? null : "Il faut la ROM d'origine de Pokémon Noir 2 en anglais (IREO, révision 0).";
     static string Hash(string path) { using var f = File.OpenRead(path); return Convert.ToHexString(SHA1.HashData(f)).ToLowerInvariant(); }
 
     /// <param name="Id">Numéro interne d'une espèce, à qui on impose un à trois talents et, si la liste n'est pas vide, ses seules attaques. Pour essayer.</param>
@@ -71,27 +66,29 @@ public static class Noir2Etendu
     /// <param name="mixed">La même Noir 2 déjà passée au mélangeur : ses changements sont repris là où ils ont un sens.</param>
     /// <param name="spread">Répartition de toutes les espèces ; null : les Pokémon croisés restent ceux de Noir 2.</param>
     /// <returns>Noms des espèces que la répartition n'a placées nulle part.</returns>
-    public static IReadOnlyList<string> Build(string noir2, string boundless, string output, IReadOnlyList<WildSwap>? wild = null, IReadOnlyList<Trial>? trials = null, string? mixed = null, Repartition? spread = null)
+    public static IReadOnlyList<string> Build(string noir2, string output, IReadOnlyList<WildSwap>? wild = null, IReadOnlyList<Trial>? trials = null, string? mixed = null, Repartition? spread = null)
     {
-        if (Problem(noir2, boundless) is { } why) throw new InvalidDataException(why);
-        var a = new Cartridge(noir2); var b = new Cartridge(boundless); var changed = new Dictionary<int, byte[]>(); var overlays = new HashSet<int>(); var archives = new Dictionary<string, List<byte[]>>(); var m = mixed == null ? null : new Cartridge(mixed);
-        // Une archive prise dans Boundless ou modifiée ici, rangée une seule fois à la fin.
+        if (Problem(noir2) is { } why) throw new InvalidDataException(why);
+        var a = new Cartridge(noir2); var b = Noir2Paquet.Read(Noir2Paquet.Shipped); var changed = new Dictionary<int, byte[]>(); var overlays = new HashSet<int>(); var archives = new Dictionary<string, List<byte[]>>(); var m = mixed == null ? null : new Cartridge(mixed);
+        // Une archive agrandie par le paquet ou modifiée ici, rangée une seule fois à la fin.
+        List<byte[]> Bigger(string name) => archives.TryGetValue(name, out var l) ? l : archives[name] = Files(b.Apply(name, a.File(a.Id(name))));
         List<byte[]> Archive(string name, Cartridge from) => archives.TryGetValue(name, out var l) ? l : archives[name] = Files(from, name);
-        foreach (var name in Taken) changed[a.Id(name)] = b.File(b.Id(name)).ToArray();
+        foreach (var name in Taken) changed[a.Id(name)] = b.Apply(name, a.File(a.Id(name)));
 
-        var main = b.Main(); var texts = Archive(SystemText, b); var records = Archive(Noir2Attaques.Records, b); var stats = Archive(Stats, b); var learned = Archive(Learned, b); var eggs = Archive(Noir2Attaques.Eggs, b);
-        var mine = Files(a, SystemText); foreach (int i in KeptTexts) texts[i] = mine[i]; var evolutions = Archive(Evolutions, b); Noir2Evolutions.Simplify(evolutions);
+        var main = b.Apply(MainProgram, a.Main()); var texts = Bigger(SystemText); var records = Bigger(Noir2Attaques.Records); var stats = Bigger(Stats); var learned = Bigger(Learned); var eggs = Bigger(Noir2Attaques.Eggs);
+        var mine = Files(a, SystemText); var evolutions = Bigger(Evolutions); Noir2Evolutions.Simplify(evolutions);
         if (m != null)
         {
             // Ce que le mélangeur a changé dans les fichiers agrandis, fiche par fiche ; les autres fichiers changés sont repris entiers.
-            void Merge(string name, Action<List<byte[]>, int, byte[], byte[]> how) { var into = Archive(name, b); var old = Files(a, name); var now = Files(m, name); for (int i = 0; i < old.Count && i < now.Count; i++) if (!old[i].AsSpan().SequenceEqual(now[i])) how(into, i, old[i], now[i]); }
+            void Merge(string name, Action<List<byte[]>, int, byte[], byte[]> how) { var into = Bigger(name); var old = Files(a, name); var now = Files(m, name); for (int i = 0; i < old.Count && i < now.Count; i++) if (!old[i].AsSpan().SequenceEqual(now[i])) how(into, i, old[i], now[i]); }
             void Whole(List<byte[]> into, int i, byte[] old, byte[] now) => into[i] = now;
             Merge(SystemText, (into, i, old, now) => into[i] = Noir2Melange.Text(old, now, into[i])); Merge(Stats, (into, i, old, now) => Noir2Melange.Stats(old, now, into[i])); Merge(Evolutions, (into, i, old, now) => Noir2Melange.Rows(old, now, into[i], 6));
             Merge(Noir2Attaques.Records, (into, i, old, now) => Noir2Melange.Bytes(old, now, into[i])); Merge(Learned, Whole); Merge(Noir2Attaques.Eggs, Whole); Merge(Noir2Placement.Pictures, Whole);
             foreach (var (name, id) in a.Files) if (!archives.ContainsKey(name) && !changed.ContainsKey(id) && !m.File(m.Id(name)).SequenceEqual(a.File(id))) changed[id] = m.File(m.Id(name)).ToArray();
         }
         Noir2Attaques.AddTexts(texts); Noir2Attaques.AddRecords(records);
-        var battle = b.Overlay(Noir2Attaques.BattleOverlay); Noir2Attaques.AddRules(Archive(Noir2Attaques.Animations, b), battle.Code, battle.Address);
+        byte[] Code(int i) => b.Has(Overlay(i)) ? b.Apply(Overlay(i), a.Overlay(i).Code) : a.Overlay(i).Code;
+        Noir2Attaques.AddRules(Bigger(Noir2Attaques.Animations), Code(Noir2Attaques.BattleOverlay), a.Overlay(Noir2Attaques.BattleOverlay).Address);
         Noir2Formes.AddSizes(SpeciesIds(texts[SpeciesNames]), stats, learned, evolutions); var mons = Mons(main, stats); Noir2Attaques.Teach(mons, records, learned, eggs);
         foreach (var t in trials ?? [])
         {
@@ -103,11 +100,10 @@ public static class Noir2Etendu
         var code = new Dictionary<int, byte[]>();
         for (int i = 0; i < a.Overlays; i++)
         {
-            var (from, to) = (a.Overlay(i), KeptOverlays.Contains(i) ? a.Overlay(i) : b.Overlay(i)); if (from.Address != to.Address || from.Code.Length != to.Code.Length) throw new InvalidDataException($"Overlay {i} inattendu.");
-            Restore(i, from.Address, from.Code, to.Code); if (m != null && i != Noir2Melange.SkippedOverlay) Noir2Melange.Code(from.Code, m.Overlay(i).Code, to.Code);
-            if (!from.Code.AsSpan().SequenceEqual(to.Code)) code[i] = to.Code;
+            var from = a.Overlay(i).Code; var to = Code(i); if (m != null && i != Noir2Melange.SkippedOverlay) Noir2Melange.Code(from, m.Overlay(i).Code, to);
+            if (!from.AsSpan().SequenceEqual(to)) code[i] = to;
         }
-        Restore(-1, Cartridge.MainAddress, a.Main(), main); int types = Added(main, TypeTable);
+        int types = Added(main, TypeTable);
         if (m != null)
         {
             var (old, now) = (a.Main(), m.Main()); Noir2Melange.Code(old.AsSpan(0, a.MainEnd(old)).ToArray(), now, main, Cartridge.CompressedEnd + 4);
@@ -119,8 +115,8 @@ public static class Noir2Etendu
         if (spread != null)
         {
             var p = new Noir2Placement(spread, mons, stats, evolutions, Files(a, Stats), (x, y) => main[types + x * (OldTypes + 1) + y]); p.PickStarters(); var from = m ?? a;
-            p.WriteStarters(Archive(Noir2Placement.Scripts, from), Archive(Noir2Placement.Story, from), Archive(Noir2Placement.StarterPictures, a), [.. Archive(Noir2Placement.Pictures, b)], code.TryGetValue(Noir2Placement.CryOverlay, out var cries) ? cries : code[Noir2Placement.CryOverlay] = a.Overlay(Noir2Placement.CryOverlay).Code);
-            p.PlaceWild(Archive(Encounters, from), Archive(Noir2Placement.Hollows, from), Archive(Noir2Placement.Areas, b), RomImage.Narc(a.File(a.Id(Zones)).ToArray())[0].ToArray());
+            p.WriteStarters(Archive(Noir2Placement.Scripts, from), Archive(Noir2Placement.Story, from), Archive(Noir2Placement.StarterPictures, a), [.. Bigger(Noir2Placement.Pictures)], code.TryGetValue(Noir2Placement.CryOverlay, out var cries) ? cries : code[Noir2Placement.CryOverlay] = a.Overlay(Noir2Placement.CryOverlay).Code);
+            p.PlaceWild(Archive(Encounters, from), Archive(Noir2Placement.Hollows, from), Bigger(Noir2Placement.Areas), RomImage.Narc(a.File(a.Id(Zones)).ToArray())[0].ToArray());
             p.PlaceTeams(Archive(Noir2Placement.Trainers, from), Archive(Noir2Placement.Teams, from), Gen5Text.Read(mine[TrainerNames]), Gen5Text.Read(mine[TrainerClasses]), learned, records);
             var names = Gen5Text.Read(texts[SpeciesNames]); missing = [.. p.Missing.Select(x => names[x.Id] + (x.Form > 0 ? "/" + x.Form : ""))];
         }
@@ -131,6 +127,27 @@ public static class Noir2Etendu
         W32(main, Cartridge.CompressedEnd, 0); W32(main, Added(main, LevelCap), 0x47702000); // « rend 0 » : pas de limite
         a.Write(output, main, changed, overlays); return missing;
     }
+
+    const string MainProgram = "programme"; static string Overlay(int i) => "overlay " + i;
+    /// <summary>Fabrique le paquet livré avec PokeCoop, à partir des deux ROM. Ce que la copie garde de Noir 2 (<see cref="Restored"/>, <see cref="KeptOverlays"/>, <see cref="KeptTexts"/>) n'y entre pas.</summary>
+    public static void MakePackage(string noir2, string boundless, string output)
+    {
+        if (Problem(noir2) is { } why) throw new InvalidDataException(why); if (Hash(boundless) != BoundlessSha1) throw new InvalidDataException("Cette ROM de Boundless Black 2 n'est pas la version que PokeCoop connaît.");
+        var a = new Cartridge(noir2); var b = new Cartridge(boundless); var files = new List<(string, byte[], byte[])>();
+        foreach (var name in Taken.Concat([SystemText, Noir2Attaques.Records, Noir2Attaques.Animations, Noir2Attaques.Eggs, Stats, Learned, Evolutions]))
+        {
+            var (old, now) = (a.File(a.Id(name)).ToArray(), b.File(b.Id(name)).ToArray()); if (name == SystemText) { var mine = Files(a, name); var texts = Files(b, name); foreach (int i in KeptTexts) texts[i] = mine[i]; now = PackNarc(texts); }
+            files.Add((name, old, now));
+        }
+        var main = b.Main(); Restore(-1, Cartridge.MainAddress, a.Main(), main); files.Add((MainProgram, a.Main(), main));
+        for (int i = 0; i < a.Overlays; i++)
+        {
+            if (KeptOverlays.Contains(i)) continue; var (old, now) = (a.Overlay(i), b.Overlay(i)); if (old.Address != now.Address || old.Code.Length != now.Code.Length) throw new InvalidDataException($"Overlay {i} inattendu.");
+            Restore(i, old.Address, old.Code, now.Code); if (!old.Code.AsSpan().SequenceEqual(now.Code)) files.Add((Overlay(i), old.Code, now.Code));
+        }
+        Noir2Paquet.Write(output, files); var made = Noir2Paquet.Read(output); foreach (var (name, old, now) in files) if (!made.Apply(name, old).AsSpan().SequenceEqual(now)) throw new InvalidDataException($"Paquet faux : {name}.");
+    }
+
     /// <summary>Table des types : 18 sur 18 dans le code ajouté, 17 sur 17 dans l'overlay de combat de Noir 2.</summary>
     const uint TypeTable = 0x022101E6; const int OldTypeTable = 0x3DC40, OldTypes = 17;
 
@@ -181,7 +198,8 @@ public static class Noir2Etendu
     }
 
     // ---- Archives ---------------------------------------------------------------------------------
-    static List<byte[]> Files(Cartridge c, string name) => [.. RomImage.Narc(c.File(c.Id(name)).ToArray()).Select(f => f.ToArray())];
+    static List<byte[]> Files(Cartridge c, string name) => Files(c.File(c.Id(name)).ToArray());
+    static List<byte[]> Files(byte[] archive) => [.. RomImage.Narc(archive).Select(f => f.ToArray())];
     internal static byte[] PackNarc(IReadOnlyList<byte[]> files)
     {
         static int Pad(int n) => n + 3 & ~3;

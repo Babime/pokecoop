@@ -5,7 +5,7 @@ using GameData = PokeCoop.Pokemon.GameData;
 using PokeCoop.Pokemon.TousPokemon;
 
 /// <summary>
-/// Contrôle sans émulateur des tables de Noir 2 agrandi, sur toutes les espèces et leurs formes : « lab especes rom --boundless dossier --work dossier [--copie fichier] [--detail oui] [--graine n] ».
+/// Contrôle sans émulateur des tables de Noir 2 agrandi, sur toutes les espèces et leurs formes : « lab especes rom --work dossier [--copie fichier] [--detail oui] [--graine n] ».
 /// Un « DÉFAUT » est une donnée que le jeu ne saurait pas lire, une image ou un cri absents, ou une évolution impossible. Les « ÉCART » avec les données officielles
 /// (tables de PKHeX) sont seulement comptés : Boundless sert de modèle, et ces différences sont voulues.
 /// </summary>
@@ -18,7 +18,7 @@ internal static class EspecesLab
     public static int Start(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8; var o = new Dictionary<string, string>(); var pos = new List<string>(); for (int i = 0; i < args.Length; i++) if (args[i].StartsWith("--")) o[args[i][2..]] = args[++i]; else pos.Add(args[i]);
-        var path = o.GetValueOrDefault("copie") ?? JeuLab.Expanded(Path.GetFullPath(pos[0]), o["boundless"], o); using var rom = new RomImage(path); var faults = new List<string>(); var gaps = new SortedDictionary<string, List<string>>();
+        var path = o.GetValueOrDefault("copie") ?? JeuLab.Expanded(Path.GetFullPath(pos[0]), o); using var rom = new RomImage(path); var faults = new List<string>(); var gaps = new SortedDictionary<string, List<string>>();
         void Fault(string text) => faults.Add(text); void Gap(string kind, string text) { if (!gaps.TryGetValue(kind, out var l)) gaps[kind] = l = []; l.Add(text); }
         List<ArraySegment<byte>> Files(string name) => RomImage.Narc(rom.NdsFile(name, 1 << 28) ?? throw new InvalidDataException("ERREUR fichier absent : " + name));
         static int U16(ReadOnlySpan<byte> b, int at) => BitConverter.ToUInt16(b[at..]); static int I32(ReadOnlySpan<byte> b, int at) => BitConverter.ToInt32(b[at..]);
