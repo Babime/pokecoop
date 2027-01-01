@@ -21,6 +21,8 @@ public sealed class PermanentRepel(Jeux.GameSupport? own = null)
     internal sealed record Gen5(uint Check, uint CallIsDepleted, Func<IGameMemory, bool> Clear);
     /// <summary>Noir 2 IREO rév. 0, overlay 36.</summary>
     internal static readonly Gen5 Black2 = new(0x021A0AEC, 0xF978F66D, NativeFieldOverlay.Black2IsClear);
+    /// <summary>Noir 2 agrandi : au même endroit, l'appel passe par le code ajouté, qui répond pareil.</summary>
+    internal static readonly Gen5 Black2All = Black2 with { CallIsDepleted = 0xF8EAF65F };
     /// <summary>Noir IRBF rév. 0, overlay 21.</summary>
     internal static readonly Gen5 Black = new(0x021A93A0, 0xF8F4F664, NativeFieldOverlay.BlackIsClear);
     internal const ushort CompareWithZero = 0x2800, CompareWithSelf = 0x4280;

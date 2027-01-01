@@ -16,7 +16,10 @@ public enum RoomMode : byte
     SharedGame,
 }
 
-public sealed record RandomizerPlan(bool Enabled, bool SameForEveryone, long Seed, string SettingsJson)
+/// <summary>La version du jeu que chaque PC fabrique lui-même. Enabled : il y en a une.</summary>
+/// <param name="SettingsJson">Réglages du mélange ; vide avec <paramref name="AllMons"/> : pas d'autre mélange. Un PokeCoop plus ancien s'arrête alors avant d'entrer.</param>
+/// <param name="AllMons">Pokémon de tous les jeux et type Fée.</param>
+public sealed record RandomizerPlan(bool Enabled, bool SameForEveryone, long Seed, string SettingsJson, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AllMons = false)
 { public static readonly RandomizerPlan Off = new(false, true, 0, ""); }
 
 /// <summary>Règles du salon, fixées par l'hôte et envoyées à chaque arrivant.</summary>

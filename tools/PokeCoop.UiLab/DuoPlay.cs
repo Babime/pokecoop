@@ -63,7 +63,7 @@ static class DuoPlay
         {
             await Task.Delay(250); if (seen && phase == DuoPhase.Battle) { if (!slotTried) { slotTried = true; h.Speed = 4; slot = await h.SaveSlot(7) | await h.LoadSlot(7); } if (++k % 60 == 8) shot?.Invoke($"combat{k / 60:D2}"); if (k > 40) { slow = Math.Min(slow, h.MeasuredFps); fast = Math.Max(fast, h.MeasuredFps); } }
         }
-        h.Speed = 1; h.FrameDone -= Frame; h.Input = old; await Task.Delay(500); var after = s.Coop.Snapshot!; int won = await h.Do(c => (int)c.U8(DuoRam.At + 15)); var bad = new List<string>();
+        h.Speed = 1; h.FrameDone -= Frame; h.Input = old; await Task.Delay(500); var after = s.Coop.Snapshot!; int won = await h.Do(c => (int)c.U8(DuoRam.At(c) + 15)); var bad = new List<string>();
         if (!seen) bad.Add("pas de combat"); if (quiet < 90) bad.Add("pas revenu sur la carte"); if (slot) bad.Add("état rapide accepté pendant le combat"); if (fast > 75) bad.Add("trop rapide"); if (!after.Party.Select(p => p.Key).SequenceEqual(before.Party.Select(p => p.Key))) bad.Add("équipe changée");
         Console.WriteLine($"[{AppState.Settings.PlayerName}] rôle {role}, issue {won}, {(Environment.TickCount64 - t0) / 1000} s, {slow:0}-{fast:0} images/s, ping {s.Room?.LatencyMs}, argent {after.Money - before.Money}, équipe {string.Join(" ", after.Party.Select(p => $"{p.SpeciesName} {p.Level} {p.Hp}/{p.MaxHp}"))}{(bad.Count > 0 ? "  RATÉ " + string.Join(", ", bad) : "  BON")}");
         lock (kinds) foreach (var x in kinds) Console.WriteLine($"    [{AppState.Settings.PlayerName}] suivi : {x}");

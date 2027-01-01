@@ -28,8 +28,15 @@ static class TypeChart
         "········/······2·", // Dragon
         "·/·····2/····2··/", // Ténèbres
     ];
-    public static double Of(int attack, int defend) => Rows[attack][defend] switch { '2' => 2, '/' => .5, '0' => 0, _ => 1 };
-    public static double Against(int attack, IReadOnlyList<int> foe) { double r = 1; foreach (var t in foe) if (t is >= 0 and < Count) r *= Of(attack, t); return r; }
+    public static double Of(int attack, int defend) => Times(Rows[attack][defend]);
+    /// <param name="modern">Table des jeux récents, avec la Fée (Noir 2 agrandi).</param>
+    public static double Against(int attack, IReadOnlyList<int> foe, bool modern = false) { double r = 1; foreach (var t in foe) if (t >= 0 && t < (modern ? ModernCount : Count)) r *= modern ? Modern(attack, t) : Of(attack, t); return r; }
+
+    /// <summary>Dix-huit types : la Fée en plus, et l'Acier ne résiste plus au Spectre ni aux Ténèbres.</summary>
+    public const int ModernCount = 18; const int Ghost = 7, Steel = 8, Dark = 16, Fairy = 17;
+    const string FairyAttacks = "·2·/····//·····22·", AgainstFairy = "·/·2··/·2······0/·";
+    public static double Modern(int attack, int defend) => attack == Fairy ? Times(FairyAttacks[defend]) : defend == Fairy ? Times(AgainstFairy[attack]) : attack is Ghost or Dark && defend == Steel ? 1 : Of(attack, defend);
+    static double Times(char c) => c switch { '2' => 2, '/' => .5, '0' => 0, _ => 1 };
 
     /// <summary>Début de la table des générations 3 et 4 : attaque, défense, dixièmes ; seules les exceptions y figurent.</summary>
     public static ReadOnlySpan<byte> ListStart => [0x00, 0x05, 0x05, 0x00, 0x08, 0x05, 0x0A, 0x0A, 0x05, 0x0A, 0x0B, 0x05];
@@ -51,4 +58,6 @@ static class TypeChart
     }
     /// <summary>Table complète de la génération 5 : 8 double, 4 normal, 2 moitié, 0 sans effet.</summary>
     public static readonly byte[] Square = [.. from a in Enumerable.Range(0, Count) from d in Enumerable.Range(0, Count) select (byte)(Of(a, d) * 4)];
+    /// <summary>La même à dix-huit types, dans Noir 2 agrandi.</summary>
+    public static readonly byte[] ModernSquare = [.. from a in Enumerable.Range(0, ModernCount) from d in Enumerable.Range(0, ModernCount) select (byte)(Modern(a, d) * 4)];
 }

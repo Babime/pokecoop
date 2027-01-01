@@ -127,6 +127,8 @@ public sealed class GameEntry
     public string? BaseSha1 { get; set; }
     public long Seed { get; set; }
     public string? RandomizerJson { get; set; }
+    /// <summary>Pokémon de tous les jeux et type Fée (<see cref="AllMons"/>). Le mélange est alors vide si le joueur n'en a pas demandé.</summary>
+    public bool AllMons { get; set; }
     /// <summary>Numéro de l'outil qui a fait le mélange ; vide pour les plus anciens.</summary>
     public string MixTool { get; set; } = "";
     public string? CoreId { get; set; }
@@ -288,6 +290,8 @@ public static class AppState
     }
     public static CoreInfo CoreFor(GameEntry g, bool online, RoomMode mode)
     {
+        // Seul DeSmuME garde la sauvegarde agrandie de ces parties : melonDS la croit abîmée et repart de zéro.
+        if (g.AllMons) return CoreCatalog.Get("desmume");
         if (g.CoreId != null && CoreCatalog.All.FirstOrDefault(c => c.Id == g.CoreId) is { } own && !(online && mode == RoomMode.SharedGame)) return own;
         return CoreCatalog.Default(g.System, online && mode == RoomMode.SharedWorld);
     }

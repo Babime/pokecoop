@@ -28,8 +28,9 @@ public sealed record World(GameEntry Game, RunEntry? Run)
     public GamePreset ToPreset()
     {
         var p = new GamePreset { Name = Name, Rules = Rules }; if (Run != null) p = p with { Speed = Run.Speed, TopSpeed = Math.Clamp(Run.TopSpeed, 2, 4), SameSpeed = Run.SameSpeed };
-        if (Run?.Plan is { Enabled: true } plan) return p with { Mix = Randomizer.RandomizerSettings.FromJson(plan.SettingsJson), SameMixForAll = plan.SameForEveryone };
-        return Game.RandomizerJson is { } json ? p with { Mix = Randomizer.RandomizerSettings.FromJson(json) } : p;
+        static Randomizer.RandomizerSettings? Mix(string json) => json == "" ? null : Randomizer.RandomizerSettings.FromJson(json);
+        if (Run?.Plan is { Enabled: true } plan) return p with { Mix = Mix(plan.SettingsJson), AllMons = plan.AllMons, SameMixForAll = plan.SameForEveryone };
+        return Game.RandomizerJson is { } json ? p with { Mix = Mix(json), AllMons = Game.AllMons } : p;
     }
 }
 

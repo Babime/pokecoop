@@ -79,9 +79,9 @@ sealed class BattleRules : IBattleRules
 
     // ---- Résultat ---------------------------------------------------------------------------------------
     /// <summary>Dégâts fixes et K.O. en un coup : le type ne compte que s'il protège entièrement.</summary>
-    static readonly HashSet<int> Fixed = [12, 32, 49, 68, 69, 82, 90, 101, 149, 162, 243, 283, 329, 368, 515];
+    internal static readonly HashSet<int> Fixed = [12, 32, 49, 68, 69, 82, 90, 101, 149, 162, 243, 283, 329, 368, 515];
     /// <summary>Type variable selon l'objet, la météo ou le jeu : Patience, Lutte, Ball'Météo, Don Naturel, Jugement, Techno-Buster.</summary>
-    static readonly HashSet<int> Unsure = [117, 165, 311, 363, 449, 546];
+    internal static readonly HashSet<int> Unsure = [117, 165, 311, 363, 449, 546];
     /// <summary>Sans type avant la génération 5 : Prescience, Baston, Carnareket.</summary>
     static readonly HashSet<int> OldTypeless = [248, 251, 353];
 
@@ -100,15 +100,15 @@ sealed class BattleRules : IBattleRules
         var taken = Enumerable.Range(0, TypeChart.Count).Select(t => new TypeEffect(GameData.Type(t), TypeChart.Against(t, foe.Types))).Where(e => e.Times != 1).OrderByDescending(e => e.Times).ToArray();
         return new(foe.Name, [.. foe.Types.Select(GameData.Type)]) { Dex = foe.Dex, Taken = taken, BaseStats = Facts.Stats(foe.Dex), Evolutions = Facts.Evolutions(foe.Dex) };
     }
-    const int HiddenPower = 237;
-    static int HiddenType(IndividualValues v) => 1 + ((v.Hp & 1) | (v.Attack & 1) << 1 | (v.Defense & 1) << 2 | (v.Speed & 1) << 3 | (v.SpecialAttack & 1) << 4 | (v.SpecialDefense & 1) << 5) * 15 / 63;
+    internal const int HiddenPower = 237;
+    internal static int HiddenType(IndividualValues v) => 1 + ((v.Hp & 1) | (v.Attack & 1) << 1 | (v.Defense & 1) << 2 | (v.Speed & 1) << 3 | (v.SpecialAttack & 1) << 4 | (v.SpecialDefense & 1) << 5) * 15 / 63;
 }
 
 /// <summary>Un Pokémon sur le terrain, tel que le combat le décrit.</summary>
 readonly record struct Active(string Name, int[] Types, ushort[] Moves, IndividualValues? IVs, ushort Dex = 0);
 
 /// <summary>Prépare l'indicateur : règles de la ROM lues une fois à part, résultat refait seulement quand le terrain change.</summary>
-sealed class MatchupBuilder(RomImage rom, int gen, string code, bool alt, Func<RomImage, IBattleRules>? custom = null)
+sealed class MatchupBuilder(RomImage rom, int gen, string code, bool alt, Func<RomImage, IBattleRules?>? custom = null)
 {
     readonly Task<IBattleRules?> _rules = Task.Run(() => custom != null ? custom(rom) : BattleRules.Read(rom, gen, code, alt));
     readonly List<int> _seen = []; Matchup? _last; int _hold;

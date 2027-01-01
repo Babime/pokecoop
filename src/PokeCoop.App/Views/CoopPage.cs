@@ -13,7 +13,7 @@ public sealed class CoopPage : Page
     public override string Menu => "coop";
     public override string Hint => "Crée un salon et envoie le code, ou colle celui d'un ami. Jusqu'à 8 joueurs.";
     GameEntry? _game; string _name; RoomMode _mode = RoomMode.SharedWorld; HostAccess _access; RoomAccess _listing = RoomAccess.Invite; ChallengeRules _rules = new(); string _code = "";
-    bool _mix, _same = true, _own, _sameSpeed; bool? _split; RunEntry? _run; SpeedRule _speed = SpeedRule.Vote; int _top = 3, _multiXp = PlaySession.OwnShare; RandomizerEditor _ed = new(AppState.Settings.LastRandomizer); string _seed = Seeds.New().ToString();
+    bool _mix, _all, _same = true, _own, _sameSpeed; bool? _split; RunEntry? _run; SpeedRule _speed = SpeedRule.Vote; int _top = 3, _multiXp = PlaySession.OwnShare; RandomizerEditor _ed = new(AppState.Settings.LastRandomizer); string _seed = Seeds.New().ToString();
 
     public CoopPage(GameEntry? g = null, RunEntry? run = null, RoomMode mode = RoomMode.SharedWorld)
     {
@@ -35,12 +35,13 @@ public sealed class CoopPage : Page
     {
         var root = _game == null ? null : Mixes.Original(_game) ?? _game; return root == null ? [] : AppState.Library.Where(g => g == root || g == _game || g.BaseSha1 == root.Sha1).Where(g => !g.Missing).SelectMany(g => g.Runs.Select(r => (g, r)));
     }
+    bool All => _all && AllMons.Offered(_game);
     string? _preset;
     async Task PickPreset()
     {
         List<GamePreset> l = [.. AppState.Presets.List().Select(p => p.Preset), .. GameModels.All.Where(m => m.Name != GameModels.Mono)]; var k = await MainWindow.Current.Pick("Quel preset ?", [.. l.Select(p => $"{p.Name} — {(p.Text != "" ? p.Text : NewWorldPage.Brief(p))}")], -1, "Remplace le défi, le mélange et la vitesse ci-dessous."); if (k < 0) return;
-        var x = l[k]; _preset = x.Name; _rules = x.Rules; _speed = x.Speed; _top = x.TopSpeed; _sameSpeed = x.SameSpeed; _mix = x.Mix != null; _same = x.SameMixForAll; if (x.Mix != null) _ed = new(x.Mix.ToJson()); _seed = (x.Seed ?? Seeds.New()).ToString(); Refresh();
-        if (_mix && _game is { Randomized: true }) MainWindow.Current.Toast("Ce jeu est déjà mélangé : son mélange est gardé. Choisis le jeu d'origine pour utiliser celui du preset.", NoticeKind.Warn);
+        var x = l[k]; _preset = x.Name; _rules = x.Rules; _speed = x.Speed; _top = x.TopSpeed; _sameSpeed = x.SameSpeed; _mix = x.Mix != null; _all = x.AllMons; _same = x.SameMixForAll; if (x.Mix != null) _ed = new(x.Mix.ToJson()); _seed = (x.Seed ?? Seeds.New()).ToString(); Refresh();
+        if ((_mix || _all) && _game is { Randomized: true }) MainWindow.Current.Toast("Ce jeu est déjà mélangé : son mélange est gardé. Choisis le jeu d'origine pour utiliser celui du preset.", NoticeKind.Warn);
     }
     public override void Refresh()
     {
@@ -74,19 +75,20 @@ public sealed class CoopPage : Page
         else if (_game is { Randomized: true }) o.Children.Add(Ui.Row("Randomizer", () => $"Graine {_game.Seed:X}", () => { w.Toast("Ce jeu est déjà mélangé : chaque ami recevra les mêmes réglages et la même graine, et fabriquera la même version chez lui."); return Task.CompletedTask; }));
         else
         {
+            if (AllMons.Offered(_game)) o.Children.Add(AllMons.Toggle(_game, () => _all, v => { _all = v; Dispatcher.BeginInvoke(Refresh); }));
             o.Children.Add(Ui.Toggle("Randomizer", () => _mix, v => { _mix = v; Dispatcher.BeginInvoke(Refresh); }, "Mélange le jeu pour tout le salon. Chaque PC fabrique sa version à partir de sa propre ROM."));
-            if (_mix)
+            if (_mix || All)
             {
-                o.Children.Add(Ui.Row("Réglages du mélange", () => "Ouvrir", async () => { _ed.Generation = _game == null ? null : RomGeneration.Detect(Mixes.HeaderPath(_game)); await w.Sheet("Réglages du mélange", _ => new Border { Height = 460, Child = _ed.Build() }, 980); }, "Rencontres, starters, dresseurs, talents, objets…"));
+                if (_mix) o.Children.Add(Ui.Row("Réglages du mélange", () => "Ouvrir", async () => { _ed.Generation = _game == null ? null : RomGeneration.Detect(Mixes.HeaderPath(_game)); await w.Sheet("Réglages du mélange", _ => new Border { Height = 460, Child = _ed.Build() }, 980); }, "Rencontres, starters, dresseurs, talents, objets…"));
                 if (_mode == RoomMode.SharedWorld) o.Children.Add(Ui.Choice("Mélange", [(true, "Le même pour tous"), (false, "Différent par joueur")], () => _same, v => _same = v, "Le même : tout le monde trouve les mêmes Pokémon aux mêmes endroits."));
                 o.Children.Add(Ui.Row("Graine", () => _seed, async () => { var t = await w.Prompt("Graine", "Un nombre ou un mot. La même graine redonne le même mélange.", _seed, max: 24); if (!string.IsNullOrWhiteSpace(t)) _seed = t.Trim(); }));
             }
         }
-        if (_run == null && _mode == RoomMode.SharedWorld) o.Children.Add(Ui.Row("Garder ces réglages comme preset", () => "", () => PresetsPage.SaveAs(new() { Name = _name, Rules = _rules, Mix = _mix ? _ed.Settings.Clone() : null, SameMixForAll = _same, Speed = _speed, TopSpeed = _top, SameSpeed = _sameSpeed }), "Pour rouvrir plus tard un salon pareil sans tout refaire."));
+        if (_run == null && _mode == RoomMode.SharedWorld) o.Children.Add(Ui.Row("Garder ces réglages comme preset", () => "", () => PresetsPage.SaveAs(new() { Name = _name, Rules = _rules, Mix = _mix ? _ed.Settings.Clone() : null, AllMons = All, SameMixForAll = _same, Speed = _speed, TopSpeed = _top, SameSpeed = _sameSpeed }), "Pour rouvrir plus tard un salon pareil sans tout refaire."));
         // À droite : ce qu'on s'apprête à ouvrir, en clair.
         var art = _game == null ? null : Library.Poster(_game); if (art != null) art.Height = 150;
         var recap = Ui.V(8, art == null ? null : new Border { BorderBrush = Ui.Outline, BorderThickness = new(3), Child = art }, Ui.T(_run?.Name ?? _game?.Title ?? "Choisis d'abord un jeu", 23, wrap: true, maxLines: 2),
-            Ui.T(_mode == RoomMode.SharedWorld ? "Chacun joue sa partie, avec sa sauvegarde, dans le même monde." : "Tout le monde joue la même partie et tient la manette.", 18, Ui.Muted, true), Ui.T("Tes amis te rejoignent avec un code. Chacun doit avoir ce jeu chez lui.", 18, Ui.Muted, true));
+            Ui.T(_mode == RoomMode.SharedWorld ? "Chacun joue sa partie, avec sa sauvegarde, dans le même monde." : "Tout le monde joue la même partie et tient la manette.", 18, Ui.Muted, true), Ui.T("Tes amis te rejoignent avec un code. Chacun doit avoir ce jeu chez lui.", 18, Ui.Muted, true), (All || _game is { AllMons: true }) ? Ui.T($"{AllMons.Name} : chaque ami doit aussi avoir la ROM de Pokémon Boundless Black 2.", 18, Ui.Yellow, true) : null);
         var open = Ui.Btn("Ouvrir le salon", Host, "Lance le jeu et te donne le code à envoyer.", "Main", "coop", 25); open.IsEnabled = _game is { Missing: false };
         var host = Ui.Panel("Créer un salon", "coop", Ui.G("", "*,312", Ui.Scroll(o).At(0, 0), Ui.G("*,Auto", "", Ui.Scroll(recap).M(6, 4, 6).At(0), open.At(1)).M(10).At(0, 1)));
         Content = Ui.G("Auto,*", "", join.At(0), host.M(0, 12).At(1));
@@ -122,11 +124,15 @@ public sealed class CoopPage : Page
         if (_game.Randomized)
         {
             original = AppState.Library.FirstOrDefault(g => g.Sha1 == _game.BaseSha1); if (original == null) { await w.Ask("Jeu d'origine introuvable", "Pour partager ce mélange, ajoute aussi la ROM d'origine à ta bibliothèque.", "D'accord"); return; }
-            plan = new(true, true, _game.Seed, _game.RandomizerJson!); ready = _game;
+            plan = new(true, true, _game.Seed, _game.RandomizerJson!, _game.AllMons); ready = _game;
             if (_run != null) plan = _run.Plan;   // les amis doivent retrouver leur propre mélange
         }
-        else if (_mix) { plan = new(true, _same || _mode == RoomMode.SharedGame, RandomizerPage.ParseSeed(_seed), _ed.Settings.ToJson()); AppState.Settings.LastRandomizer = plan.SettingsJson; AppState.SaveSettings(); }
-        if (!await NeedTools(_access == HostAccess.Internet, plan.Enabled && (ready == null || Mixes.Absent(ready)))) return;
+        else if (_mix || All)
+        {
+            if (All && AllMons.Problem(_game) is { } why) { await w.Ask(AllMons.Name, why + "\n\nTu peux aussi couper cette option.", "D'accord"); Refresh(); return; }
+            plan = new(true, _same || _mode == RoomMode.SharedGame, RandomizerPage.ParseSeed(_seed), _mix ? _ed.Settings.ToJson() : "", All); if (_mix) { AppState.Settings.LastRandomizer = plan.SettingsJson; AppState.SaveSettings(); }
+        }
+        if (!await NeedTools(_access == HostAccess.Internet, plan.Enabled && plan.SettingsJson != "" && (ready == null || Mixes.Absent(ready)))) return;
         var rules = _mode == RoomMode.SharedWorld ? _rules : new(); var run = _mode != RoomMode.SharedWorld ? null : _run ?? (_own || rules.Mode != ChallengeMode.None ? new RunEntry { Id = Guid.NewGuid().ToString("N"), Name = _name, Rules = rules, OwnSave = _own, Plan = plan } : null);
         int multiXp = _mode == RoomMode.SharedWorld ? _multiXp : PlaySession.OwnShare;
         bool split = _mode == RoomMode.SharedWorld && Split && PokeCoop.Pokemon.Categories.MoveSplits.Offered(_game.Identity());
@@ -152,7 +158,7 @@ public sealed class CoopPage : Page
         while (original == null)
         {
             bool free = info.Mode == RoomMode.SharedWorld && !info.Randomizer.Enabled; var b = new List<string> { "Ajouter ma ROM" }; if (free) b.Add("Prendre un autre jeu"); b.Add("Annuler");
-            var c = await w.Ask(info.Name, $"Ce salon joue à {info.GameTitle}. Il te faut le même fichier de jeu, à l'octet près{(info.Randomizer.Enabled ? ", en version d'origine : PokeCoop fera le mélange" : "")}.{(free ? " Tu peux aussi venir avec un autre jeu compatible, par exemple pour échanger entre deux versions." : "")}\n\nEmpreinte attendue : {info.BaseRomSha1[..Math.Min(12, info.BaseRomSha1.Length)].ToUpper()}", [.. b]);
+            var c = await w.Ask(info.Name, $"Ce salon joue à {info.GameTitle}. Il te faut le même fichier de jeu, à l'octet près{(info.Randomizer.Enabled ? $", en version d'origine : PokeCoop fera {(info.Randomizer.AllMons ? "la copie avec les Pokémon de tous les jeux" : "le mélange")}" : "")}.{(free ? " Tu peux aussi venir avec un autre jeu compatible, par exemple pour échanger entre deux versions." : "")}\n\nEmpreinte attendue : {info.BaseRomSha1[..Math.Min(12, info.BaseRomSha1.Length)].ToUpper()}", [.. b]);
             if (c == 0)
             {
                 var d = new Microsoft.Win32.OpenFileDialog { Title = "Choisir la ROM de " + info.GameTitle, Filter = "Jeux et archives|*.gba;*.gb;*.gbc;*.nds;*.zip|Tous les fichiers|*.*" }; if (d.ShowDialog(w) != true) continue;
@@ -162,9 +168,16 @@ public sealed class CoopPage : Page
             else if (free && c == 1) original = await Library.PickGame("Avec quel jeu viens-tu ?", g => sys == GameSystem.NintendoDS ? g.System == sys : g.System != GameSystem.NintendoDS);
             else return;
         }
+        while (info.Randomizer is { Enabled: true, AllMons: true } && AllMons.Problem(original) is { } why)
+        {
+            if (await w.Ask(info.Name, $"Ce salon joue avec les Pokémon de tous les jeux et le type Fée.\n\n{why}", "Ajouter ma ROM", "Annuler") != 0) return;
+            var d = new Microsoft.Win32.OpenFileDialog { Title = "Choisir la ROM de Pokémon Boundless Black 2", Filter = "Jeux et archives|*.nds;*.zip|Tous les fichiers|*.*" }; if (d.ShowDialog(w) != true) continue;
+            try { var g = await Task.Run(() => AppState.AddRom(d.FileName)); if (AllMons.Problem(original) != null) await w.Ask("Ce n'est pas la bonne ROM", $"{g.Title} est une autre version. Demande à l'hôte quel fichier il utilise.", "D'accord"); }
+            catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException) { w.Toast(e.Message, NoticeKind.Bad); }
+        }
         if (RunEntry.ValidId(info.RunId) && info.Mode == RoomMode.SharedWorld && !AppState.Library.Any(g => g.Runs.Any(r => r.Id == info.RunId))
             && await w.Ask(info.Name, (info.OwnSave ? "Ce monde a sa propre partie : tu commences une partie neuve, ta sauvegarde habituelle ne bouge pas." : "Ce monde se joue sur ta partie habituelle. PokeCoop en garde une copie de secours.") + "\n\n" + ChallengeEditor.Summary(info.Challenge) + (PlaySession.CommonShare(info.MultiXp) == null ? "" : $"\n\nMultiXP : {MultiXpSheet.Describe(info.MultiXp).ToLower()}."), "Rejoindre", "Annuler") != 0) return;
-        if (!await NeedTools(false, info.Randomizer.Enabled)) return;
+        if (!await NeedTools(false, info.Randomizer.Enabled && info.Randomizer.SettingsJson != "")) return;
         try
         {
             var ses = await w.Busy("Entrée dans le salon", async (s, p, ct) => await PlaySession.Joined(inv, info, info.Randomizer.Enabled ? await PlaySession.Randomized(original, Mine(info.Randomizer), null, s, p, ct) : original, s, ct));
@@ -180,7 +193,7 @@ public sealed class CoopPage : Page
         var uri = PlaySession.RelayUri(s.RelayUrl); IReadOnlyList<PublicRoom> l;
         try { l = await w.Busy("Salons publics", (_, _, ct) => RoomClient.ListAsync(uri, ct)); } catch (System.Net.Http.HttpRequestException) { w.Toast("Le relais ne répond pas.", NoticeKind.Bad); return; }
         if (l.Count == 0) { w.Toast("Aucun salon public pour le moment. Crée le tien !"); return; }
-        var i = await w.Pick("Salons publics", l.Select(r => $"{r.Info.Name} — {r.Info.GameTitle}{(r.Info.Randomizer.Enabled ? ", randomisé" : "")}{(r.Info.Challenge.Mode != ChallengeMode.None ? ", " + ChallengeEditor.Describe(r.Info.Challenge) : "")} ({r.Players}/{r.MaxPlayers})").ToList(), -1);
+        var i = await w.Pick("Salons publics", l.Select(r => $"{r.Info.Name} — {r.Info.GameTitle}{(r.Info.Randomizer.AllMons ? ", Pokémon de tous les jeux" : r.Info.Randomizer.Enabled ? ", randomisé" : "")}{(r.Info.Challenge.Mode != ChallengeMode.None ? ", " + ChallengeEditor.Describe(r.Info.Challenge) : "")} ({r.Players}/{r.MaxPlayers})").ToList(), -1);
         if (i >= 0) await Join(new Invite(uri, l[i].Code).ToString());
     }
 }

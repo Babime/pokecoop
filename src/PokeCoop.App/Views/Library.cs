@@ -160,7 +160,7 @@ public sealed class Library : Page
 
     // ---- Actions communes ----------------------------------------------------------------------
     /// <summary>Prévient avant de télécharger l'outil, si la copie d'un monde doit être refaite sans lui.</summary>
-    static async Task<bool> CanStart(GameEntry g) => !Mixes.Absent(g) || !Mixes.CanRemake(g) || PlaySession.Randomizer.IsInstalled
+    static async Task<bool> CanStart(GameEntry g) => !Mixes.Absent(g) || !Mixes.CanRemake(g) || !Mixes.NeedsTool(g) || PlaySession.Randomizer.IsInstalled
         || await MainWindow.Current.Ask("Module à télécharger", "Le mélange de ce monde doit être refait. PokeCoop va télécharger Universal Pokémon Randomizer FVX, un logiciel libre, depuis GitHub (41 Mo, une seule fois).", "Télécharger", "Annuler") == 0;
     public static Task Browse()
     {

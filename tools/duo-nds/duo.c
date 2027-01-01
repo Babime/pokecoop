@@ -87,7 +87,11 @@ typedef struct
     Ring tx, rx;                        // 100
     u8 tmp[4096];
 } Duo;
+#ifdef TOUS
+#define D (*(Duo *)0x023D8800)                  // Noir 2 avec tous les Pokémon : voir DuoRam.cs
+#else
 #define D (*(Duo *)0x023D2000)
+#endif
 #define AT(field, n) (__builtin_offsetof(Setup, field) == (n))
 #ifdef NOIR
 _Static_assert(sizeof(Setup) == 0xF0 && AT(badges, 0x80) && AT(mask, 0x84) && AT(money, 0x88) && AT(result, 0x8C) && AT(tail, 0xC0) && AT(grew, 0xC2), "fiche du combat");

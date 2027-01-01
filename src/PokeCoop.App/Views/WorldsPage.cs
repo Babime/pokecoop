@@ -34,7 +34,7 @@ public sealed class WorldsPage(string? selected = null) : Page
     static string S(int n) => n > 1 ? "s" : "";
     public static string Day(DateTime d) => d == default ? "Pas encore commencé" : d.Date == DateTime.Today ? $"Aujourd'hui à {d:HH:mm}" : d.Date == DateTime.Today.AddDays(-1) ? $"Hier à {d:HH:mm}" : d.ToString(d.Year == DateTime.Today.Year ? "d MMMM" : "d MMMM yyyy");
     public static string ShortDay(DateTime d) => d.Date == DateTime.Today ? "Aujourd'hui" : d.Date == DateTime.Today.AddDays(-1) ? "Hier" : d.ToString(d.Year == DateTime.Today.Year ? "d MMM" : "d MMM yyyy");
-    public static StackPanel Tags(World x) => Ui.H(8, x.Game.Randomized ? Ui.T("RANDOMISÉ", 15, Ui.Hex("#C9A0FF")) : null, x.Rules.Mode switch { ChallengeMode.Nuzlocke => Ui.T("NUZLOCKE", 15, Ui.Red), ChallengeMode.SoulLink => Ui.T("SOUL LINK", 15, Ui.Red), _ => null }, x.Run?.HostName is { Length: > 0 } ? Ui.T("AVEC DES AMIS", 15, Ui.Hex("#9CCBFF")) : null, x.Run is { Over: true } ? Ui.T("TERMINÉ", 15, Ui.Yellow) : null, x.Game.Missing ? Ui.T("FICHIER ABSENT", 15, Ui.Red) : null);
+    public static StackPanel Tags(World x) => Ui.H(8, x.Game.AllMons ? Ui.T("TOUS LES POKÉMON", 15, Ui.Hex("#FFB3D9")) : null, x.Game.RandomizerJson is { Length: > 0 } ? Ui.T("RANDOMISÉ", 15, Ui.Hex("#C9A0FF")) : null, x.Rules.Mode switch { ChallengeMode.Nuzlocke => Ui.T("NUZLOCKE", 15, Ui.Red), ChallengeMode.SoulLink => Ui.T("SOUL LINK", 15, Ui.Red), _ => null }, x.Run?.HostName is { Length: > 0 } ? Ui.T("AVEC DES AMIS", 15, Ui.Hex("#9CCBFF")) : null, x.Run is { Over: true } ? Ui.T("TERMINÉ", 15, Ui.Yellow) : null, x.Game.Missing ? Ui.T("FICHIER ABSENT", 15, Ui.Red) : null);
     static FrameworkElement Picture(World x, double w, double h)
     {
         var img = Ui.Load(File.Exists(x.Cover) ? x.Cover : AppState.CoverPath(x.Game), (int)w * 2); FrameworkElement pic = img == null ? new Border { Width = w, Height = h, Child = CoverArt.Show(x.Game) } : new Image { Source = img, Width = w, Height = h, Stretch = Stretch.UniformToFill };
@@ -94,7 +94,7 @@ public sealed class WorldsPage(string? selected = null) : Page
         var p = x.ToPreset(); var t = ChallengeEditor.Summary(x.Rules) + "\n\n" + MixText(p, x.Run?.Plan is { Enabled: true } plan ? plan.Seed : x.Game.Randomized ? x.Game.Seed : null);
         if (x.Run?.HostName is { Length: > 0 } h) t += $"\n\nDernier hôte : {h}. Accéléré du salon : {SpeedText(p)}."; return t + (x.Run != null ? "\n\nCes règles sont fixées depuis la création du monde." : "\n\nPartie habituelle du jeu : son défi se change dans la fiche du jeu.");
     }
-    public static string MixText(GamePreset p, long? seed) => p.Mix == null ? "Jeu d'origine, sans mélange." : $"Jeu mélangé : {Changed(p.Mix)} réglage{S(Changed(p.Mix))} modifié{S(Changed(p.Mix))}. Graine : {(seed is { } n ? n.ToString() : "nouvelle à chaque monde")}.{(p.SameMixForAll ? "" : " Mélange différent pour chaque joueur.")}";
+    public static string MixText(GamePreset p, long? seed) => p.Mix == null && !p.AllMons ? "Jeu d'origine, sans mélange." : $"{(p.AllMons ? AllMons.Name + "." : "")}{(p.AllMons && p.Mix != null ? " " : "")}{(p.Mix == null ? "" : $"Jeu mélangé : {Changed(p.Mix)} réglage{S(Changed(p.Mix))} modifié{S(Changed(p.Mix))}.")} Graine : {(seed is { } n ? n.ToString() : "nouvelle à chaque monde")}.{(p.SameMixForAll ? "" : " Mélange différent pour chaque joueur.")}";
     public static int Changed(RandomizerSettings s) => RandomizerCatalog.Fields.Count(f => s[f.Key] != f.Default);
     public static string SpeedText(GamePreset p) => CoopPage.Speeds.First(s => s.Item1 == p.Speed).Item2.ToLower() + (p.Speed is SpeedRule.Vote or SpeedRule.Direct ? $", ×{p.TopSpeed} au plus{(p.SameSpeed ? ", même vitesse pour tous" : "")}" : "");
 
@@ -110,7 +110,8 @@ public sealed class WorldsPage(string? selected = null) : Page
 /// <summary>Lignes de réglage d'une configuration de partie, pour créer un monde ou modifier un preset.</summary>
 public sealed class PresetEditor(GamePreset p, bool friends, Action changed)
 {
-    public GamePreset P = p; public int? Generation; public bool Friends = friends; public bool AlreadyMixed; readonly StackPanel _host = new();
+    public GamePreset P = p; public int? Generation; public bool Friends = friends; public bool AlreadyMixed; /// <summary>Le jeu du monde à créer ; null dans un preset, qui sert à plusieurs jeux.</summary>
+    public GameEntry? Game; readonly StackPanel _host = new();
     void Set(GamePreset p) { P = p; changed(); MainWindow.Current.Dispatcher.BeginInvoke(Fill); }
     public StackPanel Build() { if (_host.Parent is ContentControl c) c.Content = null; else if (_host.Parent is Decorator d) d.Child = null; Fill(); return _host; }
     void Fill()
@@ -122,10 +123,11 @@ public sealed class PresetEditor(GamePreset p, bool friends, Action changed)
         if (AlreadyMixed) Add(Ui.T("Ce jeu est déjà mélangé : le monde garde ce mélange.", 18, Ui.Muted, true).M(12, 2, 12, 4));
         else
         {
+            if (Game == null || AllMons.Offered(Game)) Add(AllMons.Toggle(Game, () => P.AllMons, v => Set(P with { AllMons = v })));
             Add(Ui.Toggle("Mélanger le jeu", () => P.Mix != null, v => Set(P with { Mix = v ? Start() : null }), "Rencontres, starters, dresseurs, talents, objets… Le jeu d'origine reste intact."));
-            if (P.Mix != null)
+            if (P.Mix != null) Add(Ui.Row("Réglages du mélange", () => $"{WorldsPage.Changed(P.Mix)} modifiés", async () => { var ed = new RandomizerEditor(P.Mix.ToJson()) { Generation = Generation }; await w.Sheet("Réglages du mélange", _ => new Border { Height = 460, Child = ed.Build() }, 980); Set(P with { Mix = ed.Settings }); }, "Ouvre tous les réglages, avec les modèles et l'import de fichiers." + (P.AllMons ? " Avec les Pokémon de tous les jeux, les sauvages, les starters et les dresseurs changent dans tous les cas." : "")));
+            if (P.Mix != null || P.AllMons)
             {
-                Add(Ui.Row("Réglages du mélange", () => $"{WorldsPage.Changed(P.Mix)} modifiés", async () => { var ed = new RandomizerEditor(P.Mix.ToJson()) { Generation = Generation }; await w.Sheet("Réglages du mélange", _ => new Border { Height = 460, Child = ed.Build() }, 980); Set(P with { Mix = ed.Settings }); }, "Ouvre tous les réglages, avec les modèles et l'import de fichiers."));
                 Add(Ui.Row("Graine", () => P.Seed?.ToString() ?? "Nouvelle à chaque fois", async () => { var t = await w.Prompt("Graine", "Un nombre ou un mot : la même graine redonne le même mélange. Laisse vide pour en tirer une nouvelle à chaque monde.", P.Seed?.ToString() ?? "", max: 24); if (t != null) Set(P with { Seed = t.Trim() == "" ? null : RandomizerPage.ParseSeed(t) }); }, "Impose une graine pour refaire exactement le même jeu, par exemple pour une course entre amis."));
                 if (Friends) Add(Ui.Choice("Mélange entre amis", [(true, "Le même pour tous"), (false, "Différent par joueur")], () => P.SameMixForAll, v => Set(P with { SameMixForAll = v }), "Le même : tout le monde trouve les mêmes Pokémon aux mêmes endroits."));
             }
@@ -162,7 +164,7 @@ public sealed class NewWorldPage : Page
     }
     string Suggest() { var b = _from is "Aventure normale" or "Comme un autre monde" or "Comme la dernière fois" or "Règles à ma façon" or "Jeu mélangé" ? _game?.Title ?? "Nouveau monde" : _from; var used = Worlds.All().Select(w => w.Name).ToHashSet(StringComparer.CurrentCultureIgnoreCase); if (!used.Contains(b)) return b; for (int i = 2; ; i++) if (!used.Contains($"{b} ({i})")) return $"{b} ({i})"; }
     /// <summary>Un preset mélangé part toujours du jeu d'origine.</summary>
-    void FitGame() { if (_p.Mix != null && _game is { Randomized: true } g) _game = MainWindow.Current.Original(g) ?? _game; }
+    void FitGame() { if ((_p.Mix != null || _p.AllMons) && _game is { Randomized: true } g) _game = MainWindow.Current.Original(g) ?? _game; }
     protected override object Place => (_step, _models);
     public override bool Back() { if (_kind == NewWorldKind.Challenge && _step == 1 || _kind == NewWorldKind.Mix && _step == 2) return false; if (_kind == NewWorldKind.Challenge && _step == 2) _models = true; else if (_models) { _models = false; Refresh(); return true; } if (_step == 0) return false; _step = _given && _step == 3 ? 0 : _step - 1; Refresh(); return true; }
 
@@ -217,16 +219,18 @@ public sealed class NewWorldPage : Page
     }
     static IReadOnlyList<string> ChallengeTypes => PokeCoop.Pokemon.ChallengeEngine.TypeNames;
     static GamePreset? Try(string json) { try { return GamePreset.FromJson(json); } catch (PresetException) { return null; } }
-    public static string Brief(GamePreset p) => $"{(p.Rules.Mode == ChallengeMode.None ? "sans défi" : ChallengeEditor.Describe(p.Rules))}, {(p.Mix == null ? "jeu d'origine" : "jeu mélangé")}.";
+    public static string Brief(GamePreset p) => $"{(p.Rules.Mode == ChallengeMode.None ? "sans défi" : ChallengeEditor.Describe(p.Rules))}, {(p.AllMons ? "Pokémon de tous les jeux" + (p.Mix == null ? "" : ", jeu mélangé") : p.Mix == null ? "jeu d'origine" : "jeu mélangé")}.";
 
-    UIElement Config() { PresetEditor e = null!; e = new(_p, _friends, () => _p = e.P) { AlreadyMixed = _game is { Randomized: true }, Generation = _game is { } g ? RomGeneration.Detect(Mixes.HeaderPath(g)) : null }; return e.Build(); }
-    bool Mixed => _p.Mix != null && _game is { Randomized: false };
+    UIElement Config() { PresetEditor e = null!; e = new(_p, _friends, () => _p = e.P) { Game = _game, AlreadyMixed = _game is { Randomized: true }, Generation = _game is { } g ? RomGeneration.Detect(Mixes.HeaderPath(g)) : null }; return e.Build(); }
+    /// <summary>Le preset demande peut-être les Pokémon de tous les jeux pour un jeu qui ne les a pas.</summary>
+    bool All => _p.AllMons && AllMons.Offered(_game);
+    bool Mixed => (_p.Mix != null || All) && _game is { Randomized: false };
     UIElement Review()
     {
         var solo = GameModels.ForFriends(_p.Rules) && !_friends;
         var name = _kind is NewWorldKind.Challenge or NewWorldKind.Mix ? (UIElement)Ui.Row(_name, () => "Changer le nom", async () => { var n = await MainWindow.Current.Prompt("Nom du monde", "Il t'aide à le retrouver.", _name, max: 40); if (!string.IsNullOrWhiteSpace(n)) { _name = n.Trim(); _named = true; Refresh(); } }) : Ui.T(_name, 27, Ui.Yellow).M(8, 2);
         return Ui.V(8, name, Ui.T($"{_game!.Title} · {_from}", 19, Ui.Muted).M(8), Ui.T(ChallengeEditor.Summary(_p.Rules), 20, wrap: true).M(8, 4, 8),
-            Ui.T(_game.Randomized ? $"Jeu déjà mélangé, graine {_game.Seed}." : WorldsPage.MixText(_p, _p.Seed), 20, wrap: true).M(8, 4, 8), _friends ? Ui.T($"Accéléré du salon : {WorldsPage.SpeedText(_p)}.", 20, wrap: true).M(8, 4, 8) : null,
+            Ui.T(_game.Randomized ? $"Jeu déjà mélangé, graine {_game.Seed}." : WorldsPage.MixText(_p with { AllMons = All }, _p.Seed), 20, wrap: true).M(8, 4, 8), AllMons.Offered(_game) ? AllMons.Toggle(_game, () => _p.AllMons, v => { _p = _p with { AllMons = v }; Dispatcher.BeginInvoke(Refresh); }) : _p.AllMons && _game is { Randomized: false } ? Ui.T($"« {AllMons.Name} » existe seulement pour Pokémon Noir 2 en anglais : ce monde ne l'aura pas.", 19, Ui.Yellow, true).M(8, 4, 8) : null, _friends ? Ui.T($"Accéléré du salon : {WorldsPage.SpeedText(_p)}.", 20, wrap: true).M(8, 4, 8) : null,
             solo ? Ui.T("Ces règles sont prévues pour plusieurs joueurs. Seul, il n'y aura ni lien ni duel.", 19, Ui.Yellow, true).M(8, 4, 8) : null, Ui.T("Partie neuve, avec sa propre sauvegarde. Les règles ne changent plus une fois le monde commencé.", 18, Ui.Muted, true).M(8, 4, 8),
             Ui.G("", "*,*", Ui.Btn(_friends ? "Créer et inviter" : "Commencer", () => Start(_friends), _friends ? "Crée le monde, puis prépare le salon." : "Crée le monde et lance le jeu.", "Main", "jouer", 25).At(0, 0), Ui.Btn("Changer les réglages", () => { _step = 2; Refresh(); }, "Revient à l'étape des réglages.", "Card", "reglages", 20).At(0, 1)),
             Ui.Btn("Garder comme preset", () => PresetsPage.SaveAs(_p with { Name = _name }), "Enregistre cette configuration pour la réutiliser en un clic.", "Card", "etoile", 19));
@@ -236,10 +240,11 @@ public sealed class NewWorldPage : Page
         var w = MainWindow.Current; var g = _game!; var plan = RandomizerPlan.Off;
         if (Mixed)
         {
-            plan = new(true, _p.SameMixForAll, _p.Seed ?? Seeds.New(), _p.Mix!.ToJson()); AppState.Settings.LastRandomizer = plan.SettingsJson; AppState.SaveSettings();
+            if (All && AllMons.Problem(g) is { } why) { await w.Ask(AllMons.Name, why + "\n\nTu peux aussi couper cette option dans les réglages.", "D'accord"); Refresh(); return; }
+            plan = new(true, _p.SameMixForAll, _p.Seed ?? Seeds.New(), _p.Mix?.ToJson() ?? "", All); if (_p.Mix != null) { AppState.Settings.LastRandomizer = plan.SettingsJson; AppState.SaveSettings(); }
             if (await RandomizerPage.Make(g, CoopPage.Mine(plan)) is not { } mixed) return; g = mixed;
         }
-        else if (g.Randomized) plan = new(true, true, g.Seed, g.RandomizerJson!);
+        else if (g.Randomized) plan = new(true, true, g.Seed, g.RandomizerJson!, g.AllMons);
         var world = Worlds.Create(g, _name, _p, plan); w.Home(); w.Go(new GamePage(w.Original(g) ?? g)); if (friends) w.Go(new CoopPage(g, world.Run)); else await Library.Play(g, false, world.Run);
     }
 }

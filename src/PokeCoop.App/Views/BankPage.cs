@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using PokeCoop.App.Controls;
 using PokeCoop.App.Services;
+using PokeCoop.Core.Roms;
 using PokeCoop.Bank;
 using PokeCoop.Pokemon;
 namespace PokeCoop.App.Views;
@@ -73,6 +74,7 @@ public sealed class BankPage : Page
         if (_tx!.HasChanges) { MainWindow.Current.Toast("Enregistre ou annule d'abord tes déplacements.", NoticeKind.Warn); return; }
         var l = Worlds.All().Where(x => x.HasOwnSave && File.Exists(x.Saves.SavPath)).ToList(); if (l.Count == 0) { await MainWindow.Current.Ask("Quel monde ouvrir ?", "Aucun monde n'a encore de sauvegarde. Sauvegarde une fois dans le jeu, puis reviens.", "D'accord"); return; }
         var k = await MainWindow.Current.Pick("Quel monde ouvrir ?", [.. l.Select(x => x.Name == x.Game.Title ? $"{x.Name}  ({x.Game.SystemName})" : $"{x.Name}  ({x.Game.Title})")], -1, "Seuls les mondes déjà sauvegardés apparaissent."); if (k < 0) return; var g = l[k].Game;
+        if (g.AllMons) { await MainWindow.Current.Ask("Banque fermée pour cette partie", Noir2Copie.NoBank, "D'accord"); return; }
         try { _save = SaveSession.Open(l[k].Saves.SavPath, g.Randomized ? $"randomisé:{g.Seed:X}" : null); _world = l[k]; _saveBox = -1; _held = null; _tx = new(_bank!, _save); if (_save.IsReadOnly) MainWindow.Current.Toast("Lecture seule : " + _save.ReadOnlyReason, NoticeKind.Warn); }
         catch (Exception e) when (e is BankException or IOException or InvalidDataException) { MainWindow.Current.Toast(e.Message, NoticeKind.Bad); }
         Refresh();

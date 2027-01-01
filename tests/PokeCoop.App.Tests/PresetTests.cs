@@ -48,6 +48,12 @@ public sealed class PresetTests : IDisposable
     {
         var o = JsonNode.Parse(Full().ToJson())!.AsObject(); Assert.Equal(["challenge", "description", "format", "name", "randomizer", "speed", "version"], o.Select(k => k.Key).Order());
     }
+    [Fact] public void Les_Pokemon_de_tous_les_jeux_suivent_dans_un_preset_sans_toucher_aux_anciens()
+    {
+        var p = new GamePreset { Name = "Tous", AllMons = true }; Same(p, GamePreset.FromJson(p.ToJson())); var full = Full() with { AllMons = true }; Same(full, GamePreset.FromJson(full.ToJson()));
+        var fixedSeed = p with { Seed = 7, SameMixForAll = false }; Same(fixedSeed, GamePreset.FromJson(fixedSeed.ToJson()));
+        Assert.DoesNotContain("allPokemon", Full().ToJson()); Assert.False(GamePreset.FromJson(Full().ToJson()).AllMons);
+    }
     [Fact] public void Un_rnqs_ecrit_se_relit()
     {
         var f = PathOf("m.rnqs"); var mix = Presets.All[1].Settings; mix.ToRnqsFile(f); var back = RandomizerSettings.FromRnqsFile(f); Assert.Equal(mix.Values.OrderBy(k => k.Key), back.Values.OrderBy(k => k.Key));

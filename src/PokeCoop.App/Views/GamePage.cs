@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using PokeCoop.App.Controls;
 using PokeCoop.App.Services;
+using PokeCoop.Core.Roms;
 using PokeCoop.Core.Emulation;
 using PokeCoop.Core.Net;
 using PokeCoop.Core.Pokemon;
@@ -54,7 +55,7 @@ public sealed class GamePage(GameEntry g) : Page
         var with = worlds.FirstOrDefault(x => x.Party.Count > 0); int saves = worlds.Count(x => x.HasOwnSave && x.Started);
         Add("coeur", "Équipe", () => with == null ? "" : $"{with.Party.Count} Pokémon", () => Team(with), "Tes Pokémon à la dernière séance : niveau, PV, IV et bonheur.");
         Add("note", "Sauvegardes", () => saves == 0 ? "" : saves.ToString(), Saves, "Importer, exporter, ou revenir à une sauvegarde plus ancienne.");
-        Add("boite", "Banque", () => "", () => Now(() => w.Go(new BankPage())), "Range les Pokémon de ce jeu, ou fais-les passer vers un autre.");
+        Add("boite", "Banque", () => "", () => g.AllMons ? w.Ask("Banque fermée pour cette partie", Noir2Copie.NoBank, "D'accord") : Now(() => w.Go(new BankPage())), "Range les Pokémon de ce jeu, ou fais-les passer vers un autre.");
         Add("etoile", "Codes de triche", () => g.Cheats.Count == 0 ? "" : $"{g.Cheats.Count(c => c.Enabled)} actif{S(g.Cheats.Count(c => c.Enabled))}", Cheats, "GameShark, Action Replay ou CodeBreaker.");
         Add("manette", "Moteur", () => CoreCatalog.All.FirstOrDefault(c => c.Id == g.CoreId)?.DisplayName.Split(" (")[0] ?? "Automatique", Engine, "Automatique choisit le plus fidèle en solo, et celui qui gère le câble link en salon.");
         Add("reglages", "Plus d'options", () => "", More, "Défi solo, patch, nom, dossier de la partie, retirer ce jeu…");
@@ -96,7 +97,7 @@ public sealed class GamePage(GameEntry g) : Page
     async Task Seed()
     {
         var w = MainWindow.Current; var original = AppState.Library.FirstOrDefault(x => x.Sha1 == g.BaseSha1);
-        var i = await w.Ask("Version randomisée", $"Graine : {g.Seed}\nJeu d'origine : {original?.Title ?? "plus dans ta bibliothèque"}\n\nTes amis obtiennent exactement la même version en rejoignant ton salon : rien à leur envoyer.", "Copier la graine", "Refaire un mélange", "Fermer"); if (i == 0) AppState.Copy(g.Seed.ToString()); else if (i == 1 && original != null) w.Go(new RandomizerPage(original, null, g.RandomizerJson));
+        var i = await w.Ask("Version randomisée", $"Graine : {g.Seed}\nJeu d'origine : {original?.Title ?? "plus dans ta bibliothèque"}\n\nTes amis obtiennent exactement la même version en rejoignant ton salon : rien à leur envoyer.", "Copier la graine", "Refaire un mélange", "Fermer"); if (i == 0) AppState.Copy(g.Seed.ToString()); else if (i == 1 && original != null) w.Go(g.AllMons ? new NewWorldPage(new() { AllMons = true, Mix = g.RandomizerJson is { Length: > 0 } json ? Randomizer.RandomizerSettings.FromJson(json) : null }, original) : new RandomizerPage(original, null, g.RandomizerJson));
     }
     async Task Remove()
     {

@@ -8,7 +8,7 @@ namespace PokeCoop.Pokemon.Tests;
 public class DuoGen5Tests
 {
     static bool Fine(ReadOnlySpan<byte> b) => DuoGen5.WellFormed(b, DuoRam.Black2);
-    const uint Box = DuoRam.At, Place = 0x023D0000; const int Party = 0x534;
+    const uint Box = 0x023D2000, Place = 0x023D0000; const int Party = 0x534;
     static byte[] Mon(uint pid, int hp = 20, int species = 25, int move = 33, int item = 0, int level = 12) { var m = Synth.MonDs(5, pid, species, hp, 30, level: level); Synth.Put16(m, 0x28, move); Synth.Put16(m, 0x0A, item); return MonCodec.EncodeDs(m); }
     static byte[] Team(params byte[][] mons) { var d = new byte[Party]; Synth.Put32(d, 0, 6); Synth.Put32(d, 4, (uint)mons.Length); for (int i = 0; i < mons.Length; i++) mons[i].CopyTo(d, 8 + i * 220); return d; }
     static byte[] Message(Duo5Type t, byte[] body, byte cmd = 0, byte battle = 1) { var b = new byte[8 + body.Length]; b[0] = (byte)t; b[1] = battle; Synth.Put16(b, 2, body.Length); b[4] = cmd; body.CopyTo(b, 8); return b; }
@@ -43,6 +43,12 @@ public class DuoGen5Tests
     {
         bool Ok(byte[] m) => Fine(Net(2, Team(Mon(1), m))); Assert.True(Ok(Mon(5))); var x = Mon(5); x[20] ^= 1; Assert.False(Ok(x));
         Assert.False(Ok(Mon(5, species: 650))); Assert.False(Ok(Mon(5, species: 0))); Assert.False(Ok(Mon(5, move: 560))); Assert.False(Ok(Mon(5, move: 0))); Assert.False(Ok(Mon(5, item: 639))); Assert.False(Ok(Mon(5, level: 0))); Assert.False(Ok(Mon(5, level: 101))); Assert.False(Ok(Mon(5, hp: 31)));
+    }
+    [Fact] public void Avec_tous_les_Pokémon_seuls_ceux_de_la_copie_passent()
+    {
+        var all = DuoRam.Black2 with { Exists = (id, form) => id is > 0 and < 1086 and not 700 && form < 2, Move = m => m is >= 0 and <= 919 and not 600 }; bool Ok(byte[] m) => DuoGen5.WellFormed(Net(2, Team(Mon(1), m)), all);
+        Assert.True(Ok(Mon(5, species: 1085, move: 919))); Assert.False(Fine(Net(2, Team(Mon(5, species: 1085)))));
+        foreach (var bad in new[] { Mon(5, species: 1086), Mon(5, species: 700), Mon(5, move: 920), Mon(5, move: 600), Mon(5, item: 639) }) Assert.False(Ok(bad));
     }
     [Fact] public void Un_message_n_entre_que_dans_le_bon_combat_et_au_bon_moment()
     {
@@ -82,6 +88,17 @@ public class DuoGen5Tests
         m.Set32(Place + 0x1E00, 1); Assert.False(DuoRam.Placed(m)); m.Set32(Box, 0x354F5544); m.Set(Box + 4, (byte)DuoPhase.Battle); Assert.False(DuoRam.Install(m, sums));               // une autre version, en plein combat : plus tard
         m.Set(Box + 4, 0); Assert.True(DuoRam.Install(m, sums)); Assert.Equal(placed, m.Raw(0));                                                                                            // reposée sur le vrai code, jamais sur un détournement
         for (int i = 0; i < Hooks.Length; i++) m.Write(Hooks[i].At, orig[i]); Assert.False(DuoRam.Placed(m)); Assert.True(DuoRam.Install(m, sums)); Assert.Equal(placed, m.Raw(0));         // le jeu a redémarré tout seul
+    }
+
+    /// <summary>Sa mémoire va plus loin que celle de Noir 2 : à la place habituelle, un combat effacerait le programme et figerait le jeu.</summary>
+    [Fact] public void Dans_la_copie_avec_tous_les_Pokémon_le_programme_se_pose_plus_haut()
+    {
+        var m = FakeMemory.Ds(); "IREO"u8.CopyTo(m.Raw(0).AsSpan(0x3FFE0C)); Assert.Same(DuoRam.Black2, DuoRam.Of(m)); Noir2Copie.Mark.CopyTo(m.Raw(0).AsSpan(0x3FFE00 + Noir2Copie.MarkAt)); Assert.Same(DuoRam.Black2All, DuoRam.Of(m));
+        var hooks = HooksOf(DuoRam.Black2All); Assert.Equal(HooksOf(DuoRam.Black2).Select(h => (h.Kind, h.At)), hooks.Select(h => (h.Kind, h.At))); byte[] old = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; foreach (var h in hooks) m.Write(h.At, old); uint[] sums = [.. hooks.Select(_ => DuoRam.Sum(old))];
+        uint high = DuoRam.At(m); m.Set(high + 0x5073, 1); Assert.False(DuoRam.Install(m, sums)); m.Set(high + 0x5073, 0); m.Write(0x023D8000, [7, 7]); m.Write(0x023D8400, [8, 8]);                                  // expérience et voyage, déjà là
+        Assert.True(DuoRam.Install(m, sums)); Assert.True(DuoRam.Placed(m)); Assert.Equal([7, 7], m.Bytes(0x023D8000, 2)); Assert.Equal([8, 8], m.Bytes(0x023D8400, 2));
+        Assert.True(DuoRam.Black2All.Program.Length <= 0x1000); Assert.All(m.Bytes(0x023A9000, 0x023D3300 - 0x023A9000)!, b => Assert.Equal(0, b));
+        m.Set32(high, 0x354F5544); Assert.True(DuoRam.Present(m)); DuoRam.Allow(m, DuoAllow.Trainers, 60, 300); Assert.Equal(60, m.U8(high + 8)); Assert.True(DuoRam.Give(m, Message(Duo5Type.Accept, []))); Assert.Equal(8u, m.U32(high + 100 + 8 + 8192));
     }
 
     // ---- Suivi ---------------------------------------------------------------------------------------------------

@@ -39,6 +39,20 @@ internal static class Partie
         return (s.Write().ToArray(), $"équipe de {slot}, {badges} badges, {place} : zone {zone}, case {x},{y}, Centre {BitConverter.ToUInt16(p.Data[LastCenter..])}");
     }
 
+    /// <summary>
+    /// Noir 2 agrandi protège sa sauvegarde par une empreinte : elle ne se modifie pas de l'extérieur. On verse donc dans la mémoire du jeu le sac, l'équipe
+    /// et l'avancement d'une partie de Noir 2, avec de quoi capturer et faire monter de niveau ; le jeu sauvegarde ensuite lui-même.
+    /// </summary>
+    public static IEnumerable<(uint Address, byte[] Data)> Pour(byte[] save, Func<uint, int, byte[]?> read)
+    {
+        const uint inMemory = 0x0223A6B4; const int masterBall = 1; int[] kept = [25, 26, 45], stones = [80, 81, 82, 83, 84, 85, 107, 108, 109];
+        // Le dresseur de la partie en cours : sinon l'équipe désobéit.
+        if (SaveUtil.GetVariantSAV(save) is SAV5B2W2 { AllBlocks: var all } && read(inMemory + (uint)all[27].Offset, 0x20) is { } me) me.CopyTo(save, all[27].Offset);
+        if (SaveUtil.GetVariantSAV(Make(save, "", "-", 0).Save) is not SAV5B2W2 s) throw new InvalidDataException("ERREUR verser : il faut une sauvegarde de Noir 2");
+        var bag = s.Inventory; var things = bag.First(p => p.Type == InventoryType.Items); things.GiveItem(s, masterBall, 30); foreach (int stone in stones) things.GiveItem(s, (ushort)stone, 9); bag.First(p => p.Type == InventoryType.Medicine).GiveItem(s, RareCandy, 30); s.Inventory = bag; var made = s.Write().ToArray();
+        foreach (int i in kept) { var b = s.AllBlocks[i]; yield return (inMemory + (uint)b.Offset, made[b.Offset..(b.Offset + b.Length)]); }
+    }
+
     /// <summary>Une case d'herbe entourée d'herbe, dans la zone demandée ; ou la zone qui contient la case voulue. Cartes : a/0/1/2 (zones), a/0/0/9 (plans), a/0/0/8 (cases de 8 octets, nature puis droits dans les quatre derniers).</summary>
     static (int Zone, int X, int Y) Find(string romPath, string place, bool second, int[]? at)
     {

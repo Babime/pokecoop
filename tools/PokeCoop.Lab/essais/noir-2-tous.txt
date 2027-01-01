@@ -1,0 +1,247 @@
+# Noir 2 avec les Pokémon de tous les jeux et le type Fée : la copie est fabriquée à chaque essai avec ta ROM Boundless Black 2 (code IMWE), rangée dans le même dossier.
+# La sauvegarde de cette copie ne se modifie pas de l'extérieur : « verser » met l'équipe de test dans la mémoire du jeu, qui sauvegarde lui-même.
+# Au départ, un Pokémon d'Unys est déjà vu : sans cela, le Pokédex se fige (Boundless aussi). DeSmuME seulement : melonDS efface encore cette sauvegarde de 1 Mo.
+titre: Noir 2 tous Pokémon
+rom: IREO 512
+avec: IMWE
+moteurs: desmume
+sauvegarde: noir-2-tous.sav
+options: --boundless {roms}
+commun: suivi amis voyage rencontres repousse attaques xp limite
+herbes: 0100000001000000BD01FFFF020000000000000000801F001F00020000800D00
+
+[préparer]
+duree: 150
+banc: jeu {rom} --boundless {roms} --sauvages 445_3_Patrat --core {moteur} --work {work} --cores {moteurs} --verser {sauvegardes}/noir-2.dsv --script
+joue: wait 1500; A 6 24 380; B 6 30 20; free; verser; wait 30; go 0100000001000000BD01FFFF020000000000000000801F001F00020000800D00;
+  hunt 1500; wait 600; T@128,170 6 300; B 6 60 3; free; X 6 90; T@64,140 6 200; A 6 60; A 6 200; wait 2400; B 6 60 3; free; sram depart; relance; boot; info
+attend: combat : Wild Ran contre Ratentif N\.3
+attend: SUR LA CARTE : Ranch d'Amaillide
+attend: Pikachu N\.20 .* Roucool N\.15
+
+# Fletchling (n° 661) évolue au niveau 17. Il n'a qu'une attaque, pour ne pas avoir à en oublier une.
+[nouvelle espèce : rencontrée, capturée, évolue, gardée après extinction]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_16_Fletchling --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; apprend 3 33 0 0 0;
+  X 6 60; T@64,100 6 150; Right 6 60 2; A 6 60 2; Right 6 30; Down 6 30; A 6 200; A 6 100 3; wait 200; A 6 100; wait 1200; A 6 150; B 6 100 5; free; info;
+  X 6 90; T@64,140 6 200; A 6 60; A 6 200; wait 2400; B 6 60 3; free; relance; boot; info
+attend: combat : Wild Caught contre Passerouge N\.16
+attend: SUIVI .* Braisillon N\.17
+attend: SUR LA CARTE : Ranch d'Amaillide
+attend: SUIVI .* Pikachu N\.20 .* Rattata N\.24 .* Roucool N\.15 .* Braisillon N\.17
+
+[le capturé combat et gagne de l'expérience]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_16_Fletchling --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free;
+  X 6 60; T@64,40 6 200; Right 6 30 2; Down 6 30; A 6 60; Down 6 30; A 6 60; Up 6 30; Left 6 30; A 6 200; B 6 100 3; free; strong; hunt 1500; wait 600; points; fight 5000; points
+attend: XP Passerouge N\.16 2535 \|
+attend: combat : Wild Won contre Passerouge
+attend: XP Passerouge N\.\d+ (?!2535 )\d+ \|
+
+# Pistolet à O (55) est neutre contre ces Pokémon : il sert de mesure à Vent Féérique (584), de même puissance. Draco-Griffe (337) ne fait rien à une Fée.
+[type Fée : deux fois plus contre un Combat]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Machop --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; wait 700; coup 1 2; coup 2 2
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 2 : [1-9]\d* PV, (1[5-9]|2\d)\d %
+
+[type Fée : moitié moins contre un Acier]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Klink --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; wait 700; coup 1 2; coup 2 2
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 2 : [1-9]\d* PV, [3-6]\d %
+
+[type Fée : insensible au Dragon]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Dedenne --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; wait 700; coup 1; coup 3 3
+attend: combat : Wild None contre Dedenne N\.90
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 3 : 0 PV
+
+[banque : refusée, et la sauvegarde ne change pas]
+banc: jeu {rom} --boundless {roms} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: banque
+attend: BANQUE REFUSÉE avec la ROM, fichier intact : La banque est fermée
+attend: BANQUE REFUSÉE sans la ROM, fichier intact : La banque est fermée
+refuse: BANQUE OUVERTE
+
+[type Fée : l'efficacité est juste dans le menu]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Machop --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; menu
+attend: MENU VU 7 : Water Gun ×1, Fairy Wind ×2, Dragon Claw ×1
+
+[type Fée : le menu sait qu'une Fée ignore le Dragon]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_90_Dedenne --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 55 584 337 0; strong; hunt 1500; menu; adverse
+attend: MENU VU 7 : Water Gun ×1, Fairy Wind ×1, Dragon Claw ×0
+attend: ADVERSE Dedenne n°702 Électrik/Fée
+
+[espèce ajoutée : icône, liste du lieu et fiche de l'adversaire]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_16_Fletchling --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; icones; strong; hunt 1500; wild; adverse
+attend: ICÔNES LUES \d+ : .*Passerouge
+attend: DANS LA LISTE .*Passerouge
+attend: ADVERSE Passerouge n°661 Normal/Vol stats 45 50 43 40 38 62 évolue Braisillon \(niveau 17\) craint
+
+[limite : un Super Bonbon est refusé au niveau permis, gardé, puis sert jusqu'à la limite]
+banc: jeu {rom} --boundless {roms} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; xp 0 20; X 6 60; T@64,100 6 150; Right 6 60 2; A 6 60 2; A 6 120; points; A 6 90; xp 0 21; A 6 60; points
+attend: XP Pikachu N\.20 8000 \|
+attend: XP Pikachu N\.21 9261 \|
+
+# Le même combat que dans noir-2.txt, à la même case, avec deux espèces ajoutées en tête : Nymphali (700, Pouvoir Lunaire) chez « a », Gromago (1000) chez « b ».
+# Le drapeau du dresseur est remis pendant le voyage : il nous verrait arriver. Un message d'équipe que PokeCoop refuserait fait rater l'essai.
+[combat à deux : gagné avec une espèce ajoutée chez chaque joueur]
+duree: 150
+banc: duo5 {rom} --boundless {roms} --core {moteur} --work {work} --cores {moteurs} --sav {sav} --max 145 --script
+joue: ab install 1; ab boot; ab track; ab mon 0 700 8000 20; ab monset 0 28 49025500; b mon 0 1000 10000 20; ab force 300 300; a flag 1702 1; b flag 1702 1; ab go 0100000001000000BD01FFFF0100000000000000008013002F00030000800B00;
+  ab allow; a flag 1702 0; a auto; ab state 3 1200; b flag 1702 0; finish 182 1 0 14000; ab exp; ab info
+attend: \[b\] suivi : Trainer à deux Won contre .* équipe=Gromago
+attend: \[a\] 3240 P : Nymphali .* gagné 240 P ; battu : True
+attend: \[b\] 3240 P : Gromago .* gagné 240 P ; battu : True
+attend: \[a\] duo=True état=Free/None libre=True .* issue=1
+attend: \[b\] duo=True état=Free/None libre=True .* issue=1
+attend: ^RÉUSSI
+refuse: MESSAGE REFUSÉ
+
+# Sans émulateur : les tables et les images des 1025 espèces et de leurs formes. Le sac de Noir 2 ne contient aucun objet d'évolution récent.
+[toutes les espèces : numéros, images, cris, attaques, évolutions]
+duree: 60
+banc: especes {rom} --boundless {roms} --work {work}
+joue: controle
+attend: POKECOOP : 1025 espèces lues, \d+ évolutions en clair
+attend: CONTRÔLE : 1025 espèces, 353 formes avec leur fiche, \d+ évolutions, 241 attaques récentes, \d+ fois apprises parmi les ajoutées, 0 défauts
+
+# La Pierre Eau remplace la Pierre Glace, absente de Noir 2 : Goupix d'Alola garde sa forme ; Bergmite prend celle de Hisui.
+[une forme régionale évolue avec une pierre de Noir 2]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_20_Vulpix/1 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --verser {sauvegardes}/noir-2.dsv --script
+joue: boot; verser; wait 30; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; forme 3; apprend 3 33 0 0 0;
+  X 6 60; T@64,95 6 200; Down 6 30 10; A 6 60; A 6 150; T@192,80 6 30; wait 1800; A 6 150 2; B 6 100 6; free; forme 3
+attend: FORME 37 1 N\.20
+attend: FORME 38 1 N\.20
+
+[une pierre de Noir 2 donne la forme de Hisui]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_20_Bergmite --core {moteur} --work {work} --cores {moteurs} --sav {sav} --verser {sauvegardes}/noir-2.dsv --script
+joue: boot; verser; wait 30; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; forme 3; apprend 3 33 0 0 0;
+  X 6 60; T@64,95 6 200; Down 6 30 10; A 6 60; A 6 150; T@192,80 6 30; wait 1800; A 6 150 2; B 6 100 6; free; forme 3
+attend: FORME 950 0 N\.20
+attend: FORME 951 1 N\.20
+
+# 85 PV de base au lieu de 65 : 50 au moins au niveau 15, contre 49 au plus pour la taille normale.
+[Gourgeist ultra : la taille garde ses propres stats]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_15_Gourgeist/3 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; hunt 1500; wait 700; T@30,168 6 90; T@217,45 6 120; T@192,40 6 90; T@80,170 6 60; wait 900; A 6 150 2; A 6 200; B 6 150 2; B 6 100 3; free; forme 3
+attend: FORME 917 3 N\.15 5\d PV
+
+# Attaques ajoutées par PokeCoop. Cresselia ne fait que Trempette (150). « crans » : attaque, défense, att. spé, déf. spé, vitesse, précision, esquive.
+# Pomme Acidulée 787, Coup Fulgurant 823, Toxifil 672 : fiche seule. Explocervelle 720 reprend la règle de Métalaser ; Furie Dimension 621, celle de Ruse.
+[attaques ajoutées : stats, statuts et dégâts]
+duree: 120
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:150 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 787 823 672 0; strong; hunt 5000; wait 700; voit; coup 1; coup 2; coup 3; voit; fuite; apprend 0 720 621 0 0; strong; hunt 5000; wait 700; voit; coup 2; coup 1; voit
+attend: FACE talent 50 PV (\d+)/\1 crans 0 0 0 0 0 0 0 états \[\]
+attend: COUP 1 : [1-9]
+attend: COUP 2 : [1-9]
+attend: FACE .* crans 0 -1 0 -1 -1 0 0 états \[5\]
+attend: COUP 2 : [1-9]
+attend: COUP 1 : [1-9]
+attend: MOI .* PV 150/300 crans 0 -1 0 0 0 0 0
+
+# Bouclier du Roi 588 et Pico-Défense 596 punissent Charge (33). Big Splash (776) frappe avec la défense, doublée par Mur de Fer (334). Trois coups à chaque fois : un seul peut être critique.
+[attaques récentes à règle nouvelle]
+duree: 150
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:33 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 588 596 668 0; strong; hunt 5000; wait 700; coup 1; voit; coup 3; voit; fuite; apprend 0 596 0 0 0; strong; hunt 5000; wait 700; voit; coup 1; voit; fuite;
+  apprend 0 776 334 0 0; strong; hunt 5000; wait 700; coup 1 3; coup 2; coup 1 3
+attend: FACE .* crans -1 0 0 0 0 0 0
+attend: FACE .* crans -2 0 0 0 0 0 0
+attend: FACE talent 50 PV (\d+)/\1 crans
+attend: MOI talent \d+ PV 300/300
+attend: FACE talent 50 PV (?!(\d+)/\1 )
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 1 : [1-9]\d* PV, (1[5-9]|2\d)\d %
+
+[Freeze-Dry : très efficace contre l'Eau]
+duree: 60
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Wailord --fiches 321:50:150 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 58 573 0 0; strong; hunt 5000; wait 700; coup 1; coup 2
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 2 : [1-9]\d* PV, (2[5-9]|[3-5]\d)\d %
+
+# Météores (129), puissance 60, sert de mesure à Vapeur Féérique (790), puissance 90 : une fois et demie, puis deux fois contre un Dragon.
+[attaque Fée ajoutée : la table des 18 types compte]
+duree: 60
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Axew --fiches 610:50:150 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 129 790 0 0; strong; hunt 5000; wait 700; coup 1; coup 2
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 2 : [1-9]\d* PV, (2[3-9]|3\d)\d %
+
+# Talents, sur notre Pokémon. L'adversaire donne un coup par tour : Charge, Rugissement, Flammèche, Tir de Boue, Pistolet à O.
+[talents récents : quand on reçoit une attaque]
+duree: 150
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:33 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 150 0 0 0; talent 0 192; strong; hunt 5000; wait 700; coup 1; voit; fuite; talent 0 183; strong; hunt 5000; wait 700; coup 1; voit; fuite; talent 0 234; strong; hunt 5000; wait 700; voit
+attend: MOI talent 192 .* crans 0 1 0 0 0 0 0
+attend: MOI talent 183
+attend: FACE .* crans 0 0 0 0 -1 0 0
+attend: MOI talent 234 .* crans 1 0 0 0 0 0 0
+
+[talents récents : Battant et Corps en Or contre Rugissement]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:45 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 150 0 0 0; talent 0 172; strong; hunt 5000; wait 700; coup 1; voit; fuite; talent 0 283; strong; hunt 5000; wait 700; coup 1; voit
+attend: MOI talent 172 .* crans -1 0 2 0 0 0 0
+attend: MOI talent 283 .* crans 0 0 0 0 0 0 0
+
+[talents récents : Thermodynamique et Bien Cuit contre Flammèche]
+duree: 90
+banc: jeu {rom} --boundless {roms} --sauvages 445_100_Cresselia --fiches 488:50:52 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 150 0 0 0; talent 0 270; strong; hunt 5000; wait 700; coup 1; voit; fuite; talent 0 273; strong; hunt 5000; wait 700; coup 1; voit
+attend: MOI talent 270 .* crans 1 0 0 0 0 0 0
+attend: MOI talent 273 PV 300/300 crans 0 2 0 0 0 0 0
+
+# Charge 33, Tranche 163, Morsure 44, Pistolet à O 55, face à un premier coup sans talent.
+[talents récents : puissance des attaques]
+duree: 150
+banc: jeu {rom} --boundless {roms} --sauvages 445_70_Cresselia --fiches 488:50:150 --core {moteur} --work {work} --cores {moteurs} --sav {sav} --script
+joue: boot; apprend 0 163 0 0 0; strong; hunt 5000; wait 700; coup 1 3; fuite; talent 0 292; strong; hunt 5000; wait 700; coup 1 3; fuite; talent 0 168; strong; hunt 5000; wait 700; coup 1 3
+attend: COUP 1 : [1-9]\d* PV, 100 %
+attend: COUP 1 : [1-9]\d* PV, 1[1-9]\d %
+attend: COUP 1 : [1-9]\d* PV, 1[1-9]\d %
+
+# Sans émulateur : la copie relue. Avec une graine, les espèces vont chez les sauvages, les starters et les dresseurs.
+[répartition : toutes les espèces ont une place]
+duree: 60
+banc: especes {rom} --boundless {roms} --work {work} --graine 42
+joue: controle
+attend: ^STARTERS Litten, Squirtle, Turtwig
+attend: ^RÉPARTITION : 1025 espèces
+attend: CONTRÔLE : .* 0 défauts
+
+# noir-2-tous-debut.sav : partie neuve, sur l'escalier du belvédère de Pavonnay, avant le choix. Le Pokédex se figerait sans un Pokémon d'Unys déjà vu.
+[répartition : starters au choix, Pokédex qui s'ouvre, rival assorti]
+duree: 130
+banc: jeu {rom} --boundless {roms} --graine 42 --core {moteur} --work {work} --cores {moteurs} --sav {sauvegardes}/noir-2-tous-debut.sav --script
+joue: boot; Up 300 20; A 6 60 8; A 6 70 26; B 6 70 20; free; info; Down 260 20; B 6 70 40; free; X 6 90; T@200,45 6 300; T@128,96 6 300; B 6 200 3; free;
+  vers 36,712 100; vers 38,712 200; vers 38,715 200; Left 10 20; A 6 90 6; wait 900
+attend: SUIVI .* Carapuce N\.5
+attend: ARRIVÉ À PIED Pavonnay 38,715
+attend: combat : Trainer None contre Tortipouss N\.5
+
+[lancement depuis PokeCoop avec l'option]
+moteurs:
+duree: 90
+banc: ui {work}
+joue: name:Essai;folder:{roms};game:Pokémon Noir 2;click:Nouvelle partie;wait:300;click:Vérifier;wait:300;click:Pokémon de tous;wait:400;click:Commencer;ingame;image:32
+attend: ^IMAGE Pokémon Noir 2 · tous les Pokémon : \d+ couleurs

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using PKHeX.Core;
+using PokeCoop.Core.Roms;
 
 namespace PokeCoop.Bank.Tests;
 
@@ -144,6 +145,21 @@ public sealed class BankTests : IDisposable
         Ok(tx.Move(SlotRef.Pc(reread, 1, box), SlotRef.Party(reread, 5)));
         Ok(tx.Commit());
         Assert.Equal([25, 1], reread.Party.Select(m => (int)m.Species));
+    }
+
+    /// <summary>Noir 2 avec tous les Pokémon : la banque ne lit ni n'écrit rien, ROM connue ou non.</summary>
+    [Fact]
+    public void Les_parties_avec_tous_les_Pokémon_sont_refusées_avant_toute_lecture()
+    {
+        var path = Saves.Create(_dir, GameVersion.B2, "tous.sav", species: [25]); var rom = Path.Combine(_dir, "copie.nds"); var head = new byte[0x200]; "IREO"u8.CopyTo(head.AsSpan(12)); File.WriteAllBytes(rom, head);
+        Assert.Single(SaveSession.Open(path, romPath: rom).Party);                                     // Noir 2 ordinaire : comme avant
+        Noir2Copie.Mark.CopyTo(head.AsSpan(Noir2Copie.MarkAt)); File.WriteAllBytes(rom, head);
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))                        // la lire échouerait autrement
+            Assert.Equal(Noir2Copie.NoBank, Assert.Throws<BankException>(() => SaveSession.Open(path, romPath: rom)).Message);
+
+        var grown = new byte[1 << 20]; File.ReadAllBytes(path).CopyTo(grown, 0); "B2DEXEXT"u8.CopyTo(grown.AsSpan(0x80000)); File.WriteAllBytes(path, grown);
+        Assert.Equal(Noir2Copie.NoBank, Assert.Throws<BankException>(() => SaveSession.Open(path)).Message); Assert.Equal(grown, File.ReadAllBytes(path));
+        Assert.False(File.Exists(path + ".bak"));
     }
 
     [Fact]

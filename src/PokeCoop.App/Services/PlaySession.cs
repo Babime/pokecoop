@@ -276,17 +276,22 @@ public sealed class PlaySession : IAsyncDisposable
     // ---- Randomizer -------------------------------------------------------------------------
     public static RandomizerService Randomizer => new(Path.Combine(AppState.ComponentsDir, "Randomizer"));
 
+    /// <summary>Le mélangeur, téléchargé la première fois.</summary>
+    internal static async Task<RandomizerService> Tool(IProgress<string>? status, IProgress<double>? progress, CancellationToken ct)
+    {
+        var tool = Randomizer; if (!tool.IsInstalled) { status?.Report("Téléchargement du randomizer (41 Mo, une seule fois)…"); await tool.InstallAsync(progress, ct); } return tool;
+    }
+
     /// <summary>Trouve ou fabrique la version randomisée d'un jeu. Mêmes réglages et même graine : même ROM, sur tous les PC.</summary>
     public static async Task<GameEntry> Randomized(GameEntry original, RandomizerPlan plan, string? title, IProgress<string> status, IProgress<double> progress, CancellationToken ct)
     {
-        var settings = RandomizerSettings.FromJson(plan.SettingsJson); var json = settings.ToJson();
-        var known = AppState.Library.FirstOrDefault(g => g.BaseSha1 == original.Sha1 && g.Seed == plan.Seed && g.RandomizerJson == json && !g.Missing); if (known != null) { await Mixes.Ready(known, status, progress, ct); return known; }
+        var settings = plan.AllMons && plan.SettingsJson == "" ? null : RandomizerSettings.FromJson(plan.SettingsJson); var json = settings?.ToJson() ?? "";
+        var known = AppState.Library.FirstOrDefault(g => g.BaseSha1 == original.Sha1 && g.Seed == plan.Seed && g.RandomizerJson == json && g.AllMons == plan.AllMons && !g.Missing); if (known != null) { await Mixes.Ready(known, status, progress, ct); return known; }
         if (original.Missing) throw new FileNotFoundException($"La ROM de « {original.Title} » n'est plus à sa place. Ajoute-la de nouveau.");
-        var tool = Randomizer; if (!tool.IsInstalled) { status.Report("Téléchargement du randomizer (41 Mo, une seule fois)…"); await tool.InstallAsync(progress, ct); }
-        status.Report("Mélange du jeu…"); Directory.CreateDirectory(AppState.RomsDir);
-        var path = Path.Combine(AppState.RomsDir, $"{Safe(original.Title)} - {plan.Seed:X}-{Crc32.Of(System.Text.Encoding.UTF8.GetBytes(json)):x8}{Path.GetExtension(original.RomPath)}");
-        var r = await tool.RunAsync(original.RomPath, path, settings, plan.Seed, status, ct);
-        var e = AppState.AddRom(r.OutputPath, title ?? original.Title + " randomisé"); e.BaseSha1 = original.Sha1; e.Seed = plan.Seed; e.RandomizerJson = json; e.MixTool = RandomizerService.ToolVersion; e.System = original.System; if (e.GameCode == "") e.GameCode = original.GameCode;
+        if (plan.AllMons && AllMons.Problem(original) is { } why) throw new RandomizerException(why); Directory.CreateDirectory(AppState.RomsDir);
+        var path = Path.Combine(AppState.RomsDir, $"{Safe(original.Title)} - {plan.Seed:X}-{Crc32.Of(System.Text.Encoding.UTF8.GetBytes(json)):x8}{(plan.AllMons ? "-tous" : "")}{Path.GetExtension(original.RomPath)}");
+        RandomizeResult r; if (settings == null || plan.AllMons) r = await AllMons.Make(original, json, plan.Seed, path, status, progress, ct); else { var tool = await Tool(status, progress, ct); status.Report("Mélange du jeu…"); r = await tool.RunAsync(original.RomPath, path, settings, plan.Seed, status, ct); }
+        var e = AppState.AddRom(r.OutputPath, title ?? original.Title + (json == "" ? " · tous les Pokémon" : " randomisé")); e.AllMons = plan.AllMons; e.BaseSha1 = original.Sha1; e.Seed = plan.Seed; e.RandomizerJson = json; e.MixTool = AllMons.ToolOf(plan.AllMons, json); e.System = original.System; if (e.GameCode == "") e.GameCode = original.GameCode;
         AppState.SaveLibrary(); return e;
     }
     public static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();

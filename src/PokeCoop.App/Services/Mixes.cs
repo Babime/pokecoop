@@ -12,7 +12,9 @@ public static class Mixes
     const string FirstTool = "1.6.3";
     public static GameEntry? Original(GameEntry g) => g.BaseSha1 == null ? null : AppState.Library.FirstOrDefault(x => x.Sha1 == g.BaseSha1 && File.Exists(x.RomPath));
     /// <summary>Un autre numéro d'outil donnerait peut-être un autre jeu : la sauvegarde ne lui correspondrait plus.</summary>
-    public static bool CanRemake(GameEntry g) => g.Randomized && (g.MixTool == "" ? FirstTool : g.MixTool) == RandomizerService.ToolVersion && Original(g) != null;
+    public static bool CanRemake(GameEntry g) => g.Randomized && (g.MixTool == "" ? FirstTool : g.MixTool) == AllMons.ToolOf(g.AllMons, g.RandomizerJson!) && Original(g) is { } o && (!g.AllMons || AllMons.Problem(o) == null);
+    /// <summary>Le mélangeur sert à refaire cette copie. Sans autre mélange, les Pokémon de tous les jeux n'en ont pas besoin.</summary>
+    public static bool NeedsTool(GameEntry g) => g.RandomizerJson is { Length: > 0 };
     /// <summary>Un fichier que PokeCoop a fabriqué dans son propre dossier. Un jeu rangé ailleurs par le joueur n'est jamais effacé.</summary>
     static bool Ours(GameEntry g) => g.Randomized && g.RomPath.Length > 0 && string.Equals(Path.GetDirectoryName(Path.GetFullPath(g.RomPath)), Path.GetFullPath(AppState.RomsDir), StringComparison.OrdinalIgnoreCase);
     /// <summary>Fichier où lire l'en-tête du jeu, même quand la copie mélangée n'est pas là.</summary>
@@ -23,11 +25,10 @@ public static class Mixes
     public static async Task Ready(GameEntry g, IProgress<string>? status = null, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         if (!Absent(g) || !CanRemake(g) || Original(g) is not { } original) return;
-        var tool = PlaySession.Randomizer; if (!tool.IsInstalled) { status?.Report("Téléchargement du randomizer (41 Mo, une seule fois)…"); await tool.InstallAsync(progress, ct); }
         status?.Report("Le mélange de ce monde est refait, à l'identique…"); Directory.CreateDirectory(AppState.RomsDir);
         // Sous un autre nom tant qu'il n'est pas vérifié.
         var path = Path.Combine(AppState.RomsDir, Path.GetFileName(g.RomPath)); var trial = Path.Combine(AppState.RomsDir, "essai-" + Path.GetFileName(path));
-        var r = await tool.RunAsync(original.RomPath, trial, RandomizerSettings.FromJson(g.RandomizerJson!), g.Seed, status, ct);
+        var r = g.AllMons ? await AllMons.Make(original, g.RandomizerJson!, g.Seed, trial, status, progress, ct) : await (await PlaySession.Tool(status, progress, ct)).RunAsync(original.RomPath, trial, RandomizerSettings.FromJson(g.RandomizerJson!), g.Seed, status, ct);
         if (r.Sha1 != g.Sha1) { Erase(r.OutputPath); throw new RandomizerException("Le mélange refait n'est pas identique à celui de ce monde. Ta sauvegarde n'a pas bougé, mais elle ne peut pas être utilisée avec cette version."); }
         if (File.Exists(r.OutputPath + ".log")) File.Move(r.OutputPath + ".log", path + ".log", true);
         File.Move(r.OutputPath, path, true); g.RomPath = path; AppState.SaveLibrary();

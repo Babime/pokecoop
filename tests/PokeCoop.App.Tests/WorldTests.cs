@@ -1,3 +1,4 @@
+using PokeCoop.Pokemon.TousPokemon;
 using System.Runtime.CompilerServices;
 using PokeCoop.App.Services;
 using PokeCoop.Core.Net;
@@ -135,5 +136,38 @@ public sealed class WorldTests : IDisposable
         Assert.Equal(2, Mixes.Free().Count); Assert.False(File.Exists(a.RomPath)); Assert.False(File.Exists(first.RomPath)); Assert.True(File.Exists(old.RomPath)); Assert.True(File.Exists(a.RomPath + ".log"));
         Assert.Equal(5, First(w)); Assert.False(a.Missing); Assert.Equal(_g.RomPath, Mixes.HeaderPath(a)); Assert.Contains(Worlds.All(), x => x.Name == "Monde");
         File.Delete(_g.RomPath); Assert.True(a.Missing); // sans le jeu d'origine, plus rien à refaire
+    }
+
+    // ---- Pokémon de tous les jeux ---------------------------------------------------------------
+    [Fact] public void L_option_de_Noir_2_dit_pourquoi_elle_ne_peut_pas_servir()
+    {
+        Assert.False(AllMons.Offered(_g)); Assert.False(AllMons.Offered(null)); Assert.Contains("Boundless", AllMons.Problem(null)); Assert.Contains("seulement", AllMons.Problem(_g));
+        _g.GameCode = "IREO"; Assert.True(AllMons.Offered(_g)); Assert.Contains("d'origine", AllMons.Problem(_g)); _g.Sha1 = Noir2Etendu.Noir2Sha1; Assert.Contains("Il faut aussi", AllMons.Problem(_g));
+        var other = Mix(1); other.GameCode = "IMWE"; Assert.Contains("n'est pas la version", AllMons.Problem(_g)); other.Sha1 = Noir2Etendu.BoundlessSha1; Assert.Null(AllMons.Problem(_g)); Assert.Null(AllMons.Problem(null));
+        File.Delete(other.RomPath); Assert.Contains("Il faut aussi", AllMons.Problem(_g)); _g.RandomizerJson = ""; Assert.False(AllMons.Offered(_g));
+    }
+    [Fact] public void Une_copie_avec_tous_les_Pokemon_ne_s_efface_que_si_elle_peut_se_refaire_pareille()
+    {
+        _g.GameCode = "IREO"; _g.Sha1 = Noir2Etendu.Noir2Sha1; var made = Mix(1, AllMons.ToolOf(true, "")); made.BaseSha1 = _g.Sha1; made.AllMons = true; made.RandomizerJson = ""; Assert.True(made.Randomized); Assert.False(Mixes.NeedsTool(made)); Assert.False(Mixes.CanRemake(made));
+        var boundless = Mix(2, folder: Path.Combine(AppState.DataDir, "Ailleurs")); boundless.Sha1 = Noir2Etendu.BoundlessSha1; boundless.RandomizerJson = null; Assert.True(Mixes.CanRemake(made));
+        made.MixTool = "tous0"; Assert.False(Mixes.CanRemake(made)); made.RandomizerJson = "{}"; made.MixTool = AllMons.ToolOf(true, ""); Assert.False(Mixes.CanRemake(made)); made.MixTool = AllMons.ToolOf(true, "{}"); Assert.True(Mixes.CanRemake(made)); Assert.True(Mixes.NeedsTool(made));
+        Assert.Equal(RandomizerService.ToolVersion, AllMons.ToolOf(false, "{}")); made.CoreId = "melonds"; made.System = PokeCoop.Core.Emulation.GameSystem.NintendoDS; Assert.Equal("desmume", AppState.CoreFor(made, false, RoomMode.SharedWorld).Id);
+    }
+    [Fact] public void Un_monde_avec_tous_les_Pokemon_rend_ses_reglages()
+    {
+        var made = Mix(1); made.AllMons = true; made.RandomizerJson = ""; var p = Worlds.Create(made, "Tous", new(), new(true, true, 5, "", true)).ToPreset(); Assert.True(p.AllMons); Assert.Null(p.Mix); Assert.Contains("type Fée", Views.WorldsPage.MixText(p, 5)); Assert.DoesNotContain("mélangé", Views.WorldsPage.MixText(p, 5));
+        Assert.True(new World(made, null).ToPreset().AllMons); Assert.False(new World(_g, null).ToPreset().AllMons);
+    }
+    [Fact] public void Les_reglages_du_melange_passent_a_la_repartition_et_l_outil_garde_le_reste()
+    {
+        var s = Presets.All.First(p => p.Name == "Chaos total").Settings; s["trainersMod"] = "TYPE_THEMED"; s["startersMod"] = "CUSTOM"; s["customStarter2"] = "25"; s["startersTypeMod"] = "SINGLE_TYPE"; s["startersSingleType"] = "PSYCHIC"; s.Set("randomizeWildPokemon", true); s.Set("blockWildLegendaries", true); s["wildPokemonZoneMod"] = "GAME"; s.Set("limitPokemon", true); foreach (int g in new[] { 1, 2, 4, 5 }) s.Set($"gen{g}", true); s.Set("gen3", false);
+        var r = AllMons.Spread(s, 9); Assert.Equal(9, r.Seed); Assert.Equal(TeamTypes.Theme, r.Teams); Assert.Equal([0, 25, 0], r.Chosen); Assert.Equal((StarterTypes.Single, 13), (r.StarterTypes, r.StarterType)); Assert.Equal((WildLegends.None, WildScope.Game), (r.Legends, r.Scope)); Assert.Equal([3], r.Without);
+        var left = AllMons.ForTool(s); Assert.Equal("UNCHANGED", left["startersMod"]); Assert.Equal("UNCHANGED", left["trainersMod"]); Assert.False(left.Bool("randomizeWildPokemon")); Assert.Equal("CUSTOM", s["startersMod"]);
+        var changed = RandomizerCatalog.Fields.Where(f => left[f.Key] != s[f.Key]).Select(f => f.Key); Assert.Subset(new HashSet<string> { "startersMod", "trainersMod", "randomizeWildPokemon", "rivalCarriesStarterThroughout", "correctStaticMusic", "tweak.nationalDex" }, changed.ToHashSet()); Assert.Equal(new Repartition(4) with { Without = [], Chosen = [] }, AllMons.Spread(null, 4) with { Without = [], Chosen = [] });
+    }
+    [Fact] public void Un_salon_ordinaire_envoie_le_meme_message_qu_avant()
+    {
+        Assert.DoesNotContain("AllMons", System.Text.Json.JsonSerializer.Serialize(new RandomizerPlan(true, true, 3, "{}")), StringComparison.OrdinalIgnoreCase); var back = System.Text.Json.JsonSerializer.Deserialize<RandomizerPlan>(System.Text.Json.JsonSerializer.Serialize(new RandomizerPlan(true, true, 3, "", true))); Assert.True(back!.AllMons);
+        Assert.False(System.Text.Json.JsonSerializer.Deserialize<RandomizerPlan>("""{"Enabled":true,"SameForEveryone":true,"Seed":3,"SettingsJson":"{}"}""")!.AllMons);
     }
 }

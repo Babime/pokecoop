@@ -75,7 +75,7 @@ public abstract class GameSupport
 /// <summary>Les jeux qui ont leur propre fichier.</summary>
 public static class GameSupports
 {
-    public static readonly IReadOnlyList<GameSupport> All = [new RougeFeu(), new VertFeuille(), new RadicalRed(), new Noir()];
+    public static readonly IReadOnlyList<GameSupport> All = [new RougeFeu(), new VertFeuille(), new RadicalRed(), new Noir(), new Noir2Tous()];
     public static GameSupport? For(RomIdentity rom) => All.FirstOrDefault(g => g.Matches(rom));
     public static GameSupport? Named(string name) => All.FirstOrDefault(g => g.Name == name);
     /// <summary>D'après le fichier seul, sans calculer son empreinte.</summary>

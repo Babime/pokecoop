@@ -45,6 +45,7 @@ Les deux jeux partagent la même source et le même comportement ; seules les ad
 - **Plafond.** Le gain est borné avant que le jeu l'ajoute, MultiXP sur Off compris. À gain nul, le jeu saute le Pokémon : ni message, ni EV. Montées de niveau, attaques et évolutions restent celles du jeu, et aucun niveau acquis n'est retiré.
 - **Super Bonbon.** À partir du plafond, le jeu répond comme au niveau 100 (« It won't have any effect. », « Ça n'aura aucun effet. ») et garde l'objet.
 - **Niveaux des champions.** La liste de chaque jeu est dans `LevelCaps.cs`. Celle de Noir (14, 20, 23, 27, 31, 35, 39, 43, puis 54) a été comparée aux dresseurs de la ROM d'origine. Une partie dont le mélange change ces niveaux garde cette liste.
+- **Noir 2 avec les Pokémon de tous les jeux.** La copie reprend les routines d'XP de Noir 2, avec ses propres sommes de contrôle (`Gen5Experience.Black2All`). Changer la copie dans ces routines oblige à les refaire avec `lab cherche --somme`, sinon le menu indique « INDISPONIBLE ».
 - **Combat à deux.** Les trois Pokémon engagés par chaque joueur sont concernés, avec les réglages de ce joueur ; ceux restés hors du combat ne reçoivent rien.
 - **Partie partagée synchrone.** Rien n'est posé en mémoire, et un réglage apporté par un état local est neutralisé.
 
